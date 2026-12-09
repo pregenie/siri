@@ -39,6 +39,18 @@ from siri.node.platforms import (
     default_platform_specs,
     probe_local_platform,
 )
+from siri.node.recovery import (
+    DeviceRecoveryMachine,
+    EncryptedRecoveryKit,
+    RecoveryAuthenticationError,
+    RecoveryReplacementReceipt,
+    WitnessSeedBundle,
+    check_device_recovery_fsm_spec,
+    export_encrypted_recovery_kit,
+    recover_identity_from_witnesses,
+    restore_from_recovery_kit,
+    split_identity_across_witnesses,
+)
 from siri.node.relay import (
     BackgroundRelayPollerLoop,
     DeliveryResult,
@@ -66,6 +78,12 @@ from siri.node.schema import (
 )
 from siri.node.server import create_node_app, get_pwa_html
 from siri.node.state_machine import NodeOnboardingMachine, check_node_onboarding_fsm_spec
+from siri.node.ui_conformance import (
+    IndependentConformanceReport,
+    IndependentWorkspaceVerifier,
+    ResultsCheckItem,
+    check_interactive_workspace_fsm_spec,
+)
 from siri.node.verifier import DeviceSetupVerifier
 
 __all__ = [
@@ -79,9 +97,13 @@ __all__ = [
     "ConclusiveSetupReport",
     "DeliveryResult",
     "DeviceConditionSnapshot",
+    "DeviceRecoveryMachine",
     "DeviceSetupVerifier",
+    "EncryptedRecoveryKit",
     "GlobalTransportRouter",
     "HomeNodeRelayPoller",
+    "IndependentConformanceReport",
+    "IndependentWorkspaceVerifier",
     "InstallStepContract",
     "ModelTierSpec",
     "NodeOnboardingMachine",
@@ -103,13 +125,19 @@ __all__ = [
     "PollProcessingOutcome",
     "ProvisioningPlan",
     "PwaExportResult",
+    "RecoveryAuthenticationError",
+    "RecoveryReplacementReceipt",
     "RelayedEnvelope",
+    "ResultsCheckItem",
     "SetupCheckMeasurement",
+    "WitnessSeedBundle",
     "bip340_pubkey_from_priv",
     "bip340_sign",
     "bip340_verify",
     "build_background_service_manifest",
     "build_encrypted_nostr_event",
+    "check_device_recovery_fsm_spec",
+    "check_interactive_workspace_fsm_spec",
     "check_node_onboarding_fsm_spec",
     "check_phone_pairing_fsm_spec",
     "check_relay_failover_fsm_spec",
@@ -119,6 +147,7 @@ __all__ = [
     "default_platform_specs",
     "detect_lan_ip",
     "encrypt_aes256_gcm",
+    "export_encrypted_recovery_kit",
     "export_github_pages_pwa",
     "get_pwa_html",
     "infer_service_kind",
@@ -126,7 +155,10 @@ __all__ = [
     "probe_local_platform",
     "pull_and_sync_from_peer",
     "push_records_to_peer",
+    "recover_identity_from_witnesses",
     "render_qr_svg",
+    "restore_from_recovery_kit",
+    "split_identity_across_witnesses",
     "validate_service_manifest",
     "verify_and_decrypt_nostr_event",
 ]

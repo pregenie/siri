@@ -5,19 +5,35 @@ from __future__ import annotations
 import secrets
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 
+from siri.crypto_gate.exclusion import (
+    ActorCategory,
+    InsufficientExclusionProofError,
+    ProvenActorExcludedError,
+    ProvenExclusionRegistry,
+    ViolationKind,
+)
 from siri.crypto_gate.primitives import Ed25519KeyPair
+from siri.crypto_gate.schema import TrustProfile, TruthObservation
+from siri.exchange.exposure_policy import ExposureGateViolation, ExposureTierPolicy
+from siri.exchange.reciprocal_settlement import (
+    FractionalLendingViolation,
+    InsufficientUnreservedCapacityError,
+)
 from siri.exchange.signed_commitments import (
     CommitmentIntegrityViolation,
     SignedCommitmentStore,
     SignedExchangeRecord,
 )
+from siri.exchange.state_machine import UsuryGuardViolation
 from siri.node.daemon import (
     BackgroundConditionMonitor,
     build_background_service_manifest,
@@ -31,6 +47,13 @@ from siri.node.nostr_transport import (
 from siri.node.p2p import pull_and_sync_from_peer
 from siri.node.pairing import PhonePairingManager, detect_lan_ip
 from siri.node.platforms import PlatformRegistry, probe_local_platform
+from siri.node.recovery import (
+    DeviceRecoveryMachine,
+    EncryptedRecoveryKit,
+    RecoveryAuthenticationError,
+    export_encrypted_recovery_kit,
+    restore_from_recovery_kit,
+)
 from siri.node.relay import (
     BackgroundRelayPollerLoop,
     HomeNodeRelayPoller,
@@ -40,6 +63,9 @@ from siri.node.schema import DeviceConditionSnapshot, OptInContract
 from siri.node.state_machine import NodeOnboardingMachine, check_node_onboarding_fsm_spec
 from siri.pool.schema import UnitSpec
 from siri.pool.state_machine import PoolScheduler
+from siri.provenance import utc_now
+from siri.storage.database import create_session_factory
+from siri.storage.models import NodeInstanceRecord, ProvenExclusionRecord
 
 
 class PeerRecordsPayload(BaseModel):
@@ -71,6 +97,90 @@ class PairClaimRequest(BaseModel):
     challenge_code: str
     phone_device_id: str
     phone_label: str = "Mobile Browser"
+
+
+class CapacityAssetRegisterRequest(BaseModel):
+    """Register real local backing capacity (grain, shop hours, solar, compute)."""
+
+    asset_id: str
+    owner_id: str
+    asset_kind: str
+    unit: str
+    total_available: str
+
+
+class DirectCommitmentCreateRequest(BaseModel):
+    """Create a mutually Ed25519-signed DirectCommitment with 4-tier exposure enforcement."""
+
+    commitment_id: str
+    obligor_id: str
+    beneficiary_id: str
+    quantity: str
+    unit_label: str
+    asset_id: str | None = None
+    fallback_terms: str = ""
+    notes: str = ""
+    interest_rate: float = 0.0
+    backing_ratio: float = 1.0
+    is_simultaneous_or_prepaid: bool = False
+    is_multilateral_or_cross_shard: bool = False
+    tranche_count: int = 1
+    has_conservative_fallback_lock: bool = False
+    witness_ids: list[str] = Field(default_factory=list)
+    truth_observation_origins: list[str] = Field(default_factory=list)
+    obligor_trust_profile: TrustProfile | None = None
+    enforce_graduated_policy: bool = True
+
+
+class DeliveryReceiptCreateRequest(BaseModel):
+    """Record a beneficiary-signed DeliveryReceipt against an open DirectCommitment."""
+
+    receipt_id: str
+    commitment_id: str
+    beneficiary_id: str
+    quantity: str
+    notes: str = ""
+
+
+class MultilateralOffsetCreateRequest(BaseModel):
+    """Record a mutually signed 3-party MultilateralOffset clearing real goods/services."""
+
+    offset_id: str
+    commitment_id: str
+    obligor_id: str
+    beneficiary_id: str
+    new_beneficiary_id: str
+    quantity: str
+    notes: str = ""
+
+
+class ProvenExclusionCreateRequest(BaseModel):
+    """Record an independently corroborated exclusion (>=2 non-AI origins required)."""
+
+    exclusion_id: str
+    actor_id: str
+    actor_category: ActorCategory = "participant"
+    violation_kind: ViolationKind
+    corroborating_origins: list[str] = Field(default_factory=list)
+    ai_only_origins: list[str] = Field(default_factory=list)
+    exempt_institutional_authority: bool = False
+    notes: str = ""
+
+
+class RecoveryKitExportRequest(BaseModel):
+    """Export an scrypt+AES-256-GCM encrypted offline recovery kit for this node."""
+
+    node_id: str
+    owner_id: str
+    passphrase: str
+
+
+class RecoveryKitRestoreRequest(BaseModel):
+    """Verify an encrypted recovery kit and optionally rotate & revoke the old device key."""
+
+    kit: EncryptedRecoveryKit
+    passphrase: str
+    rotate_and_revoke_old_key: bool = False
 
 _ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 _LOGO_PATH = _ASSETS_DIR / "siri-logo.jpeg"
@@ -196,6 +306,57 @@ _OPT_IN_HTML = """<!doctype html>
       <button class="btn-primary" onclick="pullPeer()">Sync Agreements From Peer</button>
     </div>
     <pre id="p2pOut">Ready for pool submissions &amp; peer-to-peer sync...</pre>
+  </div>
+
+  <div class="card">
+    <h1 style="font-size:1.05rem;">Equitable Exchange (Commitments, Receipts &amp; Offsets)</h1>
+    <div class="row">
+      <label style="flex:1;">Commitment ID <input id="cmId" type="text" value="cm-town-1" /></label>
+      <label style="flex:1;">Asset ID <input id="cmAsset" type="text" value="grain-lot-1" /></label>
+    </div>
+    <div class="row">
+      <label style="flex:1;">Obligor <input id="cmOb" type="text" value="elena" /></label>
+      <label style="flex:1;">Beneficiary <input id="cmBen" type="text" value="marcus" /></label>
+      <label style="flex:1;">3rd Party <input id="cmThird" type="text" value="priya" /></label>
+    </div>
+    <div class="row">
+      <label style="flex:1;">Quantity <input id="cmQty" type="text" value="40" /></label>
+      <label style="flex:1;">Unit <input id="cmUnit" type="text" value="kg_wheat" /></label>
+    </div>
+    <div class="row">
+      <button class="btn-primary" onclick="registerAsset()">1. Lock Asset (500)</button>
+      <button class="btn-primary" onclick="createCommitment()">2. Sign Commitment</button>
+      <button class="btn-warn" onclick="recordReceipt()">3. Delivery Receipt</button>
+      <button class="btn-warn" onclick="recordOffset()">4. 3-Way Offset</button>
+    </div>
+    <pre id="exOut">Direct Ed25519 agreements (0% interest, 1:1 capacity locked)...</pre>
+  </div>
+
+  <div class="card">
+    <h1 style="font-size:1.05rem;">Proven Exclusions (Zero Bank / Gov Exemptions)</h1>
+    <div class="row">
+      <label style="flex:1;">Actor ID <input id="exActor" type="text" value="mega-bank" /></label>
+      <label style="flex:1;">Origins (2+)
+        <input id="exOrigins" type="text" value="auditor-1,auditor-2" />
+      </label>
+    </div>
+    <div class="row">
+      <button class="btn-danger" onclick="submitExclusion()">Record Corroborated Exclusion</button>
+      <button class="btn-warn" onclick="listExclusions()">Inspect Active Exclusions</button>
+    </div>
+    <pre id="exclOut">Requires &gt;=2 independent non-AI origins (rumors blocked)...</pre>
+  </div>
+
+  <div class="card">
+    <h1 style="font-size:1.05rem;">Non-Custodial Backup &amp; Device Recovery Kit</h1>
+    <label>Recovery Passphrase (min 8 chars)
+      <input id="recPass" type="text" placeholder="Enter strong passphrase..." />
+    </label>
+    <div class="row">
+      <button class="btn-primary" onclick="exportRecoveryKit()">Download Encrypted Kit</button>
+      <button class="btn-warn" onclick="verifyRecoveryKit()">Verify Saved Kit</button>
+    </div>
+    <pre id="recOut">scrypt + AES-256-GCM local backup (zero cloud custody)...</pre>
   </div>
 </div>
 <script>
@@ -552,6 +713,106 @@ async function pullPeer(){
     body:JSON.stringify({peer_url: url})
   });
   document.getElementById('p2pOut').textContent = JSON.stringify(await r.json(), null, 2);
+}
+async function registerAsset(){
+  const body = {
+    asset_id: document.getElementById('cmAsset').value,
+    owner_id: document.getElementById('cmOb').value,
+    asset_kind: 'physical_stock',
+    unit: document.getElementById('cmUnit').value,
+    total_available: '500'
+  };
+  const r = await fetch('/api/exchange/assets', {
+    method:'POST', headers:authHeaders(), body:JSON.stringify(body)
+  });
+  document.getElementById('exOut').textContent = JSON.stringify(await r.json(), null, 2);
+}
+async function createCommitment(){
+  const body = {
+    commitment_id: document.getElementById('cmId').value,
+    asset_id: document.getElementById('cmAsset').value,
+    obligor_id: document.getElementById('cmOb').value,
+    beneficiary_id: document.getElementById('cmBen').value,
+    quantity: document.getElementById('cmQty').value,
+    unit_label: document.getElementById('cmUnit').value,
+    fallback_terms: 'Pre-authorized local capacity fallback'
+  };
+  const r = await fetch('/api/exchange/commitments', {
+    method:'POST', headers:authHeaders(), body:JSON.stringify(body)
+  });
+  document.getElementById('exOut').textContent = JSON.stringify(await r.json(), null, 2);
+}
+async function recordReceipt(){
+  const body = {
+    receipt_id: 'rcpt-' + Date.now(),
+    commitment_id: document.getElementById('cmId').value,
+    beneficiary_id: document.getElementById('cmBen').value,
+    quantity: document.getElementById('cmQty').value
+  };
+  const r = await fetch('/api/exchange/receipts', {
+    method:'POST', headers:authHeaders(), body:JSON.stringify(body)
+  });
+  document.getElementById('exOut').textContent = JSON.stringify(await r.json(), null, 2);
+}
+async function recordOffset(){
+  const body = {
+    offset_id: 'off-' + Date.now(),
+    commitment_id: document.getElementById('cmId').value,
+    obligor_id: document.getElementById('cmOb').value,
+    beneficiary_id: document.getElementById('cmBen').value,
+    new_beneficiary_id: document.getElementById('cmThird').value,
+    quantity: document.getElementById('cmQty').value
+  };
+  const r = await fetch('/api/exchange/offsets', {
+    method:'POST', headers:authHeaders(), body:JSON.stringify(body)
+  });
+  document.getElementById('exOut').textContent = JSON.stringify(await r.json(), null, 2);
+}
+async function submitExclusion(){
+  const origins = document.getElementById('exOrigins').value
+    .split(',').map(s => s.trim()).filter(Boolean);
+  const body = {
+    exclusion_id: 'excl-' + Date.now(),
+    actor_id: document.getElementById('exActor').value,
+    actor_category: 'bank',
+    violation_kind: 'fractional_unbacked_issuance',
+    corroborating_origins: origins
+  };
+  const r = await fetch('/api/exclusions', {
+    method:'POST', headers:authHeaders(), body:JSON.stringify(body)
+  });
+  document.getElementById('exclOut').textContent = JSON.stringify(await r.json(), null, 2);
+}
+async function listExclusions(){
+  const r = await fetch('/api/exclusions');
+  document.getElementById('exclOut').textContent = JSON.stringify(await r.json(), null, 2);
+}
+async function exportRecoveryKit(){
+  const body = {
+    node_id: document.getElementById('node').value,
+    owner_id: document.getElementById('owner').value,
+    passphrase: document.getElementById('recPass').value
+  };
+  const r = await fetch('/api/recovery/export', {
+    method:'POST', headers:authHeaders(), body:JSON.stringify(body)
+  });
+  const d = await r.json();
+  if (r.ok && d.kit_sha256) localStorage.setItem('siri_last_recovery_kit', JSON.stringify(d));
+  document.getElementById('recOut').textContent = JSON.stringify(d, null, 2);
+}
+async function verifyRecoveryKit(){
+  const raw = localStorage.getItem('siri_last_recovery_kit');
+  if (!raw) { document.getElementById('recOut').textContent = 'Export a kit first.'; return; }
+  const r = await fetch('/api/recovery/verify-restore', {
+    method:'POST',
+    headers:authHeaders(),
+    body:JSON.stringify({
+      kit: JSON.parse(raw),
+      passphrase: document.getElementById('recPass').value,
+      rotate_and_revoke_old_key: false
+    })
+  });
+  document.getElementById('recOut').textContent = JSON.stringify(await r.json(), null, 2);
 }
 const rawParams = window.location.hash.length > 1
   ? window.location.hash.slice(1)
@@ -922,5 +1183,247 @@ def create_node_app(
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return job.model_dump()
+
+    # --- Interactive Exchange, Proven Exclusion & Non-Custodial Recovery Endpoints ---
+    exclusions = ProvenExclusionRegistry(database_url=database_url)
+    recovery_machine = DeviceRecoveryMachine(database_url=database_url)
+    session_factory = create_session_factory(database_url)
+    member_keypairs: dict[str, Ed25519KeyPair] = {host_node_id: node_kp}
+    default_exposure_policy = ExposureTierPolicy()
+
+    def _member_kp(member_id: str) -> Ed25519KeyPair:
+        if member_id not in member_keypairs:
+            member_keypairs[member_id] = Ed25519KeyPair(key_id=member_id)
+        return member_keypairs[member_id]
+
+    @app.post("/api/exchange/assets")
+    def api_exchange_register_asset(
+        req: CapacityAssetRegisterRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        try:
+            commitments.register_capacity_slot(
+                asset_id=req.asset_id,
+                owner_id=req.owner_id,
+                asset_kind=req.asset_kind,
+                unit=req.unit,
+                total_available=req.total_available,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {
+            "registered": True,
+            "asset_id": req.asset_id,
+            "owner_id": req.owner_id,
+            "total_available": req.total_available,
+        }
+
+    @app.post("/api/exchange/commitments")
+    def api_exchange_create_commitment(
+        req: DirectCommitmentCreateRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        now = utc_now()
+        obs = [
+            TruthObservation(
+                observation_id=f"ui-obs-{idx}",
+                origin_source_id=origin,
+                observed_at=now - timedelta(seconds=10),
+                supports_claim=True,
+                evidence_domain="physical_inspection",
+            )
+            for idx, origin in enumerate(req.truth_observation_origins)
+        ]
+        try:
+            rec = commitments.create_commitment(
+                commitment_id=req.commitment_id,
+                obligor_keypair=_member_kp(req.obligor_id),
+                beneficiary_keypair=_member_kp(req.beneficiary_id),
+                obligor_id=req.obligor_id,
+                beneficiary_id=req.beneficiary_id,
+                quantity=req.quantity,
+                unit_label=req.unit_label,
+                asset_id=req.asset_id,
+                fallback_terms=req.fallback_terms,
+                notes=req.notes,
+                interest_rate=req.interest_rate,
+                backing_ratio=req.backing_ratio,
+                optional_witness_keypairs=[_member_kp(w) for w in req.witness_ids],
+                exposure_policy=default_exposure_policy if req.enforce_graduated_policy else None,
+                is_simultaneous_or_prepaid=req.is_simultaneous_or_prepaid,
+                is_multilateral_or_cross_shard=req.is_multilateral_or_cross_shard,
+                truth_observations=obs,
+                obligor_trust_profile=req.obligor_trust_profile,
+                tranche_count=req.tranche_count,
+                has_conservative_fallback_lock=req.has_conservative_fallback_lock,
+            )
+        except ProvenActorExcludedError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except (
+            UsuryGuardViolation,
+            FractionalLendingViolation,
+            InsufficientUnreservedCapacityError,
+            ExposureGateViolation,
+            CommitmentIntegrityViolation,
+            ValueError,
+        ) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return rec.model_dump(mode="json")
+
+    @app.post("/api/exchange/receipts")
+    def api_exchange_record_receipt(
+        req: DeliveryReceiptCreateRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        try:
+            rec = commitments.record_delivery_receipt(
+                receipt_id=req.receipt_id,
+                commitment_id=req.commitment_id,
+                beneficiary_keypair=_member_kp(req.beneficiary_id),
+                quantity=req.quantity,
+                notes=req.notes,
+            )
+        except (CommitmentIntegrityViolation, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return rec.model_dump(mode="json")
+
+    @app.post("/api/exchange/offsets")
+    def api_exchange_record_offset(
+        req: MultilateralOffsetCreateRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        try:
+            rec = commitments.record_multilateral_offset(
+                offset_id=req.offset_id,
+                commitment_id=req.commitment_id,
+                quantity=req.quantity,
+                participant_keypairs=[
+                    _member_kp(req.obligor_id),
+                    _member_kp(req.beneficiary_id),
+                    _member_kp(req.new_beneficiary_id),
+                ],
+                notes=req.notes or f"Multilateral offset via {req.new_beneficiary_id}",
+            )
+        except (CommitmentIntegrityViolation, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return rec.model_dump(mode="json")
+
+    @app.get("/api/exclusions")
+    def api_list_exclusions() -> list[dict[str, Any]]:
+        with session_factory() as session:
+            rows = list(
+                session.scalars(
+                    select(ProvenExclusionRecord).where(ProvenExclusionRecord.active.is_(True))
+                ).all()
+            )
+            return [
+                {
+                    "exclusion_id": r.exclusion_id,
+                    "actor_id": r.actor_id,
+                    "actor_category": r.actor_category,
+                    "violation_kind": r.violation_kind,
+                    "corroborating_origins": list(r.corroborating_origins_json),
+                    "proof_sha256": r.proof_sha256,
+                    "active": r.active,
+                }
+                for r in rows
+            ]
+
+    @app.post("/api/exclusions")
+    def api_record_exclusion(
+        req: ProvenExclusionCreateRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        now = utc_now()
+        obs = [
+            TruthObservation(
+                observation_id=f"ex-obs-{idx}",
+                origin_source_id=origin,
+                observed_at=now,
+                supports_claim=True,
+                ai_only_opinion=False,
+            )
+            for idx, origin in enumerate(req.corroborating_origins)
+        ] + [
+            TruthObservation(
+                observation_id=f"ex-ai-{idx}",
+                origin_source_id=origin,
+                observed_at=now,
+                supports_claim=True,
+                ai_only_opinion=True,
+            )
+            for idx, origin in enumerate(req.ai_only_origins)
+        ]
+        try:
+            entry = exclusions.record_proven_exclusion(
+                exclusion_id=req.exclusion_id,
+                actor_id=req.actor_id,
+                actor_category=req.actor_category,
+                violation_kind=req.violation_kind,
+                corroborating_observations=obs,
+                notes=req.notes,
+                exempt_institutional_authority=req.exempt_institutional_authority,
+            )
+        except InsufficientExclusionProofError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return entry.model_dump()
+
+    @app.post("/api/recovery/export")
+    def api_recovery_export(req: RecoveryKitExportRequest, request: Request) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        kp = _member_kp(req.node_id)
+        # Ensure NodeInstanceRecord matches this device's active Ed25519 key if configured
+        with session_factory() as session:
+            rec = session.get(NodeInstanceRecord, req.node_id)
+            if rec is not None:
+                rec.public_key_hex = kp.public_key_hex
+                session.commit()
+        try:
+            kit = export_encrypted_recovery_kit(
+                keypair=kp,
+                node_id=req.node_id,
+                owner_id=req.owner_id,
+                passphrase=req.passphrase,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return kit.model_dump()
+
+    @app.post("/api/recovery/verify-restore")
+    def api_recovery_verify_restore(
+        req: RecoveryKitRestoreRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        try:
+            restored_kp = restore_from_recovery_kit(kit=req.kit, passphrase=req.passphrase)
+        except RecoveryAuthenticationError as exc:
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+        if req.rotate_and_revoke_old_key:
+            new_kp = Ed25519KeyPair(key_id=req.kit.node_id)
+            try:
+                receipt = recovery_machine.replace_lost_device_key(
+                    node_id=req.kit.node_id,
+                    recovered_original_keypair=restored_kp,
+                    new_device_keypair=new_kp,
+                    recovery_method="encrypted_recovery_kit",
+                )
+            except (RecoveryAuthenticationError, ValueError) as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            member_keypairs[req.kit.node_id] = new_kp
+            return {
+                "verified": True,
+                "rotated": True,
+                "receipt": receipt.model_dump(),
+            }
+
+        return {
+            "verified": True,
+            "rotated": False,
+            "node_id": req.kit.node_id,
+            "public_key_hex": restored_kp.public_key_hex,
+        }
 
     return app
