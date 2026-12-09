@@ -23,6 +23,12 @@ from siri.crypto_gate.exclusion import (
 )
 from siri.crypto_gate.primitives import Ed25519KeyPair
 from siri.crypto_gate.schema import TrustProfile, TruthObservation
+from siri.exchange.catalog import (
+    CommunityCatalogAndNegotiation,
+    NegotiationRuleError,
+    OfferCategory,
+    SettlementMode,
+)
 from siri.exchange.exposure_policy import ExposureGateViolation, ExposureTierPolicy
 from siri.exchange.reciprocal_settlement import (
     FractionalLendingViolation,
@@ -32,6 +38,11 @@ from siri.exchange.signed_commitments import (
     CommitmentIntegrityViolation,
     SignedCommitmentStore,
     SignedExchangeRecord,
+)
+from siri.exchange.siri_credits import (
+    CreditIntegrityViolation,
+    ResourceWorkKind,
+    SiriCreditsLedger,
 )
 from siri.exchange.state_machine import UsuryGuardViolation
 from siri.node.daemon import (
@@ -182,6 +193,100 @@ class RecoveryKitRestoreRequest(BaseModel):
     passphrase: str
     rotate_and_revoke_old_key: bool = False
 
+
+class CreditLockBackingRequest(BaseModel):
+    """Lock 1:1 real backing capacity into SIRI Credits."""
+
+    entry_id: str
+    asset_id: str
+    member_id: str
+    credits: str
+    verifier_id: str
+
+
+class CreditFundEscrowRequest(BaseModel):
+    """Move SIRI Credits from requester savings into a cooperative job escrow."""
+
+    entry_id: str
+    job_id: str
+    requester_id: str
+    credits: str
+
+
+class CreditVerifiedWorkRequest(BaseModel):
+    """Automatically pay a member's SIRI Credits savings from verified CPU/GPU/storage work."""
+
+    entry_id: str
+    job_id: str
+    worker_owner_id: str
+    resource_kind: ResourceWorkKind = "cpu_hours"
+    work_units: str
+    credits_per_work_unit: str = "1"
+    verifier_id: str
+
+
+class CreditSpendRequest(BaseModel):
+    """Spend saved SIRI Credits directly for real goods or services."""
+
+    entry_id: str
+    from_member_id: str
+    to_member_id: str
+    credits: str
+    notes: str = ""
+
+
+class CatalogOfferCreateRequest(BaseModel):
+    """Publish a real-world local offer anchored in explicit physical units & SIRI Credits."""
+
+    offer_id: str
+    provider_id: str
+    title: str
+    category: OfferCategory = "service"
+    physical_unit_label: str
+    credits_per_unit: str
+    available_units: str
+    fallback_terms: str = ""
+
+
+class NegotiationStartRequest(BaseModel):
+    """Start a guided 0%-interest Offer negotiation."""
+
+    negotiation_id: str
+    buyer_id: str
+    provider_id: str
+    physical_unit_label: str
+    physical_units: str
+    credits_total: str
+    offer_id: str | None = None
+    fallback_terms: str = ""
+    message: str = ""
+    interest_rate: float = 0.0
+
+
+class NegotiationCounterRequest(BaseModel):
+    """Submit a counter-offer updating physical quantity, credits, or fallback terms."""
+
+    actor_id: str
+    physical_units: str
+    credits_total: str
+    fallback_terms: str | None = None
+    message: str = ""
+    interest_rate: float = 0.0
+
+
+class NegotiationAcceptRequest(BaseModel):
+    """Accept the other party's terms and settle via savings or signed commitment."""
+
+    accepting_actor_id: str
+    settlement_mode: SettlementMode = "spend_credits"
+
+
+class NegotiationDeclineRequest(BaseModel):
+    """Decline a negotiation with zero obligation."""
+
+    actor_id: str
+    reason: str = "Declined cleanly."
+
 _ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 _LOGO_PATH = _ASSETS_DIR / "siri-logo.jpeg"
 _FAVICON_PATH = _ASSETS_DIR / "favicon.png"
@@ -222,144 +327,445 @@ _OPT_IN_HTML = """<!doctype html>
     .btn-danger { background:var(--danger); color:#fff; }
     .badge { display:inline-block; padding:3px 10px; border-radius:999px; font-size:0.8rem;
              font-weight:600; background:#1e293b; }
+    .badge-ok { background:#064e3b; color:#6ee7b7; }
+    .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+    .tab-btn { background:#1e293b; color:#cbd5e1; padding:8px 14px; border-radius:999px;
+               font-size:0.88rem; }
+    .tab-btn.active { background:var(--accent); color:#052e16; }
+    .tab-pane { display:none; }
+    .tab-pane.active { display:block; }
+    .hero-bal { font-size:2rem; font-weight:700; color:#6ee7b7; margin:4px 0; }
+    .stat-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
+                 gap:10px; margin:12px 0; }
+    .stat { background:#0f172a; border:1px solid var(--border); border-radius:10px; padding:10px; }
+    .stat-k { font-size:0.78rem; color:var(--muted); }
+    .stat-v { font-size:1.15rem; font-weight:700; }
+    .item-box { background:#0f172a; border:1px solid var(--border); border-radius:10px;
+                padding:12px; margin:8px 0; }
+    details summary { cursor:pointer; color:var(--muted); font-size:0.86rem; margin-top:8px; }
     pre { background:#020617; border:1px solid var(--border); border-radius:8px; padding:12px;
           overflow:auto; font-size:0.8rem; }
   </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="card">
-    <div class="brand">
+  <div class="card" style="padding:16px 20px;">
+    <div class="brand" style="margin-bottom:6px;">
       <img class="logo" src="/logo.jpeg" alt="SIRI Logo" />
-      <div>
+      <div style="flex:1;">
         <h1>SIRI — Zero-Setup Sovereign Node</h1>
-        <p class="sub" style="margin:0;">Sovereign Intelligence Research Initiative</p>
+        <p class="sub" style="margin:0;">100% Real-Value Economy · 0% Interest · Zero Banks</p>
+      </div>
+      <span id="pairBadge" class="badge">Local</span>
+    </div>
+    <div class="row" style="margin-top:8px;">
+      <label style="margin:0; flex:1;">Active Member
+        <input id="activeMember" type="text" value="devon" onchange="refreshDashboard()" />
+      </label>
+      <button class="btn-primary" style="margin-top:20px;" onclick="refreshDashboard()">
+        Refresh My Value
+      </button>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="openTab('tab-value', this)">My Value</button>
+    <button class="tab-btn" onclick="openTab('tab-catalog', this)">Use My Credits</button>
+    <button class="tab-btn" onclick="openTab('tab-negotiate', this)">Negotiate &amp; Agree</button>
+    <button class="tab-btn" onclick="openTab('tab-device', this)">My Device</button>
+  </div>
+
+  <div id="tab-value" class="tab-pane active">
+    <div class="card">
+      <div class="sub" style="margin:0;">SIRI Credits Savings &amp; Computer Work Earnings</div>
+      <div id="heroBalance" class="hero-bal">0 SIRI Credits</div>
+      <p id="heroHeadline" class="sub">
+        Verified CPU, GPU &amp; storage Work Units credit your savings automatically (0% fees).
+      </p>
+      <div class="stat-grid">
+        <div class="stat">
+          <div class="stat-k">Earned from CPU / GPU</div>
+          <div id="statCompute" class="stat-v">0</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">Earned from Storage</div>
+          <div id="statStorage" class="stat-v">0</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">Earned from Physical Work</div>
+          <div id="statPhysical" class="stat-v">0</div>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn-primary" onclick="seedTownDemo()">Load Sample Town Offers</button>
+        <button class="btn-warn" onclick="auditCredits()">Verify 1:1 Conservation</button>
+      </div>
+      <div id="timelineBox" style="margin-top:12px;"></div>
+      <details>
+        <summary>Technical Proof &amp; Direct Credit Tools</summary>
+        <div class="row">
+          <label style="flex:1;">Member ID
+            <input id="savMember" type="text" value="devon" />
+          </label>
+          <label style="flex:1;">Spend To <input id="savTo" type="text" value="marcus" /></label>
+          <label style="flex:1;">Credits <input id="savAmt" type="text" value="15" /></label>
+        </div>
+        <div class="row">
+          <button class="btn-primary" onclick="refreshSavings()">Check My SIRI Credits</button>
+          <button class="btn-warn" onclick="spendSavings()">Spend Savings</button>
+        </div>
+        <pre id="savOut">Verified CPU/GPU/storage Work Units credit savings automatically.</pre>
+      </details>
+    </div>
+  </div>
+
+  <div id="tab-catalog" class="tab-pane">
+    <div class="card">
+      <h1 style="font-size:1.1rem;">What Your SIRI Credits Can Buy Today</h1>
+      <p class="sub">Every local offer states its exact physical unit and SIRI Credits rate.</p>
+      <div id="catalogList">
+        No local offers yet. Click "Load Sample Town Offers" or publish yours.
       </div>
     </div>
-    <p class="sub">Opt in once, set your maximum hardware limits and conditions, and let SIRI
-    automatically provision and conclusively verify your device. Pause or withdraw anytime.</p>
-    <div id="hw" class="sub">Detecting hardware...</div>
-  </div>
-
-  <div class="card">
-    <label>Owner ID <input id="owner" type="text" value="local-member" /></label>
-    <label>Node ID <input id="node" type="text" value="my-siri-device" /></label>
-    <label>Max RAM Allocation: <strong id="ramVal">8</strong> GB
-      <input id="ram" type="range" min="1" max="32" value="8"
-             oninput="ramVal.textContent=this.value" />
-    </label>
-    <label>Max Storage Allocation: <strong id="diskVal">10</strong> GB
-      <input id="disk" type="range" min="1" max="50" value="10"
-             oninput="diskVal.textContent=this.value" />
-    </label>
-    <div class="row">
-      <label class="chk"><input id="idle" type="checkbox" checked /> Only when idle</label>
-      <label class="chk"><input id="plugged" type="checkbox" checked /> Only when plugged in</label>
-      <label class="chk"><input id="wifi" type="checkbox" checked /> Only on Wi-Fi</label>
-      <label class="chk"><input id="autoinst" type="checkbox" checked /> Auto-install deps</label>
-    </div>
-    <div class="row" style="margin-top:14px;">
-      <button class="btn-primary" onclick="optIn()">Opt In &amp; Auto-Setup</button>
-      <button class="btn-warn" onclick="act('pause')">Pause</button>
-      <button class="btn-primary" onclick="act('resume')">Resume</button>
-      <button class="btn-danger" onclick="act('withdraw')">Withdraw</button>
-    </div>
-  </div>
-
-  <div class="card">
-    <div class="row">
-      <strong>Status:</strong> <span id="stateBadge" class="badge">Unconfigured</span>
-    </div>
-    <pre id="out">Awaiting opt-in...</pre>
-  </div>
-
-  <div class="card">
-    <h1 style="font-size:1.05rem;">Phone &amp; Remote Machine Pairing</h1>
-    <div class="row">
-      <button class="btn-primary" onclick="createPairCode()">Connect Phone (Show QR)</button>
-      <span id="pairBadge" class="badge">Local / Unpaired</span>
-    </div>
-    <div id="qrBox" style="display:none; margin:12px 0;">
-      <img id="qrImg" alt="Scan with Phone Camera"
-           style="width:180px; height:180px; border-radius:10px; background:#fff; padding:6px;" />
-    </div>
-    <label>Enter 6-Char Pairing Code (on Phone)
-      <input id="pairCode" type="text" placeholder="e.g. K7M4P9" />
-    </label>
-    <div class="row">
-      <button class="btn-primary" onclick="claimPairCode()">Pair This Phone</button>
-      <button class="btn-warn" onclick="flushOfflineQueue()">Sync Offline Queue</button>
-    </div>
-    <pre id="pairOut">Click "Connect Phone (Show QR)" and scan with your phone camera.</pre>
-  </div>
-
-  <div class="card">
-    <h1 style="font-size:1.05rem;">Cooperative Pool &amp; Direct P2P Agreements</h1>
-    <div class="row">
-      <button class="btn-primary" onclick="submitDemoJob()">Submit Pool Job (Phone/Web)</button>
-      <button class="btn-warn" onclick="refreshAudit()">Verify Local Agreements</button>
-    </div>
-    <label>Sync From Peer Node URL
-      <input id="peerUrl" type="text" placeholder="http://192.168.1.50:8420" />
-    </label>
-    <div class="row">
-      <button class="btn-primary" onclick="pullPeer()">Sync Agreements From Peer</button>
-    </div>
-    <pre id="p2pOut">Ready for pool submissions &amp; peer-to-peer sync...</pre>
-  </div>
-
-  <div class="card">
-    <h1 style="font-size:1.05rem;">Equitable Exchange (Commitments, Receipts &amp; Offsets)</h1>
-    <div class="row">
-      <label style="flex:1;">Commitment ID <input id="cmId" type="text" value="cm-town-1" /></label>
-      <label style="flex:1;">Asset ID <input id="cmAsset" type="text" value="grain-lot-1" /></label>
-    </div>
-    <div class="row">
-      <label style="flex:1;">Obligor <input id="cmOb" type="text" value="elena" /></label>
-      <label style="flex:1;">Beneficiary <input id="cmBen" type="text" value="marcus" /></label>
-      <label style="flex:1;">3rd Party <input id="cmThird" type="text" value="priya" /></label>
-    </div>
-    <div class="row">
-      <label style="flex:1;">Quantity <input id="cmQty" type="text" value="40" /></label>
-      <label style="flex:1;">Unit <input id="cmUnit" type="text" value="kg_wheat" /></label>
-    </div>
-    <div class="row">
-      <button class="btn-primary" onclick="registerAsset()">1. Lock Asset (500)</button>
-      <button class="btn-primary" onclick="createCommitment()">2. Sign Commitment</button>
-      <button class="btn-warn" onclick="recordReceipt()">3. Delivery Receipt</button>
-      <button class="btn-warn" onclick="recordOffset()">4. 3-Way Offset</button>
-    </div>
-    <pre id="exOut">Direct Ed25519 agreements (0% interest, 1:1 capacity locked)...</pre>
-  </div>
-
-  <div class="card">
-    <h1 style="font-size:1.05rem;">Proven Exclusions (Zero Bank / Gov Exemptions)</h1>
-    <div class="row">
-      <label style="flex:1;">Actor ID <input id="exActor" type="text" value="mega-bank" /></label>
-      <label style="flex:1;">Origins (2+)
-        <input id="exOrigins" type="text" value="auditor-1,auditor-2" />
+    <div class="card">
+      <h1 style="font-size:1.05rem;">Publish What I Offer</h1>
+      <div class="row">
+        <label style="flex:1;">Title
+          <input id="offTitle" type="text" value="Tractor Tune-Up" />
+        </label>
+        <label style="flex:1;">Physical Unit
+          <input id="offUnit" type="text" value="service hour" />
+        </label>
+      </div>
+      <div class="row">
+        <label style="flex:1;">Credits per Unit
+          <input id="offRate" type="text" value="10" />
+        </label>
+        <label style="flex:1;">Units Available
+          <input id="offAvail" type="text" value="5" />
+        </label>
+      </div>
+      <label>Plain-English Fallback Terms
+        <input id="offFb" type="text" value="Pre-authorized workshop hours at 1:1 rate" />
       </label>
+      <div class="row">
+        <button class="btn-primary" onclick="publishOffer()">Publish Offer to Local Catalog</button>
+      </div>
     </div>
-    <div class="row">
-      <button class="btn-danger" onclick="submitExclusion()">Record Corroborated Exclusion</button>
-      <button class="btn-warn" onclick="listExclusions()">Inspect Active Exclusions</button>
-    </div>
-    <pre id="exclOut">Requires &gt;=2 independent non-AI origins (rumors blocked)...</pre>
   </div>
 
-  <div class="card">
-    <h1 style="font-size:1.05rem;">Non-Custodial Backup &amp; Device Recovery Kit</h1>
-    <label>Recovery Passphrase (min 8 chars)
-      <input id="recPass" type="text" placeholder="Enter strong passphrase..." />
-    </label>
-    <div class="row">
-      <button class="btn-primary" onclick="exportRecoveryKit()">Download Encrypted Kit</button>
-      <button class="btn-warn" onclick="verifyRecoveryKit()">Verify Saved Kit</button>
+  <div id="tab-negotiate" class="tab-pane">
+    <div class="card">
+      <h1 style="font-size:1.1rem;">
+        Guided Negotiation (Offer &rarr; Counter-Offer &rarr; Agree)
+      </h1>
+      <p class="sub">0% interest, plain-English terms, mutual consent required.</p>
+      <div class="row">
+        <label style="flex:1;">Negotiation ID <input id="negId" type="text" value="neg-1" /></label>
+        <label style="flex:1;">Offer ID <input id="negOfferId" type="text" value="" /></label>
+      </div>
+      <div class="row">
+        <label style="flex:1;">Buyer <input id="negBuyer" type="text" value="devon" /></label>
+        <label style="flex:1;">Provider <input id="negProv" type="text" value="marcus" /></label>
+      </div>
+      <div class="row">
+        <label style="flex:1;">Physical Unit
+          <input id="negUnit" type="text" value="repair job" />
+        </label>
+        <label style="flex:1;">Quantity <input id="negQty" type="text" value="1" /></label>
+        <label style="flex:1;">Total Credits <input id="negCred" type="text" value="15" /></label>
+      </div>
+      <label>Message / Note
+        <input id="negMsg" type="text" value="Proposed fair-value local exchange." />
+      </label>
+      <div class="row">
+        <button class="btn-primary" onclick="startNeg()">1. Propose Offer</button>
+        <button class="btn-warn" onclick="counterNeg()">2. Send Counter-Offer</button>
+        <button class="btn-primary" onclick="acceptNeg()">3. Accept &amp; Pay Savings</button>
+        <button class="btn-danger" onclick="declineNeg()">Decline</button>
+      </div>
+      <div id="negSummary" class="item-box">No active negotiation selected yet.</div>
+      <details>
+        <summary>Technical Proof (Negotiation JSON)</summary>
+        <pre id="negOut">Awaiting negotiation...</pre>
+      </details>
     </div>
-    <pre id="recOut">scrypt + AES-256-GCM local backup (zero cloud custody)...</pre>
+
+    <details class="card" style="padding:14px 20px;">
+      <summary style="font-weight:600; color:var(--fg);">
+        Equitable Exchange (Commitments, Receipts &amp; Offsets) &amp; Proven Exclusions
+      </summary>
+      <div style="margin-top:12px;">
+        <div class="row">
+          <label style="flex:1;">Commitment ID
+            <input id="cmId" type="text" value="cm-town-1" />
+          </label>
+          <label style="flex:1;">Asset ID
+            <input id="cmAsset" type="text" value="grain-lot-1" />
+          </label>
+        </div>
+        <div class="row">
+          <label style="flex:1;">Obligor <input id="cmOb" type="text" value="elena" /></label>
+          <label style="flex:1;">Beneficiary <input id="cmBen" type="text" value="marcus" /></label>
+          <label style="flex:1;">3rd Party <input id="cmThird" type="text" value="priya" /></label>
+        </div>
+        <div class="row">
+          <label style="flex:1;">Quantity <input id="cmQty" type="text" value="40" /></label>
+          <label style="flex:1;">Unit <input id="cmUnit" type="text" value="kg_wheat" /></label>
+        </div>
+        <div class="row">
+          <button class="btn-primary" onclick="registerAsset()">1. Lock Asset (500)</button>
+          <button class="btn-primary" onclick="createCommitment()">2. Sign Commitment</button>
+          <button class="btn-warn" onclick="recordReceipt()">3. Delivery Receipt</button>
+          <button class="btn-warn" onclick="recordOffset()">4. 3-Way Offset</button>
+        </div>
+        <pre id="exOut">Direct Ed25519 agreements (0% interest, 1:1 capacity locked)...</pre>
+
+        <h1 style="font-size:1.0rem; margin-top:16px;">
+          Proven Exclusions (Zero Bank / Gov Exemptions)
+        </h1>
+        <div class="row">
+          <label style="flex:1;">Actor ID
+            <input id="exActor" type="text" value="mega-bank" />
+          </label>
+          <label style="flex:1;">Origins (2+)
+            <input id="exOrigins" type="text" value="auditor-1,auditor-2" />
+          </label>
+        </div>
+        <div class="row">
+          <button class="btn-danger" onclick="submitExclusion()">
+            Record Corroborated Exclusion
+          </button>
+          <button class="btn-warn" onclick="listExclusions()">Inspect Active Exclusions</button>
+        </div>
+        <pre id="exclOut">Requires &gt;=2 independent non-AI origins (rumors blocked)...</pre>
+      </div>
+    </details>
+  </div>
+
+  <div id="tab-device" class="tab-pane">
+    <div class="card">
+      <h1 style="font-size:1.1rem;">My Device Opt-In &amp; Limits</h1>
+      <p class="sub">Choose your max RAM/storage and conditions. Pause or withdraw anytime.</p>
+      <div id="hw" class="sub">Detecting hardware...</div>
+      <label>Owner ID <input id="owner" type="text" value="local-member" /></label>
+      <label>Node ID <input id="node" type="text" value="my-siri-device" /></label>
+      <label>Max RAM Allocation: <strong id="ramVal">8</strong> GB
+        <input id="ram" type="range" min="1" max="32" value="8"
+               oninput="ramVal.textContent=this.value" />
+      </label>
+      <label>Max Storage Allocation: <strong id="diskVal">10</strong> GB
+        <input id="disk" type="range" min="1" max="50" value="10"
+               oninput="diskVal.textContent=this.value" />
+      </label>
+      <div class="row">
+        <label class="chk"><input id="idle" type="checkbox" checked /> Only when idle</label>
+        <label class="chk">
+          <input id="plugged" type="checkbox" checked /> Only when plugged in
+        </label>
+        <label class="chk"><input id="wifi" type="checkbox" checked /> Only on Wi-Fi</label>
+        <label class="chk"><input id="autoinst" type="checkbox" checked /> Auto-install deps</label>
+      </div>
+      <div class="row" style="margin-top:14px;">
+        <button class="btn-primary" onclick="optIn()">Opt In &amp; Auto-Setup</button>
+        <button class="btn-warn" onclick="act('pause')">Pause</button>
+        <button class="btn-primary" onclick="act('resume')">Resume</button>
+        <button class="btn-danger" onclick="act('withdraw')">Withdraw</button>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <strong>Status:</strong> <span id="stateBadge" class="badge">Unconfigured</span>
+      </div>
+      <details>
+        <summary>Technical Proof (Device Setup Report)</summary>
+        <pre id="out">Awaiting opt-in...</pre>
+      </details>
+    </div>
+
+    <div class="card">
+      <h1 style="font-size:1.05rem;">Phone &amp; Remote Machine Pairing</h1>
+      <div class="row">
+        <button class="btn-primary" onclick="createPairCode()">Connect Phone (Show QR)</button>
+      </div>
+      <div id="qrBox" style="display:none; margin:12px 0;">
+        <img id="qrImg" alt="Scan with Phone Camera"
+             style="width:180px; height:180px; border-radius:10px; background:#fff; padding:6px;" />
+      </div>
+      <label>Enter 6-Char Pairing Code (on Phone)
+        <input id="pairCode" type="text" placeholder="e.g. K7M4P9" />
+      </label>
+      <div class="row">
+        <button class="btn-primary" onclick="claimPairCode()">Pair This Phone</button>
+        <button class="btn-warn" onclick="flushOfflineQueue()">Sync Offline Queue</button>
+      </div>
+      <details>
+        <summary>Technical Proof (Pairing Details)</summary>
+        <pre id="pairOut">Click "Connect Phone (Show QR)" and scan with your phone camera.</pre>
+      </details>
+    </div>
+
+    <div class="card">
+      <h1 style="font-size:1.05rem;">Non-Custodial Backup &amp; Device Recovery Kit</h1>
+      <label>Recovery Passphrase (min 8 chars)
+        <input id="recPass" type="text" placeholder="Enter strong passphrase..." />
+      </label>
+      <div class="row">
+        <button class="btn-primary" onclick="exportRecoveryKit()">Download Encrypted Kit</button>
+        <button class="btn-warn" onclick="verifyRecoveryKit()">Verify Saved Kit</button>
+      </div>
+      <details>
+        <summary>Technical Proof (Encrypted Kit JSON)</summary>
+        <pre id="recOut">scrypt + AES-256-GCM local backup (zero cloud custody)...</pre>
+      </details>
+    </div>
+
+    <details class="card" style="padding:14px 20px;">
+      <summary style="font-weight:600; color:var(--fg);">
+        Cooperative Pool &amp; Peer-to-Peer Sync
+      </summary>
+      <div style="margin-top:10px;">
+        <div class="row">
+          <button class="btn-primary" onclick="submitDemoJob()">Submit Pool Job (Phone/Web)</button>
+          <button class="btn-warn" onclick="refreshAudit()">Verify Local Agreements</button>
+        </div>
+        <label>Sync From Peer Node URL
+          <input id="peerUrl" type="text" placeholder="http://192.168.1.50:8420" />
+        </label>
+        <div class="row">
+          <button class="btn-primary" onclick="pullPeer()">Sync Agreements From Peer</button>
+        </div>
+        <pre id="p2pOut">Ready for pool submissions &amp; peer-to-peer sync...</pre>
+      </div>
+    </details>
   </div>
 </div>
 <script>
+function openTab(tabId, btn){
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  const el = document.getElementById(tabId);
+  if (el) el.classList.add('active');
+  if (btn) btn.classList.add('active');
+}
+function pickOfferForNeg(offer){
+  document.getElementById('negId').value = 'neg-' + Date.now();
+  document.getElementById('negOfferId').value = offer.offer_id;
+  document.getElementById('negBuyer').value = document.getElementById('activeMember').value;
+  document.getElementById('negProv').value = offer.provider_id;
+  document.getElementById('negUnit').value = offer.physical_unit_label;
+  document.getElementById('negQty').value = '1';
+  document.getElementById('negCred').value = offer.credits_per_unit_display;
+  const navBtns = document.querySelectorAll('.tab-btn');
+  openTab('tab-negotiate', navBtns[2]);
+}
+async function refreshDashboard(){
+  const m = encodeURIComponent(document.getElementById('activeMember').value || 'devon');
+  try {
+    const r = await fetch('/api/value/dashboard/' + m);
+    if (!r.ok) return;
+    const d = await r.json();
+    const balTxt = `${d.savings_balance_display} SIRI Credits`;
+    document.getElementById('heroBalance').textContent = balTxt;
+    document.getElementById('heroHeadline').textContent = d.headline;
+    document.getElementById('statCompute').textContent = d.earned_compute_display;
+    document.getElementById('statStorage').textContent = d.earned_storage_display;
+    document.getElementById('statPhysical').textContent = d.earned_physical_display;
+    const tl = document.getElementById('timelineBox');
+    tl.innerHTML = (d.recent_activity || []).slice(0, 6).map(a =>
+      `<div class="item-box"><strong>${a.headline}</strong></div>`
+    ).join('') || '<div class="sub">No activity yet.</div>';
+    const cat = document.getElementById('catalogList');
+    cat.innerHTML = (d.all_offers || []).map(o => {
+      const okTxt = `Affordable now: up to ${o.max_affordable_units_display}`;
+      const badge = o.can_afford_now
+        ? `<span class="badge badge-ok">${okTxt}</span>`
+        : `<span class="badge">Need ${o.credits_per_unit_display} Credits</span>`;
+      const esc = JSON.stringify(o).replace(/"/g, '&quot;');
+      return `<div class="item-box"><strong>${o.title}</strong> (${o.provider_id})<br/>` +
+        `<span class="sub">${o.plain_english_rate}</span><div class="row">${badge}` +
+        `<button class="btn-primary" onclick="pickOfferForNeg(${esc})">Negotiate / Use</button>` +
+        `</div></div>`;
+    }).join('') || '<div class="sub">No local offers published yet.</div>';
+  } catch (_e) {}
+}
+async function seedTownDemo(){
+  await fetch('/api/catalog/seed-demo', {method:'POST', headers:authHeaders()});
+  refreshDashboard();
+}
+async function publishOffer(){
+  const body = {
+    offer_id: 'off-' + Date.now(),
+    provider_id: document.getElementById('activeMember').value || 'local-member',
+    title: document.getElementById('offTitle').value,
+    category: 'service',
+    physical_unit_label: document.getElementById('offUnit').value,
+    credits_per_unit: document.getElementById('offRate').value,
+    available_units: document.getElementById('offAvail').value,
+    fallback_terms: document.getElementById('offFb').value
+  };
+  await fetch('/api/catalog/offers', {
+    method:'POST', headers:authHeaders(), body:JSON.stringify(body)
+  });
+  refreshDashboard();
+}
+async function startNeg(){
+  const body = {
+    negotiation_id: document.getElementById('negId').value,
+    offer_id: document.getElementById('negOfferId').value || null,
+    buyer_id: document.getElementById('negBuyer').value,
+    provider_id: document.getElementById('negProv').value,
+    physical_unit_label: document.getElementById('negUnit').value,
+    physical_units: document.getElementById('negQty').value,
+    credits_total: document.getElementById('negCred').value,
+    message: document.getElementById('negMsg').value
+  };
+  const r = await fetch('/api/negotiations', {
+    method:'POST', headers:authHeaders(), body:JSON.stringify(body)
+  });
+  const d = await r.json();
+  document.getElementById('negSummary').textContent = d.plain_english_summary || d.detail || '';
+  document.getElementById('negOut').textContent = JSON.stringify(d, null, 2);
+}
+async function counterNeg(){
+  const id = encodeURIComponent(document.getElementById('negId').value);
+  const body = {
+    actor_id: document.getElementById('activeMember').value,
+    physical_units: document.getElementById('negQty').value,
+    credits_total: document.getElementById('negCred').value,
+    message: document.getElementById('negMsg').value
+  };
+  const r = await fetch(`/api/negotiations/${id}/counter`, {
+    method:'POST', headers:authHeaders(), body:JSON.stringify(body)
+  });
+  const d = await r.json();
+  document.getElementById('negSummary').textContent = d.plain_english_summary || d.detail || '';
+  document.getElementById('negOut').textContent = JSON.stringify(d, null, 2);
+}
+async function acceptNeg(){
+  const id = encodeURIComponent(document.getElementById('negId').value);
+  const r = await fetch(`/api/negotiations/${id}/accept`, {
+    method:'POST',
+    headers:authHeaders(),
+    body:JSON.stringify({
+      accepting_actor_id: document.getElementById('activeMember').value,
+      settlement_mode: 'spend_credits'
+    })
+  });
+  const d = await r.json();
+  document.getElementById('negSummary').textContent = d.plain_english_summary || d.detail || '';
+  document.getElementById('negOut').textContent = JSON.stringify(d, null, 2);
+  refreshDashboard();
+}
+async function declineNeg(){
+  const id = encodeURIComponent(document.getElementById('negId').value);
+  const r = await fetch(`/api/negotiations/${id}/decline`, {
+    method:'POST',
+    headers:authHeaders(),
+    body:JSON.stringify({actor_id: document.getElementById('activeMember').value})
+  });
+  const d = await r.json();
+  document.getElementById('negSummary').textContent = `State: ${d.state || d.detail}`;
+  document.getElementById('negOut').textContent = JSON.stringify(d, null, 2);
+}
 function authHeaders(){
   const h = {'Content-Type':'application/json'};
   const tok = localStorage.getItem('siri_phone_token');
@@ -714,6 +1120,28 @@ async function pullPeer(){
   });
   document.getElementById('p2pOut').textContent = JSON.stringify(await r.json(), null, 2);
 }
+async function refreshSavings(){
+  const m = encodeURIComponent(document.getElementById('savMember').value);
+  const r = await fetch('/api/credits/savings/' + m);
+  document.getElementById('savOut').textContent = JSON.stringify(await r.json(), null, 2);
+}
+async function spendSavings(){
+  const body = {
+    entry_id: 'sp-' + Date.now(),
+    from_member_id: document.getElementById('savMember').value,
+    to_member_id: document.getElementById('savTo').value,
+    credits: document.getElementById('savAmt').value,
+    notes: 'Direct SIRI Credits payment from savings'
+  };
+  const r = await fetch('/api/credits/spend', {
+    method:'POST', headers:authHeaders(), body:JSON.stringify(body)
+  });
+  document.getElementById('savOut').textContent = JSON.stringify(await r.json(), null, 2);
+}
+async function auditCredits(){
+  const r = await fetch('/api/credits/audit');
+  document.getElementById('savOut').textContent = JSON.stringify(await r.json(), null, 2);
+}
 async function registerAsset(){
   const body = {
     asset_id: document.getElementById('cmAsset').value,
@@ -830,6 +1258,7 @@ if (window.location.hash.length > 1 && history.replaceState) {
 }
 refreshPairBadge();
 loadProbe();
+refreshDashboard();
 const urlCode = qs.get('code');
 if (urlCode) { claimPairCode(urlCode); }
 window.addEventListener('online', flushOfflineQueue);
@@ -1186,6 +1615,8 @@ def create_node_app(
 
     # --- Interactive Exchange, Proven Exclusion & Non-Custodial Recovery Endpoints ---
     exclusions = ProvenExclusionRegistry(database_url=database_url)
+    credits_ledger = SiriCreditsLedger(database_url=database_url)
+    catalog_engine = CommunityCatalogAndNegotiation(database_url=database_url)
     recovery_machine = DeviceRecoveryMachine(database_url=database_url)
     session_factory = create_session_factory(database_url)
     member_keypairs: dict[str, Ed25519KeyPair] = {host_node_id: node_kp}
@@ -1195,6 +1626,210 @@ def create_node_app(
         if member_id not in member_keypairs:
             member_keypairs[member_id] = Ed25519KeyPair(key_id=member_id)
         return member_keypairs[member_id]
+
+    @app.get("/api/value/dashboard/{member_id}")
+    def api_value_dashboard(member_id: str) -> dict[str, Any]:
+        return catalog_engine.get_member_value_dashboard(member_id).model_dump()
+
+    @app.get("/api/catalog/offers")
+    def api_catalog_list(member_id: str | None = None) -> list[dict[str, Any]]:
+        return [o.model_dump() for o in catalog_engine.list_catalog(member_id=member_id)]
+
+    @app.post("/api/catalog/offers")
+    def api_catalog_publish(
+        req: CatalogOfferCreateRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        try:
+            view = catalog_engine.publish_offer(
+                offer_id=req.offer_id,
+                provider_id=req.provider_id,
+                title=req.title,
+                category=req.category,
+                physical_unit_label=req.physical_unit_label,
+                credits_per_unit=req.credits_per_unit,
+                available_units=req.available_units,
+                fallback_terms=req.fallback_terms,
+            )
+        except ProvenActorExcludedError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return view.model_dump()
+
+    @app.post("/api/catalog/seed-demo")
+    def api_catalog_seed_demo(request: Request) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        return catalog_engine.seed_town_demo()
+
+    @app.post("/api/negotiations")
+    def api_negotiation_start(
+        req: NegotiationStartRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        try:
+            view = catalog_engine.start_negotiation(
+                negotiation_id=req.negotiation_id,
+                offer_id=req.offer_id,
+                buyer_id=req.buyer_id,
+                provider_id=req.provider_id,
+                physical_unit_label=req.physical_unit_label,
+                physical_units=req.physical_units,
+                credits_total=req.credits_total,
+                fallback_terms=req.fallback_terms,
+                message=req.message,
+                interest_rate=req.interest_rate,
+            )
+        except ProvenActorExcludedError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except (UsuryGuardViolation, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return view.model_dump()
+
+    @app.post("/api/negotiations/{negotiation_id}/counter")
+    def api_negotiation_counter(
+        negotiation_id: str, req: NegotiationCounterRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        try:
+            view = catalog_engine.counter_offer(
+                negotiation_id=negotiation_id,
+                actor_id=req.actor_id,
+                physical_units=req.physical_units,
+                credits_total=req.credits_total,
+                fallback_terms=req.fallback_terms,
+                message=req.message,
+                interest_rate=req.interest_rate,
+            )
+        except ProvenActorExcludedError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except (NegotiationRuleError, UsuryGuardViolation, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return view.model_dump()
+
+    @app.post("/api/negotiations/{negotiation_id}/accept")
+    def api_negotiation_accept(
+        negotiation_id: str, req: NegotiationAcceptRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        try:
+            view = catalog_engine.accept_and_settle(
+                negotiation_id=negotiation_id,
+                accepting_actor_id=req.accepting_actor_id,
+                settlement_mode=req.settlement_mode,
+            )
+        except ProvenActorExcludedError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except (NegotiationRuleError, CreditIntegrityViolation, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return view.model_dump()
+
+    @app.post("/api/negotiations/{negotiation_id}/decline")
+    def api_negotiation_decline(
+        negotiation_id: str, req: NegotiationDeclineRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        try:
+            view = catalog_engine.decline(
+                negotiation_id=negotiation_id,
+                actor_id=req.actor_id,
+                reason=req.reason,
+            )
+        except (NegotiationRuleError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return view.model_dump()
+
+    @app.get("/api/credits/savings/{member_id}")
+    def api_credits_savings(member_id: str) -> dict[str, Any]:
+        return credits_ledger.get_savings(member_id).model_dump()
+
+    @app.get("/api/credits/audit")
+    def api_credits_audit() -> dict[str, Any]:
+        return credits_ledger.audit_conservation().model_dump()
+
+    @app.post("/api/credits/lock-backing")
+    def api_credits_lock_backing(
+        req: CreditLockBackingRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        try:
+            out = credits_ledger.lock_backing_to_credits(
+                entry_id=req.entry_id,
+                asset_id=req.asset_id,
+                member_id=req.member_id,
+                credits=req.credits,
+                verifier_id=req.verifier_id,
+                signer_keypair=_member_kp(req.member_id),
+            )
+        except ProvenActorExcludedError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except (
+            CreditIntegrityViolation,
+            FractionalLendingViolation,
+            InsufficientUnreservedCapacityError,
+            UsuryGuardViolation,
+            ValueError,
+        ) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return out.model_dump()
+
+    @app.post("/api/credits/fund-escrow")
+    def api_credits_fund_escrow(
+        req: CreditFundEscrowRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        try:
+            out = credits_ledger.fund_job_escrow(
+                entry_id=req.entry_id,
+                job_id=req.job_id,
+                requester_id=req.requester_id,
+                credits=req.credits,
+            )
+        except ProvenActorExcludedError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except (CreditIntegrityViolation, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return out.model_dump()
+
+    @app.post("/api/credits/record-work")
+    def api_credits_record_work(
+        req: CreditVerifiedWorkRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        try:
+            out = credits_ledger.credit_verified_work(
+                entry_id=req.entry_id,
+                job_id=req.job_id,
+                worker_owner_id=req.worker_owner_id,
+                resource_kind=req.resource_kind,
+                work_units=req.work_units,
+                credits_per_work_unit=req.credits_per_work_unit,
+                verifier_id=req.verifier_id,
+                verifier_keypair=_member_kp(req.verifier_id),
+            )
+        except ProvenActorExcludedError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except (CreditIntegrityViolation, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return out.model_dump()
+
+    @app.post("/api/credits/spend")
+    def api_credits_spend(req: CreditSpendRequest, request: Request) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        try:
+            out = credits_ledger.spend_savings(
+                entry_id=req.entry_id,
+                from_member_id=req.from_member_id,
+                to_member_id=req.to_member_id,
+                credits=req.credits,
+                sender_keypair=_member_kp(req.from_member_id),
+                notes=req.notes,
+            )
+        except ProvenActorExcludedError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except (CreditIntegrityViolation, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return out.model_dump()
 
     @app.post("/api/exchange/assets")
     def api_exchange_register_asset(

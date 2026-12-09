@@ -858,6 +858,101 @@ class ProvenExclusionRecord(Base):
     )
 
 
+class SiriCreditAccountRecord(Base):
+    """Non-custodial SIRI Credits savings or job-escrow balance (exact Fraction, 0% interest)."""
+
+    __tablename__ = "siri_credit_accounts"
+
+    account_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    account_kind: Mapped[str] = mapped_column(String(32), nullable=False, default="member_savings")
+    balance_exact: Mapped[str] = mapped_column(String(64), nullable=False, default="0")
+    total_earned_compute_exact: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="0"
+    )
+    total_earned_storage_exact: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="0"
+    )
+    total_earned_physical_exact: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="0"
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
+    )
+
+
+class SiriCreditEntryRecord(Base):
+    """Immutable, idempotent SIRI Credits conservation ledger entry (1:1 backed, zero inflation)."""
+
+    __tablename__ = "siri_credit_entries"
+
+    entry_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    entry_kind: Mapped[str] = mapped_column(String(48), nullable=False)
+    from_account_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    to_account_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    resource_kind: Mapped[str] = mapped_column(String(48), nullable=False)
+    work_units_exact: Mapped[str] = mapped_column(String(64), nullable=False, default="0")
+    credits_exact: Mapped[str] = mapped_column(String(64), nullable=False)
+    asset_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    job_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    verifier_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    receipt_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    signed_receipt_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now
+    )
+
+
+class CatalogOfferRecord(Base):
+    """Published real-world offer tying exact physical units to SIRI Credits equivalence."""
+
+    __tablename__ = "catalog_offers"
+
+    offer_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    provider_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    category: Mapped[str] = mapped_column(String(64), nullable=False, default="service")
+    physical_unit_label: Mapped[str] = mapped_column(String(128), nullable=False)
+    credits_per_unit_exact: Mapped[str] = mapped_column(String(64), nullable=False)
+    available_units_exact: Mapped[str] = mapped_column(String(64), nullable=False)
+    fallback_terms: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
+    )
+
+
+class NegotiationSessionRecord(Base):
+    """Guided Offer -> Counter-Offer -> Accept -> Settled state machine record (0% interest)."""
+
+    __tablename__ = "negotiation_sessions"
+
+    negotiation_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    offer_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    buyer_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    provider_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    last_actor_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    state: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    physical_unit_label: Mapped[str] = mapped_column(String(128), nullable=False)
+    physical_units_exact: Mapped[str] = mapped_column(String(64), nullable=False)
+    credits_total_exact: Mapped[str] = mapped_column(String(64), nullable=False)
+    fallback_terms: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    plain_english_summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    rounds_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
+    settlement_ref: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
+    )
+
+
 class RelayEnvelopeRecord(Base):
     """Interchangeable store-and-forward relay mailbox entry (Ed25519-signed, zero-trust)."""
 

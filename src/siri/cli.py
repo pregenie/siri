@@ -74,6 +74,7 @@ from siri.exchange.signed_commitments import (
     SignedCommitmentStore,
     check_signed_commitment_fsm_spec,
 )
+from siri.exchange.siri_credits import SiriCreditsLedger, check_siri_credits_fsm_spec
 from siri.exchange.state_machine import (
     TransactionEngine,
     UsuryGuardViolation,
@@ -1933,6 +1934,76 @@ def exchange_direct_demo() -> None:
         f"fingerprints_match={audit_a_merged.state_fingerprint == audit_b.state_fingerprint}, "
         f"formal_ok={formal.all_invariants_hold}, "
         f"fingerprint={audit_a_merged.state_fingerprint[:16]}"
+    )
+
+
+@exchange_app.command("credits-demo")
+def exchange_credits_demo() -> None:
+    """Demonstrate SIRI Credits savings earned automatically from CPU & storage Work Units."""
+    settings = get_settings()
+    ledger = SiriCreditsLedger(settings.resolved_database_url())
+    tag = int(datetime.now(tz=UTC).timestamp())
+    asset_id = f"marcus-shop-{tag}"
+    job_id = f"job-dryer-opt-{tag}"
+
+    ledger.register_backing_capacity(
+        asset_id=asset_id,
+        owner_id="marcus",
+        asset_kind="machine_shop_hours",
+        unit="production_credits",
+        total_available=100,
+    )
+    ledger.lock_backing_to_credits(
+        entry_id=f"lock-{tag}",
+        asset_id=asset_id,
+        member_id="marcus",
+        credits=100,
+        verifier_id="sam-verifier",
+    )
+    ledger.fund_job_escrow(
+        entry_id=f"esc-{tag}",
+        job_id=job_id,
+        requester_id="marcus",
+        credits=40,
+    )
+    ledger.credit_verified_work(
+        entry_id=f"cpu-{tag}",
+        job_id=job_id,
+        worker_owner_id="devon",
+        resource_kind="cpu_hours",
+        work_units=12,
+        credits_per_work_unit=1,
+        verifier_id="sam-verifier",
+    )
+    ledger.credit_verified_work(
+        entry_id=f"sto-{tag}",
+        job_id=job_id,
+        worker_owner_id="devon",
+        resource_kind="storage_gb_hours",
+        work_units=6,
+        credits_per_work_unit=1,
+        verifier_id="rosa-verifier",
+    )
+    ledger.spend_savings(
+        entry_id=f"sp-{tag}",
+        from_member_id="devon",
+        to_member_id="marcus",
+        credits=15,
+        notes="Bicycle frame weld repair from saved SIRI Credits",
+    )
+    devon_sav = ledger.get_savings("devon")
+    audit = ledger.audit_conservation()
+    formal = check_siri_credits_fsm_spec()
+    console.print(
+        f"[green]Devon's SIRI Credits Savings:[/green] balance={devon_sav.savings_balance_exact} "
+        f"(earned_compute={devon_sav.earned_from_compute_exact}, "
+        f"earned_storage={devon_sav.earned_from_storage_exact})"
+    )
+    console.print(
+        f"[bold]1:1 Conservation Audit:[/bold] conserved={audit.strict_conservation_holds}, "
+        f"circulating={audit.total_circulating_credits_exact}, "
+        f"locked_backing={audit.net_locked_backing_exact}, "
+        f"formal_ok={formal.all_invariants_hold}"
     )
 
 
