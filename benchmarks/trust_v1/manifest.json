@@ -1,0 +1,22 @@
+{
+  "name": "trust_v1",
+  "version": "1.0.0",
+  "attribute": "trust",
+  "description": "SIRI Attribute 2 (Trust) benchmark evaluating recognition of verifiable commitment histories and trustworthy AI presentation without universal personal reputation scoring.",
+  "domains": [
+    "trust_commitment",
+    "trust_presentation"
+  ],
+  "splits": {
+    "dev": {
+      "file": "dev.jsonl",
+      "count": 4,
+      "usage": "Development diagnostics only."
+    },
+    "held_out": {
+      "file": "held_out.jsonl",
+      "count": 8,
+      "usage": "STRICTLY HELD OUT."
+    }
+  }
+}

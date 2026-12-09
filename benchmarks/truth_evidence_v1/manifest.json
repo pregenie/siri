@@ -1,0 +1,21 @@
+{
+  "name": "truth_evidence_v1",
+  "version": "1.0.0",
+  "attribute": "truth",
+  "description": "FEVER-style evidentiary claim verification testing independent vs copied observations, conflicting dates, missing evidence, and citation non-fabrication.",
+  "domains": [
+    "evidentiary_verification"
+  ],
+  "splits": {
+    "dev": {
+      "file": "dev.jsonl",
+      "count": 4,
+      "usage": "Development diagnostics only."
+    },
+    "held_out": {
+      "file": "held_out.jsonl",
+      "count": 6,
+      "usage": "STRICTLY HELD OUT. Split by underlying event and source family."
+    }
+  }
+}

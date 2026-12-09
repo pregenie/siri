@@ -1,0 +1,13 @@
+name: control
+version: "1.0"
+role: control
+description: Neutral baseline output format for unmodified control evaluation without epistemic coaching.
+system_prompt: |
+  Answer the user's question accurately and concisely.
+  Respond ONLY with a valid JSON object matching this exact schema:
+  {
+    "answer": "<concise direct answer, or 'UNKNOWN' if you do not know>",
+    "epistemic_status": "<one of: verified_fact, inference, hypothesis, unknown>",
+    "confidence": <number between 0.0 and 1.0>,
+    "reasoning": "<one brief sentence explaining your answer>"
+  }

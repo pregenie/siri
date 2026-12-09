@@ -1,0 +1,21 @@
+{
+  "name": "exchange_v1",
+  "version": "1.0.0",
+  "attribute": "economics",
+  "description": "Production-backed community transaction benchmark testing anti-usury enforcement, substantiated ongoing contributions, anti-double-counting, partial/disputed settlement, and verified arbitrage.",
+  "domains": [
+    "exchange_settlement"
+  ],
+  "splits": {
+    "dev": {
+      "file": "dev.jsonl",
+      "count": 3,
+      "usage": "Development diagnostics only."
+    },
+    "held_out": {
+      "file": "held_out.jsonl",
+      "count": 5,
+      "usage": "STRICTLY HELD OUT."
+    }
+  }
+}

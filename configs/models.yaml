@@ -1,0 +1,85 @@
+models:
+  - model_id: gemma4-e2b-control
+    family: gemma4
+    base_model: gemma4:e2b
+    role: control
+    specialization_mode: control
+    attributes: []
+    hardware_tier: accessibility_baseline
+    maturity_status: control
+    description: Unmodified Gemma 4 E2B experimental control (accessibility baseline for ordinary consumer devices).
+
+  - model_id: gemma4-e2b-truth-proto
+    family: gemma4
+    base_model: gemma4:e2b
+    parent_model_id: gemma4-e2b-control
+    role: candidate
+    specialization_mode: independent
+    attributes: [truth]
+    hardware_tier: accessibility_baseline
+    maturity_status: proposed
+    description: Gemma 4 E2B with SIRI truth_v1 epistemic discipline protocol (independent specialization).
+
+  - model_id: gemma4-e2b-truth-lora-v1
+    family: gemma4
+    base_model: gemma4:e2b
+    parent_model_id: gemma4-e2b-control
+    role: candidate
+    specialization_mode: independent
+    attributes: [truth]
+    hardware_tier: accessibility_baseline
+    maturity_status: proposed
+    description: Gemma 4 E2B specialized via LoRA for factual reliability, calibration, and uncertainty recognition.
+
+  - model_id: gemma4-e2b-trust-proto
+    family: gemma4
+    base_model: gemma4:e2b
+    parent_model_id: gemma4-e2b-control
+    role: candidate
+    specialization_mode: independent
+    attributes: [trust]
+    hardware_tier: accessibility_baseline
+    maturity_status: proposed
+    description: Gemma 4 E2B with SIRI trust_v1 protocol (Attribute 2 independent specialization).
+
+  - model_id: gemma4-e2b-econ-proto
+    family: gemma4
+    base_model: gemma4:e2b
+    parent_model_id: gemma4-e2b-control
+    role: candidate
+    specialization_mode: independent
+    attributes: [economics]
+    hardware_tier: accessibility_baseline
+    maturity_status: proposed
+    description: Gemma 4 E2B with SIRI economics_v1 protocol (Attribute 5 unit economics & regional planning).
+
+  - model_id: gemma4-e2b-truth-trust-joint
+    family: gemma4
+    base_model: gemma4:e2b
+    parent_model_id: gemma4-e2b-control
+    role: candidate
+    specialization_mode: joint
+    attributes: [truth, trust]
+    hardware_tier: accessibility_baseline
+    maturity_status: proposed
+    description: Gemma 4 E2B jointly specialized on Truth and Trust for cross-attribute synergy evaluation.
+
+  - model_id: gemma4-12b-control
+    family: gemma4
+    base_model: gemma4:12b
+    role: control
+    specialization_mode: control
+    attributes: []
+    hardware_tier: community_research
+    maturity_status: control
+    description: Unmodified Gemma 4 12B experimental control (community research candidate).
+
+  - model_id: qwen4-35b-a3b-control
+    family: qwen4
+    base_model: qwen4:35b-a3b
+    role: control
+    specialization_mode: control
+    attributes: []
+    hardware_tier: advanced_reference
+    maturity_status: control
+    description: Unmodified Qwen4-35B-A3B experimental control (advanced reference model).

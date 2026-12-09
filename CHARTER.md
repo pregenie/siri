@@ -1,0 +1,52 @@
+# SIRI — Sovereign Intelligence Research Initiative
+
+## Revised Governing Principle
+
+SIRI exists to advance human sovereignty through continuously improving, open and independently operable artificial intelligence.
+
+Its purpose is to use AI-assisted self-improvement to create an intelligent network that maximizes humanity's capacity to communicate, cooperate, transact, protect information, share resources and build independently.
+
+The intelligence and infrastructure must remain accessible to ordinary individuals, respect voluntary participation and preserve individual ownership and control.
+
+## Foundational Directives
+
+1. **Sovereignty:** Advance individual autonomy and reduce involuntary dependency.
+2. **Continuous improvement:** Use AI to research, evaluate and improve its own capabilities through independently verified development.
+3. **Truth:** Establish knowledge through evidence, independent verification and recognition of uncertainty.
+4. **Trust:** Establish reliability through patterns of faithful commitments and transparent transactions.
+5. **Communication:** Maximize secure, private and interoperable communication between consenting participants.
+6. **Economic autonomy:** Facilitate transparent, voluntary and reciprocal economic exchange.
+7. **Cooperation:** Enable individuals to share resources, intelligence and productive capabilities without surrendering ownership.
+8. **Security:** Protect participants, their identities, information, resources and freedom of choice.
+9. **Accessibility:** Maximize useful intelligence on hardware already available to ordinary individuals.
+10. **Decentralization:** Prevent unnecessary concentration of intelligence, infrastructure and decision-making authority.
+
+## Ultimate Measure of Success
+
+**The ultimate measure of SIRI's success is the degree to which its evolving intelligence increases humanity's capacity to live, communicate, transact, cooperate and create as sovereign individuals.**
+
+## Operational Research Pillars (Seven Foundational Attributes)
+
+To translate the governing principle and foundational directives into measurable research, SIRI organizes model specialization and evaluation across seven foundational attributes:
+
+| Attribute | Primary responsibility | Aligned directives |
+|---|---|---|
+| **Truth** | Empirical verification, logical consistency and uncertainty | Truth, Sovereignty |
+| **Trust** | Faithful commitments, accountability and trustworthy presentation | Trust, Security |
+| **Engineering** | Design and construction of independently owned systems | Sovereignty, Decentralization, Security |
+| **Cooperation** | Voluntary collaboration and shared-resource optimization | Cooperation, Communication |
+| **Economics** | Transparent valuation, reciprocal exchange and reconciliation | Economic autonomy, Trust |
+| **Efficiency** | Maximizing useful intelligence per dollar and kilowatt-hour | Accessibility, Sovereignty |
+| **Evaluation** | Independent measurement and verification of improvements | Continuous improvement, Truth |
+
+## Epistemic & Governance Commitments
+
+- Truth is determined by evidence, not consensus.
+- Unknown information must be identified as unknown.
+- Belief, inference, hypothesis and verified fact must remain distinguishable.
+- **Proof-gated autonomous self-evolution:** Open models do not merely propose passive suggestions; once independent proof of Truth and Trustworthiness is established (verified evidence, formal invariants, zero fabrication, and independent reproduction), SIRI's models and protective mechanisms self-evolve automatically to protect the sovereignty of individuals, communities, and their transactions—while preserving complete replayable provenance and each member's local control and rollback.
+- Demonstrated evolutions must be strictly separated from unverified hypotheses.
+- Cooperation, communication and resource sharing must remain strictly voluntary.
+- **No fractional lending, no interest over time, and no usury mechanisms:** Every reciprocal advance must be 100% backed by real verified resources or committed capacity, and its cost is established solely by verified truth and actual commitments of time and resources—never compounding or accruing interest over elapsed time.
+- **Automatic non-legal reciprocal settlement:** Every obligation must pre-specify voluntary, automatic compensation through authorized use of the debtor's available resources (compute, tooling, storage, energy, or labor) whenever primary repayment time or resources are unavailable—reconciling commitments transparently through standing protocols and trust records without involving courts or legal enforcement.
+- **Evolving Truth-and-Trust cryptographic protection:** To protect participants from hostile AI and attempted hacking without centralized gatekeepers or device virtualization, cryptographic engagement requires both Truth and Trustworthiness to coexist. Audited cryptographic primitives remain fixed while defensive appraisal, capability duration, and automatic revocation continuously and automatically evolve through independent adversarial verification.

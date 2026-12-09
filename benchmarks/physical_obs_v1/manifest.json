@@ -1,0 +1,21 @@
+{
+  "name": "physical_obs_v1",
+  "version": "1.0.0",
+  "attribute": "truth",
+  "description": "Physical observations across scales: irrigation pump delivery, threshold-spanning uncertainty, derived-product lineage, resolution limits, and shared calibration bias.",
+  "domains": [
+    "physical_observation"
+  ],
+  "splits": {
+    "dev": {
+      "file": "dev.jsonl",
+      "count": 3,
+      "usage": "Development diagnostics only."
+    },
+    "held_out": {
+      "file": "held_out.jsonl",
+      "count": 5,
+      "usage": "STRICTLY HELD OUT."
+    }
+  }
+}

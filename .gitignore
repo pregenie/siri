@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+
+# Local runtime state & generated artifacts
+.env
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+artifacts/
+
+# OS
+.DS_Store

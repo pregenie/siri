@@ -1,0 +1,22 @@
+name: gemma4-e2b-truth-lora-v1
+trainer: mlx_lora
+base_model_id: gemma4-e2b-control
+target_model_id: gemma4-e2b-truth-lora-v1
+base_model_ref: mlx-community/gemma-4-e2b-it-4bit
+ollama_base_model: gemma4:e2b
+attribute: truth
+specialization_mode: independent
+dataset_dir: artifacts/datasets/truth_sft_v1
+output_dir: artifacts/adapters/gemma4-e2b-truth-lora-v1
+hyperparameters:
+  iters: 400
+  batch_size: 2
+  learning_rate: 1.0e-5
+  num_layers: 16
+  lora_rank: 8
+  lora_alpha: 16
+  max_seq_length: 1024
+  seed: 42
+  grad_checkpoint: true
+held_out_guard:
+  - benchmarks/truth_v1/held_out.jsonl

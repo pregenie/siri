@@ -1,0 +1,28 @@
+name: gemma4-e2b-truth-qlora-v1
+trainer: peft_qlora
+base_model_id: gemma4-e2b-control
+target_model_id: gemma4-e2b-truth-lora-v1
+base_model_ref: google/gemma-4-e2b-it
+ollama_base_model: gemma4:e2b
+attribute: truth
+specialization_mode: independent
+dataset_dir: artifacts/datasets/truth_sft_v1
+output_dir: artifacts/adapters/gemma4-e2b-truth-qlora-v1
+hyperparameters:
+  epochs: 3
+  batch_size: 2
+  gradient_accumulation_steps: 4
+  learning_rate: 2.0e-4
+  lora_rank: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  max_seq_length: 1024
+  load_in_4bit: true
+  seed: 42
+  target_modules:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+held_out_guard:
+  - benchmarks/truth_v1/held_out.jsonl

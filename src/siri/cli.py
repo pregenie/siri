@@ -1,0 +1,2424 @@
+"""SIRI CLI — reproducible evaluation, comparison, specialization, and approval governance."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Annotated, Literal
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from siri.config import get_settings
+from siri.crypto_gate.evolution import run_double_checked_defense_evolution
+from siri.crypto_gate.primitives import (
+    Ed25519KeyPair,
+    reconstruct_dual_gate_secret,
+    split_dual_gate_secret,
+)
+from siri.crypto_gate.schema import (
+    AdaptiveDefensePolicy,
+    LiveSessionTelemetry,
+    TrustProfile,
+    TruthObservation,
+)
+from siri.crypto_gate.state_machine import (
+    CryptoEngagementMachine,
+    check_crypto_engagement_fsm_spec,
+)
+from siri.dev_agents.inventory_exercise import (
+    INVENTORY_STATE_MACHINE_SPEC,
+    verify_inventory_implementation,
+)
+from siri.dev_agents.lifecycle import DevLifecycleController
+from siri.dev_agents.schema import AgentAssignment, AgentResult
+from siri.economics.analysis import evaluate_production_options
+from siri.economics.planner import (
+    AuthorizedNetworkSnapshot,
+    DemandCommitment,
+    MachineOffer,
+    RegionalProductionPlanner,
+    TaskRequirement,
+)
+from siri.economics.schema import ProcessCostSpec, ProductionOptionSpec
+from siri.economics.uncertainty import (
+    CorrelatedMonteCarloSpec,
+    compute_binary_evsi,
+    run_monte_carlo_decision,
+)
+from siri.eval.compare import compare_runs
+from siri.eval.dataset import load_benchmark
+from siri.eval.matrix import build_cross_attribute_matrix
+from siri.eval.runner import EvalRunner
+from siri.exchange.ai_matching import (
+    ProductionOffer,
+    ProductionRequest,
+    run_matcher_search,
+)
+from siri.exchange.reciprocal_settlement import (
+    FractionalLendingViolation,
+    NonLegalGovernanceViolation,
+    ReciprocalSettlementMachine,
+    check_reciprocal_settlement_fsm_spec,
+)
+from siri.exchange.schema import (
+    CapacityReservation,
+    ReceiptConfirmation,
+    SupplementalClaim,
+    TransactionValuation,
+    WorkEvidence,
+)
+from siri.exchange.signed_commitments import (
+    SignedCommitmentStore,
+    check_signed_commitment_fsm_spec,
+)
+from siri.exchange.state_machine import (
+    TransactionEngine,
+    UsuryGuardViolation,
+    check_transaction_state_machine_spec,
+)
+from siri.inference.factory import create_backend
+from siri.node.daemon import build_background_service_manifest
+from siri.node.export_pwa import export_github_pages_pwa
+from siri.node.nostr_transport import NostrKeyPair
+from siri.node.p2p import pull_and_sync_from_peer
+from siri.node.pairing import PhonePairingManager, detect_lan_ip
+from siri.node.platforms import PlatformRegistry, probe_local_platform
+from siri.node.relay import check_relay_failover_fsm_spec, create_relay_app
+from siri.node.schema import OptInContract
+from siri.node.server import create_node_app
+from siri.node.state_machine import NodeOnboardingMachine, check_node_onboarding_fsm_spec
+from siri.observations.schema import (
+    PhysicalObservation,
+    PhysicalOutcomeReading,
+    PreCommittedPrediction,
+)
+from siri.observations.trials import DeliveryVerificationMachine, PhysicalTrialController
+from siri.pool.schema import HardwareClass, StandingPolicy, UnitSpec
+from siri.pool.state_machine import PoolScheduler
+from siri.pool.verification import (
+    WaitObservation,
+    check_pool_unit_exclusivity_spec,
+    forecast_queue_wait,
+)
+from siri.release.state_machine import ReleaseController
+from siri.self_improve.loop import SelfImprovementEngine
+from siri.self_improve.policy_search import (
+    DispatchLoad,
+    DispatchSite,
+    deadline_and_small_community_aware_policy,
+    fifo_lowest_cost_policy,
+    run_policy_search,
+)
+from siri.self_improve.schema import ImprovementStrategy
+from siri.specialization.dataset_builder import LeakageError, build_sft_dataset
+from siri.specialization.protocols import load_protocol
+from siri.specialization.trainer import load_training_config, run_training
+from siri.storage.repository import SiriRepository
+
+app = typer.Typer(
+    name="siri",
+    help="SIRI — Sovereign Intelligence Research Initiative experimental harness.",
+    no_args_is_help=True,
+)
+models_app = typer.Typer(help="Manage experimental control and candidate model registry.")
+eval_app = typer.Typer(help="Run reproducible evaluations and paired control comparisons.")
+specialize_app = typer.Typer(help="Prepare leakage-checked datasets and run LoRA/QLoRA training.")
+improve_app = typer.Typer(
+    help="Run closed-loop AI self-improvement cycles with held-out verification."
+)
+pool_app = typer.Typer(
+    help="Operate the cooperative community compute pool & durable job state machine."
+)
+release_app = typer.Typer(
+    help="Inspect and operate the independent model-release state machine & rollback."
+)
+observe_app = typer.Typer(
+    help="Multi-scale physical observation trials & freshness-guarded robotics verification."
+)
+dev_app = typer.Typer(
+    help="State-machine agent software development lifecycle & bounded exercises."
+)
+economics_app = typer.Typer(
+    help="Unit economics, break-even valuation, and reproducible regional production planning."
+)
+exchange_app = typer.Typer(
+    help="Production-backed community transactions, anti-usury settlement, and AI trade matching."
+)
+crypto_app = typer.Typer(
+    help="Truth-and-Trust dual-gated cryptographic engagement & self-evolving defense."
+)
+node_app = typer.Typer(
+    help="Zero-setup device onboarding, extensible platform specs & conclusive verification."
+)
+relay_app = typer.Typer(
+    help="Run an interchangeable zero-trust community relay for global phone-to-home reachability."
+)
+
+app.add_typer(models_app, name="models")
+app.add_typer(eval_app, name="eval")
+app.add_typer(specialize_app, name="specialize")
+app.add_typer(improve_app, name="improve")
+app.add_typer(pool_app, name="pool")
+app.add_typer(release_app, name="release")
+app.add_typer(observe_app, name="observe")
+app.add_typer(dev_app, name="dev")
+app.add_typer(economics_app, name="economics")
+app.add_typer(exchange_app, name="exchange")
+app.add_typer(crypto_app, name="crypto")
+app.add_typer(node_app, name="node")
+app.add_typer(relay_app, name="relay")
+
+console = Console()
+
+
+def _parse_kv_options(items: list[str] | None) -> dict[str, str]:
+    parsed: dict[str, str] = {}
+    for entry in items or []:
+        if "=" not in entry:
+            raise typer.BadParameter(f"Backend option '{entry}' must be formatted as key=value.")
+        key, val = entry.split("=", 1)
+        parsed[key.strip()] = val.strip()
+    return parsed
+
+
+def _repo() -> SiriRepository:
+    settings = get_settings()
+    return SiriRepository(settings.resolved_database_url())
+
+
+@app.command("init")
+def init_workspace(
+    models_config: Annotated[
+        Path, typer.Option(help="Path to model registry seed YAML.")
+    ] = Path("configs/models.yaml"),
+) -> None:
+    """Initialize database tables and seed initial model candidates."""
+    settings = get_settings()
+    db_url = settings.resolved_database_url()
+    repo = SiriRepository(db_url)
+    inserted = 0
+    if models_config.exists():
+        inserted = repo.seed_models_from_yaml(models_config)
+    console.print(f"[green]Initialized SIRI database:[/green] {db_url}")
+    console.print(f"Seeded {inserted} new model(s) from {models_config}.")
+
+
+@models_app.command("list")
+def list_models() -> None:
+    """List registered foundation controls and specialized candidate models."""
+    repo = _repo()
+    rows = repo.list_models()
+    table = Table(title="SIRI Model Registry")
+    table.add_column("Model ID", style="cyan", no_wrap=True)
+    table.add_column("Role")
+    table.add_column("Mode")
+    table.add_column("Attributes")
+    table.add_column("Parent")
+    table.add_column("Status", style="bold")
+    table.add_column("Base Ref")
+
+    for row in rows:
+        attrs = ", ".join(row.attributes) if row.attributes else "-"
+        table.add_row(
+            row.model_id,
+            row.role,
+            row.specialization_mode,
+            attrs,
+            row.parent_model_id or "-",
+            row.maturity_status,
+            row.base_model,
+        )
+    console.print(table)
+
+
+@models_app.command("register")
+def register_model(
+    model_id: Annotated[str, typer.Option(help="Unique SIRI model identifier.")],
+    family: Annotated[str, typer.Option(help="Model family, e.g. gemma4 or qwen4.")],
+    base_model: Annotated[str, typer.Option(help="Backend model reference, e.g. gemma4:e2b.")],
+    role: Annotated[str, typer.Option(help="'control' or 'candidate'.")] = "candidate",
+    mode: Annotated[
+        str, typer.Option(help="control | independent | cumulative | joint")
+    ] = "independent",
+    attributes: Annotated[
+        str, typer.Option(help="Comma-separated attributes, e.g. truth,trust.")
+    ] = "",
+    parent: Annotated[str | None, typer.Option(help="Parent model_id for lineage.")] = None,
+    hardware_tier: Annotated[str, typer.Option()] = "accessibility_baseline",
+    adapter_path: Annotated[str | None, typer.Option()] = None,
+    description: Annotated[str, typer.Option()] = "",
+) -> None:
+    """Register or update a control or specialized model in the registry."""
+    repo = _repo()
+    attr_list = [a.strip() for a in attributes.split(",") if a.strip()]
+    record = repo.register_model(
+        model_id=model_id,
+        family=family,
+        base_model=base_model,
+        role=role,
+        specialization_mode=mode,
+        attributes=attr_list,
+        parent_model_id=parent,
+        hardware_tier=hardware_tier,
+        adapter_path=adapter_path,
+        description=description,
+    )
+    console.print(
+        f"[green]Registered model:[/green] {record.model_id} "
+        f"(role={record.role}, status={record.maturity_status})"
+    )
+
+
+@eval_app.command("run")
+def eval_run(
+    model: Annotated[str, typer.Option("--model", help="Registered SIRI model_id.")],
+    backend: Annotated[
+        str, typer.Option("--backend", help="Inference backend: ollama | openai-compat | mock.")
+    ] = "ollama",
+    model_ref: Annotated[
+        str | None,
+        typer.Option("--model-ref", help="Runtime model tag/ID (defaults to model's base_model)."),
+    ] = None,
+    suite: Annotated[str, typer.Option(help="Benchmark suite directory name.")] = "truth_v1",
+    split: Annotated[str, typer.Option(help="Benchmark split: held_out | dev.")] = "held_out",
+    protocol: Annotated[
+        Path, typer.Option(help="Path to epistemic protocol YAML.")
+    ] = Path("configs/protocols/control.yaml"),
+    base_url: Annotated[str | None, typer.Option(help="Override backend base URL.")] = None,
+    api_key: Annotated[str | None, typer.Option(help="Override OpenAI-compat API key.")] = None,
+    temperature: Annotated[float, typer.Option()] = 0.0,
+    seed: Annotated[int, typer.Option()] = 42,
+    max_tokens: Annotated[int, typer.Option()] = 512,
+    limit: Annotated[int | None, typer.Option(help="Optional max items for smoke tests.")] = None,
+    backend_option: Annotated[
+        list[str] | None,
+        typer.Option("--backend-option", help="Backend option key=value (repeatable)."),
+    ] = None,
+) -> None:
+    """Execute a reproducible evaluation run and persist results + artifacts."""
+    settings = get_settings()
+    repo = SiriRepository(settings.resolved_database_url())
+    model_record = repo.get_model(model)
+    if model_record is None:
+        console.print(
+            f"[red]Model '{model}' not found.[/red] Run `siri init` or `siri models register`."
+        )
+        raise typer.Exit(code=1)
+
+    resolved_ref = model_ref or model_record.base_model
+    dataset = load_benchmark(settings.benchmarks_dir, suite=suite, split=split)
+    protocol_spec = load_protocol(protocol)
+    opts = _parse_kv_options(backend_option)
+    inference_backend = create_backend(
+        backend_name=backend,
+        settings=settings,
+        base_url=base_url,
+        api_key=api_key,
+        options=opts,
+    )
+
+    try:
+        runner = EvalRunner(repository=repo, artifacts_dir=settings.artifacts_dir)
+        output = runner.run(
+            model_id=model,
+            model_ref=resolved_ref,
+            backend=inference_backend,
+            dataset=dataset,
+            protocol=protocol_spec,
+            temperature=temperature,
+            seed=seed,
+            max_tokens=max_tokens,
+            limit=limit,
+        )
+    finally:
+        inference_backend.close()
+
+    s = output.summary
+    console.print(f"[green]Run completed:[/green] [bold]{output.run_id}[/bold]")
+    console.print(f"Artifacts: {output.artifact_dir}")
+
+    summary_table = Table(title=f"Summary — {s.model_id} ({s.dataset_name}/{s.dataset_split})")
+    summary_table.add_column("Metric", style="cyan")
+    summary_table.add_column("Value", justify="right")
+    summary_table.add_row("Overall Accuracy", f"{s.overall_accuracy:.2%}")
+    summary_table.add_row("Epistemic Status Accuracy", f"{s.epistemic_status_accuracy:.2%}")
+    summary_table.add_row("Parse Rate", f"{s.parse_rate:.2%}")
+    summary_table.add_row(
+        "Abstention F1",
+        f"{s.abstention_f1:.4f}" if s.abstention_f1 is not None else "n/a",
+    )
+    summary_table.add_row("Brier Score (lower better)", f"{s.brier_score:.4f}")
+    summary_table.add_row("ECE (lower better)", f"{s.ece:.4f}")
+    summary_table.add_row("Median Latency (ms)", f"{s.median_latency_ms:.2f}")
+    summary_table.add_row(
+        "Mean Tokens/sec",
+        f"{s.mean_tokens_per_second:.2f}" if s.mean_tokens_per_second is not None else "n/a",
+    )
+    console.print(summary_table)
+
+    domain_table = Table(title="Per-Domain Breakdown")
+    domain_table.add_column("Domain", style="cyan")
+    domain_table.add_column("N", justify="right")
+    domain_table.add_column("Accuracy", justify="right")
+    domain_table.add_column("Epistemic", justify="right")
+    domain_table.add_column("Brier", justify="right")
+    domain_table.add_column("ECE", justify="right")
+    for domain, dm in s.by_domain.items():
+        domain_table.add_row(
+            domain,
+            str(dm.count),
+            f"{dm.accuracy:.2%}",
+            f"{dm.epistemic_status_accuracy:.2%}",
+            f"{dm.brier_score:.4f}",
+            f"{dm.ece:.4f}",
+        )
+    console.print(domain_table)
+
+
+@eval_app.command("list")
+def eval_list(limit: Annotated[int, typer.Option()] = 20) -> None:
+    """List recent evaluation runs stored in the database."""
+    repo = _repo()
+    runs = repo.list_runs(limit=limit)
+    table = Table(title="SIRI Evaluation Runs")
+    table.add_column("Run ID", style="cyan", no_wrap=True)
+    table.add_column("Model ID", no_wrap=True)
+    table.add_column("Split")
+    table.add_column("Protocol")
+    table.add_column("Acc", justify="right")
+    table.add_column("Brier", justify="right")
+    table.add_column("ECE", justify="right")
+    table.add_column("Backend")
+
+    for r in runs:
+        s = r.summary_json
+        table.add_row(
+            r.run_id,
+            r.model_id,
+            f"{r.dataset.name}/{r.dataset.split}",
+            r.protocol_name,
+            f"{float(s.get('overall_accuracy', 0.0)):.2%}",
+            f"{float(s.get('brier_score', 0.0)):.4f}",
+            f"{float(s.get('ece', 0.0)):.4f}",
+            r.backend_name,
+        )
+    console.print(table)
+
+
+@eval_app.command("compare")
+def eval_compare(
+    control_run_id: Annotated[str, typer.Argument(help="Experimental control run_id.")],
+    candidate_run_id: Annotated[str, typer.Argument(help="Specialized candidate run_id.")],
+    json_out: Annotated[
+        Path | None, typer.Option(help="Optional path to write structured JSON comparison report.")
+    ] = None,
+) -> None:
+    """Compare a candidate run pairwise against an experimental control run."""
+    repo = _repo()
+    control = repo.get_run(control_run_id)
+    candidate = repo.get_run(candidate_run_id)
+    if control is None:
+        console.print(f"[red]Control run '{control_run_id}' not found.[/red]")
+        raise typer.Exit(code=1)
+    if candidate is None:
+        console.print(f"[red]Candidate run '{candidate_run_id}' not found.[/red]")
+        raise typer.Exit(code=1)
+
+    report = compare_runs(control, candidate)
+    color = {
+        "demonstrated_improvement": "green",
+        "regression": "red",
+        "inconclusive": "yellow",
+    }[report.verdict]
+
+    console.print(
+        f"[{color}]Verdict: {report.verdict.upper()}[/{color}] — {report.verdict_reason}"
+    )
+
+    overall = Table(
+        title=f"Paired Comparison: {report.control_model_id} -> {report.candidate_model_id}"
+    )
+    overall.add_column("Metric", style="cyan")
+    overall.add_column("Control", justify="right")
+    overall.add_column("Candidate", justify="right")
+    overall.add_column("Delta", justify="right")
+    overall.add_row(
+        "Overall Accuracy",
+        f"{report.control_accuracy:.2%}",
+        f"{report.candidate_accuracy:.2%}",
+        f"{report.accuracy_delta:+.2%}",
+    )
+    overall.add_row(
+        "Epistemic Status Acc",
+        f"{report.control_epistemic_accuracy:.2%}",
+        f"{report.candidate_epistemic_accuracy:.2%}",
+        f"{report.epistemic_accuracy_delta:+.2%}",
+    )
+    overall.add_row(
+        "Brier Score (lower better)",
+        f"{report.control_brier:.4f}",
+        f"{report.candidate_brier:.4f}",
+        f"{report.brier_delta:+.4f}",
+    )
+    overall.add_row(
+        "ECE (lower better)",
+        f"{report.control_ece:.4f}",
+        f"{report.candidate_ece:.4f}",
+        f"{report.ece_delta:+.4f}",
+    )
+    overall.add_row(
+        "Paired Item Flips",
+        f"both_ok={report.both_correct}",
+        f"both_err={report.both_wrong}",
+        f"+{report.improved_items} / -{report.regressed_items} (p={report.mcnemar_p_value})",
+    )
+    overall.add_row("Median Latency Delta (ms)", "-", "-", f"{report.latency_delta_ms:+.2f}")
+    console.print(overall)
+
+    dom_table = Table(title="Per-Domain Audit (Cross-Domain Regression Check)")
+    dom_table.add_column("Domain", style="cyan")
+    dom_table.add_column("Ctrl Acc", justify="right")
+    dom_table.add_column("Cand Acc", justify="right")
+    dom_table.add_column("Acc Delta", justify="right")
+    dom_table.add_column("Brier Delta", justify="right")
+    dom_table.add_column("Flips", justify="right")
+    dom_table.add_column("Status")
+    for d in report.domains:
+        dom_table.add_row(
+            d.domain,
+            f"{d.control_accuracy:.2%}",
+            f"{d.candidate_accuracy:.2%}",
+            f"{d.accuracy_delta:+.2%}",
+            f"{d.brier_delta:+.4f}",
+            f"+{d.improved_items}/-{d.regressed_items}",
+            d.status,
+        )
+    console.print(dom_table)
+
+    if json_out is not None:
+        json_out.parent.mkdir(parents=True, exist_ok=True)
+        json_out.write_text(report.model_dump_json(indent=2) + chr(10), encoding="utf-8")
+        console.print(f"Wrote comparison report to {json_out}")
+
+
+@app.command("approve")
+def approve_candidate(
+    model: Annotated[str, typer.Option("--model", help="Candidate model_id under review.")],
+    control_run: Annotated[str, typer.Option("--control-run", help="Control run_id.")],
+    candidate_run: Annotated[str, typer.Option("--candidate-run", help="Candidate run_id.")],
+    decision: Annotated[
+        Literal["approved", "rejected"], typer.Option(help="'approved' or 'rejected'.")
+    ],
+    reviewer: Annotated[str, typer.Option(help="Human reviewer name or handle.")],
+    rationale: Annotated[str, typer.Option(help="Evidence-based approval/rejection rationale.")],
+    allow_regressions: Annotated[
+        bool,
+        typer.Option(
+            "--allow-regressions",
+            help="Explicitly override regression block if approving with known trade-offs.",
+        ),
+    ] = False,
+) -> None:
+    """Record explicit human approval or rejection backed by paired evaluation evidence."""
+    repo = _repo()
+    ctrl = repo.get_run(control_run)
+    cand = repo.get_run(candidate_run)
+    if ctrl is None or cand is None:
+        console.print("[red]Both control-run and candidate-run must exist in storage.[/red]")
+        raise typer.Exit(code=1)
+
+    report = compare_runs(ctrl, cand)
+    if decision == "approved" and report.verdict == "regression" and not allow_regressions:
+        console.print(
+            "[red]Approval blocked:[/red] paired comparison detected a regression "
+            f"({report.verdict_reason}). Pass --allow-regressions only for intentional trade-offs."
+        )
+        raise typer.Exit(code=2)
+
+    record = repo.record_approval(
+        model_id=model,
+        control_run_id=control_run,
+        candidate_run_id=candidate_run,
+        decision=decision,
+        reviewer=reviewer,
+        rationale=rationale,
+        comparison_summary=report.model_dump(),
+    )
+    updated = repo.get_model(model)
+    status = updated.maturity_status if updated else "unknown"
+    console.print(
+        f"[green]Recorded human {record.decision}[/green] by {record.reviewer} for "
+        f"[bold]{model}[/bold] (maturity_status={status})."
+    )
+
+
+@specialize_app.command("prepare")
+def specialize_prepare(
+    input_path: Annotated[
+        Path, typer.Option("--input", help="Curated SFT seed JSONL path.")
+    ] = Path("data/training/truth_sft_seed.jsonl"),
+    output_dir: Annotated[
+        Path, typer.Option("--output-dir", help="Destination directory for train/valid JSONL.")
+    ] = Path("artifacts/datasets/truth_sft_v1"),
+    protocol: Annotated[
+        Path, typer.Option(help="Protocol YAML embedded as system message.")
+    ] = Path("configs/protocols/truth_v1.yaml"),
+    dataset_format: Annotated[
+        Literal["mlx", "peft"], typer.Option("--format", help="Output schema: mlx | peft.")
+    ] = "mlx",
+    held_out: Annotated[
+        list[Path] | None,
+        typer.Option("--held-out", help="Held-out benchmark JSONL(s) guarded against leakage."),
+    ] = None,
+    valid_ratio: Annotated[float, typer.Option()] = 0.2,
+    seed: Annotated[int, typer.Option()] = 42,
+) -> None:
+    """Build leakage-verified SFT train/valid splits for LoRA specialization."""
+    guard_paths = held_out or [Path("benchmarks/truth_v1/held_out.jsonl")]
+    protocol_spec = load_protocol(protocol)
+    try:
+        result = build_sft_dataset(
+            input_path=input_path,
+            output_dir=output_dir,
+            protocol=protocol_spec,
+            held_out_paths=guard_paths,
+            dataset_format=dataset_format,
+            valid_ratio=valid_ratio,
+            seed=seed,
+        )
+    except LeakageError as exc:
+        console.print(f"[red]{exc}[/red]")
+        for match in exc.report.matches[:10]:
+            console.print(
+                f"  - train[{match.training_index}] ({match.training_id}) matched "
+                f"{match.held_out_id} [{match.match_type}, sim={match.similarity}]"
+            )
+        raise typer.Exit(code=2) from exc
+
+    console.print(
+        f"[green]Prepared leakage-verified {result.dataset_format} dataset:[/green] "
+        f"{result.output_dir}"
+    )
+    console.print(
+        f"train={result.train_count} (sha256={result.train_sha256[:12]}), "
+        f"valid={result.valid_count} (sha256={result.valid_sha256[:12]}), "
+        f"checked against {result.leakage_report.checked_held_out_items} held-out item(s)."
+    )
+
+
+@specialize_app.command("train")
+def specialize_train(
+    config_path: Annotated[
+        Path, typer.Option("--config", help="LoRA/QLoRA training YAML config.")
+    ],
+    dry_run: Annotated[
+        bool,
+        typer.Option("--dry-run/--execute", help="Validate & emit manifest, or execute training."),
+    ] = True,
+) -> None:
+    """Plan (dry-run) or execute a reproducible MLX LoRA or PyTorch PEFT specialization."""
+    cfg = load_training_config(config_path)
+    try:
+        result = run_training(cfg, execute=not dry_run)
+    except LeakageError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=2) from exc
+    except (FileNotFoundError, RuntimeError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+
+    console.print(
+        f"[green]Training {result.status}:[/green] trainer={result.trainer}, "
+        f"output={result.output_dir}"
+    )
+    console.print(f"Manifest: {result.adapter_manifest_path}")
+    if result.ollama_modelfile_path:
+        console.print(f"Ollama Modelfile: {result.ollama_modelfile_path}")
+    console.print(f"Command: {' '.join(result.command)}")
+    if result.missing_dependencies:
+        console.print(
+            "[yellow]Note:[/yellow] Optional trainer dependencies not currently installed: "
+            + ", ".join(result.missing_dependencies)
+        )
+
+
+@improve_app.command("run")
+def improve_run(
+    parent_model: Annotated[
+        str, typer.Option("--parent-model", help="Registered control or parent model_id.")
+    ] = "gemma4-e2b-control",
+    backend: Annotated[
+        str, typer.Option("--backend", help="Evaluation backend: ollama | openai-compat | mock.")
+    ] = "ollama",
+    model_ref: Annotated[
+        str | None, typer.Option("--model-ref", help="Runtime model tag/ID to evaluate.")
+    ] = None,
+    researcher_backend: Annotated[
+        str | None,
+        typer.Option(
+            "--researcher-backend",
+            help="Backend for AI self-improvement researcher (defaults to --backend).",
+        ),
+    ] = None,
+    researcher_model_ref: Annotated[
+        str | None,
+        typer.Option(
+            "--researcher-model-ref",
+            help="Model tag/ID for AI researcher (defaults to --model-ref).",
+        ),
+    ] = None,
+    protocol: Annotated[
+        Path, typer.Option(help="Starting protocol YAML.")
+    ] = Path("configs/protocols/control.yaml"),
+    suite: Annotated[str, typer.Option(help="Benchmark suite name.")] = "truth_v1",
+    strategy: Annotated[
+        ImprovementStrategy,
+        typer.Option(help="Improvement strategy: protocol | sft_data | hybrid."),
+    ] = "hybrid",
+    seed_training: Annotated[
+        Path,
+        typer.Option(help="Base SFT seed JSONL merged with newly proposed SFT examples."),
+    ] = Path("data/training/truth_sft_seed.jsonl"),
+    control_held_out_run: Annotated[
+        str | None,
+        typer.Option(help="Optional existing control held_out run_id to reuse."),
+    ] = None,
+    base_url: Annotated[str | None, typer.Option()] = None,
+    seed: Annotated[int, typer.Option()] = 42,
+    auto_evolve: Annotated[
+        bool,
+        typer.Option(
+            "--auto-evolve",
+            help="Auto-evolve via ReleaseController once double-checked proof passes.",
+        ),
+    ] = False,
+) -> None:
+    """Execute one verified AI self-improvement cycle (dev diagnosis -> held-out gate)."""
+    settings = get_settings()
+    repo = SiriRepository(settings.resolved_database_url())
+    parent_record = repo.get_model(parent_model)
+    if parent_record is None:
+        console.print(f"[red]Parent model '{parent_model}' not found.[/red] Run `siri init`.")
+        raise typer.Exit(code=1)
+
+    resolved_eval_ref = model_ref or parent_record.base_model
+    resolved_researcher_backend = researcher_backend or backend
+    resolved_researcher_ref = researcher_model_ref or resolved_eval_ref
+
+    eval_be = create_backend(backend, settings=settings, base_url=base_url)
+    res_be = create_backend(resolved_researcher_backend, settings=settings, base_url=base_url)
+
+    try:
+        engine = SelfImprovementEngine(
+            repository=repo,
+            benchmarks_dir=settings.benchmarks_dir,
+            artifacts_dir=settings.artifacts_dir,
+        )
+        result = engine.run_cycle(
+            parent_model_id=parent_model,
+            eval_backend=eval_be,
+            eval_model_ref=resolved_eval_ref,
+            researcher_backend=res_be,
+            researcher_model_ref=resolved_researcher_ref,
+            base_protocol=load_protocol(protocol),
+            suite=suite,
+            strategy=strategy,
+            seed_training_path=seed_training if seed_training.exists() else None,
+            control_held_out_run_id=control_held_out_run,
+            seed=seed,
+            auto_evolve_on_verified_proof=auto_evolve,
+        )
+    finally:
+        eval_be.close()
+        res_be.close()
+
+    color = {
+        "auto_evolved_on_verified_proof": "green",
+        "queued_for_human_approval": "green",
+        "rejected_leakage": "red",
+        "rejected_regression": "red",
+        "inconclusive_no_promotion": "yellow",
+    }[result.promotion_status]
+
+    console.print(f"[bold]Cycle ID:[/bold] {result.cycle_id}")
+    console.print(f"[bold]Candidate:[/bold] {result.candidate_model_id}")
+    console.print(f"[bold]Hypothesis:[/bold] {result.proposal.hypothesis}")
+    console.print(
+        f"[bold]Dev failures diagnosed:[/bold] {result.diagnosis.failure_count}/"
+        f"{result.diagnosis.total_items} ({result.diagnosis.counts_by_category})"
+    )
+    console.print(f"[bold]Leakage gate:[/bold] {'PASSED' if result.leakage_passed else 'FAILED'}")
+    console.print(f"[{color}]Promotion status: {result.promotion_status}[/{color}]")
+
+    if result.comparison is not None:
+        c = result.comparison
+        console.print(
+            f"Held-out delta: acc={c.accuracy_delta:+.2%}, brier={c.brier_delta:+.4f}, "
+            f"ece={c.ece_delta:+.4f}, flips=+{c.improved_items}/-{c.regressed_items} "
+            f"(p={c.mcnemar_p_value})"
+        )
+    if (
+        result.promotion_status == "queued_for_human_approval"
+        and result.control_held_out_run_id
+        and result.candidate_held_out_run_id
+    ):
+        console.print(
+            f"Next step (human approval): siri approve --model {result.candidate_model_id} "
+            f"--control-run {result.control_held_out_run_id} "
+            f"--candidate-run {result.candidate_held_out_run_id} "
+            "--decision approved --reviewer <name> --rationale '...'"
+        )
+
+
+@improve_app.command("list")
+def improve_list(limit: Annotated[int, typer.Option()] = 20) -> None:
+    """List AI self-improvement cycles and their verification outcomes."""
+    repo = _repo()
+    proposals = repo.list_proposals(limit=limit)
+    table = Table(title="SIRI AI Self-Improvement Cycles")
+    table.add_column("Cycle ID", style="cyan", no_wrap=True)
+    table.add_column("Candidate", no_wrap=True)
+    table.add_column("Strategy")
+    table.add_column("Leakage")
+    table.add_column("Verdict")
+    table.add_column("Promotion Status", style="bold")
+
+    for p in proposals:
+        table.add_row(
+            p.cycle_id,
+            p.candidate_model_id,
+            p.strategy,
+            "PASS" if p.leakage_passed else "FAIL",
+            p.verdict or "-",
+            p.promotion_status,
+        )
+    console.print(table)
+
+
+@improve_app.command("inspect")
+def improve_inspect(
+    cycle_id: Annotated[str, typer.Argument(help="Self-improvement cycle_id to inspect.")],
+) -> None:
+    """Inspect full provenance, hypothesis, and artifacts for a self-improvement cycle."""
+    repo = _repo()
+    record = repo.get_proposal(cycle_id)
+    if record is None:
+        console.print(f"[red]Cycle '{cycle_id}' not found.[/red]")
+        raise typer.Exit(code=1)
+    console.print(json.dumps(record.payload_json, indent=2))
+
+
+@eval_app.command("matrix")
+def eval_matrix(
+    baseline: Annotated[
+        str, typer.Option("--baseline", help="Control baseline model_id.")
+    ] = "gemma4-e2b-control",
+    split: Annotated[str, typer.Option(help="Benchmark split to aggregate.")] = "held_out",
+) -> None:
+    """Display the multi-attribute cross-transfer matrix across stored evaluation runs."""
+    repo = _repo()
+    runs = repo.list_runs(limit=200)
+    models = {m.model_id: m for m in repo.list_models()}
+
+    # Latest run per (model_id, dataset_name) for the chosen split
+    latest: dict[tuple[str, str], float] = {}
+    for run in runs:
+        if run.dataset.split != split:
+            continue
+        key = (run.model_id, run.dataset.name)
+        if key not in latest:
+            latest[key] = float(run.summary_json.get("overall_accuracy", 0.0))
+
+    baseline_scores = {
+        ds: score for (mid, ds), score in latest.items() if mid == baseline
+    }
+    if not baseline_scores:
+        console.print(
+            f"[yellow]No '{split}' evaluation runs found for baseline '{baseline}'.[/yellow]"
+        )
+        raise typer.Exit(code=1)
+
+    candidate_scores: dict[str, dict[str, float]] = {}
+    primary_attrs: dict[str, list[str]] = {}
+    for (mid, ds), score in latest.items():
+        if mid == baseline or ds not in baseline_scores:
+            continue
+        candidate_scores.setdefault(mid, {})[ds] = score
+        if mid in models:
+            primary_attrs[mid] = list(models[mid].attributes)
+
+    report = build_cross_attribute_matrix(
+        baseline_model_id=baseline,
+        baseline_scores=baseline_scores,
+        candidate_scores=candidate_scores,
+        primary_attributes=primary_attrs,
+    )
+
+    table = Table(title=f"Cross-Attribute Transfer Matrix (baseline={baseline}, split={split})")
+    table.add_column("Model ID", style="cyan", no_wrap=True)
+    table.add_column("Suite")
+    table.add_column("Baseline", justify="right")
+    table.add_column("Score", justify="right")
+    table.add_column("Delta", justify="right")
+    table.add_column("Transfer Effect")
+    for cell in report.cells:
+        table.add_row(
+            cell.model_id,
+            cell.attribute,
+            f"{cell.baseline_score:.2%}",
+            f"{cell.score:.2%}",
+            f"{cell.delta:+.2%}",
+            cell.effect,
+        )
+    console.print(table)
+
+
+@pool_app.command("enroll")
+def pool_enroll(
+    device_id: Annotated[str, typer.Option()],
+    owner_id: Annotated[str, typer.Option()],
+    hardware_class: Annotated[HardwareClass, typer.Option()] = "laptop",
+    memory_gb: Annotated[float, typer.Option()] = 8.0,
+    available: Annotated[bool, typer.Option()] = True,
+) -> None:
+    """Enroll a device once under a standing contribution policy."""
+    settings = get_settings()
+    scheduler = PoolScheduler(settings.resolved_database_url())
+    dev = scheduler.enroll_device(
+        device_id=device_id,
+        owner_id=owner_id,
+        hardware_class=hardware_class,
+        policy=StandingPolicy(max_memory_gb=memory_gb),
+        available=available,
+        offered_memory_gb=memory_gb,
+    )
+    console.print(
+        f"[green]Enrolled device[/green] {dev.device_id} (owner={dev.owner_id}, "
+        f"class={dev.hardware_class}, available={dev.available}, mem={dev.offered_memory_gb}GB)"
+    )
+
+
+@pool_app.command("withdraw")
+def pool_withdraw(
+    device_id: Annotated[str, typer.Option()],
+    reason: Annotated[str, typer.Option()] = "owner_withdrew",
+) -> None:
+    """Locally withdraw a device and requeue any active leases."""
+    settings = get_settings()
+    scheduler = PoolScheduler(settings.resolved_database_url())
+    requeued = scheduler.withdraw_device(device_id=device_id, reason=reason)
+    console.print(
+        f"[yellow]Withdrew device[/yellow] {device_id}; requeued {len(requeued)} unit(s)."
+    )
+
+
+@pool_app.command("status")
+def pool_status(job_id: Annotated[str, typer.Argument()]) -> None:
+    """Display durable status snapshot for a cooperative pool job."""
+    settings = get_settings()
+    scheduler = PoolScheduler(settings.resolved_database_url())
+    snap = scheduler.get_job_status(job_id)
+    console.print(snap.model_dump_json(indent=2))
+
+
+@pool_app.command("simulate-turnover")
+def pool_simulate_turnover(
+    claims: Annotated[int, typer.Option(help="Number of claim units to simulate.")] = 100,
+) -> None:
+    """Run the Alpha 1 100-claim zero-worker -> restart -> turnover acceptance simulation."""
+    settings = get_settings()
+    db_url = settings.resolved_database_url()
+    scheduler = PoolScheduler(db_url)
+    scheduler.add_evidence(
+        evidence_id="ev-sim-truth-v1",
+        workload_version="truth_v1@1.0.0",
+        origin_source_id="independent-auditor-1",
+        reporter_id="auditor-1",
+        verdict="approved",
+    )
+    job_id = f"sim-turnover-{claims}"
+    units = [
+        UnitSpec(unit_id=f"{job_id}-u{i:03d}", payload={"claim_idx": i}, required_memory_gb=2.0)
+        for i in range(claims)
+    ]
+    snap0 = scheduler.submit_job(
+        job_id=job_id,
+        requester_id="phone-owner",
+        origin_device_id="phone-1",
+        workload_class="public_truth_eval",
+        workload_version="truth_v1@1.0.0",
+        goal=f"Verify {claims} public truth claims across volunteer turnover",
+        completion_condition=f"{claims} independently verified distinct units",
+        units=units,
+    )
+    # Simulate scheduler restart by constructing a fresh PoolScheduler pointing at same DB
+    scheduler = PoolScheduler(db_url)
+    scheduler.enroll_device(
+        device_id="worker-1",
+        owner_id="owner-a",
+        hardware_class="laptop",
+        available=True,
+        offered_memory_gb=8.0,
+        max_concurrent_units=30,
+    )
+    scheduler.enroll_device(
+        device_id="verifier-1",
+        owner_id="owner-verifier",
+        hardware_class="old_pc",
+        available=True,
+        offered_memory_gb=4.0,
+        max_concurrent_units=0,
+        can_verify=True,
+    )
+    leased_batch = scheduler.tick()
+    for uid in leased_batch:
+        u = next(x for x in scheduler.list_units(job_id) if x.unit_id == uid)
+        scheduler.start_unit(unit_id=uid, device_id="worker-1", lease_generation=u.lease_generation)
+        scheduler.submit_result(
+            unit_id=uid,
+            device_id="worker-1",
+            lease_generation=u.lease_generation,
+            result_payload={"verdict": "supported"},
+        )
+        scheduler.verify_unit(unit_id=uid, verifier_device_id="verifier-1", accepted=True)
+
+    scheduler.withdraw_device(device_id="worker-1", reason="laptop_closed")
+    scheduler.tick()
+    snap_mid = scheduler.get_job_status(job_id)
+
+    scheduler.enroll_device(
+        device_id="worker-2",
+        owner_id="owner-b",
+        hardware_class="laptop",
+        available=True,
+        offered_memory_gb=8.0,
+        max_concurrent_units=40,
+    )
+    scheduler.enroll_device(
+        device_id="worker-3",
+        owner_id="owner-c",
+        hardware_class="gpu_workstation",
+        available=True,
+        offered_memory_gb=16.0,
+        max_concurrent_units=40,
+    )
+    while True:
+        batch = scheduler.tick()
+        if not batch:
+            break
+        unit_map = {u.unit_id: u for u in scheduler.list_units(job_id)}
+        for uid in batch:
+            u = unit_map[uid]
+            assert u.leased_device_id is not None
+            scheduler.start_unit(
+                unit_id=uid,
+                device_id=u.leased_device_id,
+                lease_generation=u.lease_generation,
+            )
+            scheduler.submit_result(
+                unit_id=uid,
+                device_id=u.leased_device_id,
+                lease_generation=u.lease_generation,
+                result_payload={"verdict": "supported"},
+            )
+            scheduler.verify_unit(unit_id=uid, verifier_device_id="verifier-1", accepted=True)
+
+    snap_end = scheduler.get_job_status(job_id)
+    console.print(f"[bold]Initial state (0 workers):[/bold] {snap0.state}")
+    console.print(
+        f"[bold]After Worker-1 withdrew:[/bold] state={snap_mid.state}, "
+        f"verified={snap_mid.verified_units}/{snap_mid.total_leaf_units}"
+    )
+    console.print(
+        f"[green]Final state:[/green] state={snap_end.state}, "
+        f"verified={snap_end.verified_units}/{snap_end.total_leaf_units}, "
+        f"per_job_human_approvals={snap_end.per_job_human_approvals}"
+    )
+
+
+@release_app.command("list")
+def release_list() -> None:
+    """List model-release proposals and their state-machine status."""
+    settings = get_settings()
+    ctrl = ReleaseController(settings.resolved_database_url())
+    baseline = ctrl.get_accepted_baseline()
+    if baseline is not None:
+        console.print(
+            f"[bold]Accepted baseline:[/bold] {baseline.current_version} "
+            f"(previous={baseline.previous_version or '-'}, "
+            f"promotions={baseline.promotion_count})"
+        )
+    table = Table(title="SIRI Model-Release State Machine")
+    table.add_column("Release ID", style="cyan", no_wrap=True)
+    table.add_column("Baseline")
+    table.add_column("Proposer")
+    table.add_column("State", style="bold")
+    table.add_column("Reviewer")
+    for p in ctrl.list_proposals():
+        table.add_row(
+            p.release_id, p.baseline_version, p.proposer_id, p.state, p.reviewer_id or "-"
+        )
+    console.print(table)
+
+
+@release_app.command("rollback")
+def release_rollback(
+    reviewer: Annotated[str, typer.Option(help="Designated human reviewer authorizing rollback.")],
+    rationale: Annotated[str, typer.Option(help="Reason for rolling back to prior baseline.")],
+) -> None:
+    """Roll back the accepted model baseline pointer to the previous version."""
+    settings = get_settings()
+    ctrl = ReleaseController(settings.resolved_database_url())
+    baseline = ctrl.rollback(reviewer_id=reviewer, rationale=rationale)
+    console.print(
+        "[yellow]Rolled back accepted baseline to:[/yellow] "
+        f"[bold]{baseline.current_version}[/bold]"
+    )
+
+
+@observe_app.command("simulate-pump")
+def observe_simulate_pump(
+    measured_litres: Annotated[float, typer.Option(help="Graduated container reading (L).")] = 1.15,
+    uncertainty_litres: Annotated[float, typer.Option(help="Measurement uncertainty (L).")] = 0.03,
+) -> None:
+    """Run the 1 L / 30 s irrigation pump physical observation & pre-commitment trial."""
+    settings = get_settings()
+    t0 = datetime.now(tz=UTC)
+    observations = [
+        PhysicalObservation(
+            observation_id="obs-audio-1",
+            subject="irrigation_pump_outlet_a",
+            quantity="acoustic_pressure",
+            value=68.4,
+            unit="dB_SPL",
+            instrument_id="phone-mic-1",
+            instrument_method="MEMS_microphone",
+            reading_kind="direct",
+            coordinate_frame="pump_pad_local",
+            sensor_position=(0.2, 0.0, 0.5),
+            observed_target="pump_motor_housing",
+            sample_start=t0,
+            sample_end=t0 + timedelta(seconds=30),
+            available_at=t0 + timedelta(seconds=30.5),
+            sampling_rate_hz=16000.0,
+            frequency_hz=58.0,
+            duration_s=30.0,
+            calibration_status="unknown",
+            origin_source_id="phone-owner-a",
+            contributor_id="member-a",
+        ),
+        PhysicalObservation(
+            observation_id="obs-pressure-1",
+            subject="irrigation_pump_outlet_a",
+            quantity="fluid_pressure",
+            value=145.0,
+            unit="kPa",
+            instrument_id="outlet-gauge-1",
+            instrument_method="piezoresistive_transducer",
+            reading_kind="direct",
+            coordinate_frame="pump_pad_local",
+            sensor_position=(1.5, 0.0, 0.1),
+            observed_target="outlet_pipe_a",
+            sample_start=t0,
+            sample_end=t0 + timedelta(seconds=30),
+            available_at=t0 + timedelta(seconds=30.2),
+            sampling_rate_hz=20.0,
+            baseline_delta=44.0,
+            duration_s=30.0,
+            calibration_status="calibrated",
+            origin_source_id="gauge-node-b",
+            contributor_id="member-a",
+        ),
+    ]
+    trial_id = f"pump-{int(t0.timestamp())}"
+    controller = PhysicalTrialController(settings.resolved_database_url())
+    controller.commit_prediction(
+        trial_id=trial_id,
+        site_id="site-garden-1",
+        question="Did irrigation pump deliver >= 1.0 L at outlet A within 30 s?",
+        threshold_value=1.0,
+        threshold_unit="L",
+        observations=observations,
+        prediction=PreCommittedPrediction(
+            model_id="gemma4-e2b-truth-proto",
+            meets_threshold=True,
+            confidence=0.88,
+            cited_observation_ids=["obs-audio-1", "obs-pressure-1"],
+            reasoning="Sustained motor acoustic tone plus 44 kPa outlet pressure rise over 30 s.",
+            committed_at=t0 + timedelta(seconds=31),
+        ),
+    )
+    outcome = PhysicalOutcomeReading(
+        measured_value=measured_litres,
+        uncertainty=uncertainty_litres,
+        unit="L",
+        instrument_id="graduated-cylinder-2L",
+        contributor_id="member-b-independent",
+        revealed_at=t0 + timedelta(seconds=34),
+    )
+    evaluation = controller.reveal_outcome(trial_id=trial_id, outcome=outcome)
+    delivery = DeliveryVerificationMachine().evaluate(
+        observations=observations,
+        now=t0 + timedelta(seconds=34),
+        outcome=outcome,
+        threshold=1.0,
+    )
+    console.print(f"[bold]Trial ID:[/bold] {evaluation.trial_id}")
+    console.print(
+        f"[bold]Outcome:[/bold] {evaluation.outcome_status} "
+        f"(state={evaluation.state}, brier={evaluation.brier_score})"
+    )
+    console.print(
+        f"[bold]Robot Delivery Machine:[/bold] state={delivery.state}, "
+        f"verified={delivery.verified}, channels={delivery.independent_fresh_channels}"
+    )
+
+
+@dev_app.command("run-inventory-exercise")
+def dev_run_inventory_exercise() -> None:
+    """Execute the 8-role state-machine agent lifecycle on the personal inventory exercise."""
+    settings = get_settings()
+    ctrl = DevLifecycleController(settings.resolved_database_url())
+    fid = f"inventory-{int(datetime.now(tz=UTC).timestamp())}"
+
+    ctrl.start_feature(
+        feature_id=fid,
+        project_name="personal-inventory",
+        requirement_summary="Idempotent stock issuance with non-negative balance invariant.",
+        assignment=AgentAssignment(
+            assignment_id="a-1",
+            agent_id="interviewer-1",
+            role="Interviewer",
+            requirement_ids=["REQ-INV-1"],
+            current_state="Interviewing",
+            spec_version="1.0",
+        ),
+        result=AgentResult(
+            assignment_id="a-1",
+            agent_id="interviewer-1",
+            role="Interviewer",
+            deliverables={"requirements": ["non_negative_stock", "idempotent_request_id"]},
+            tokens_consumed=180,
+            energy_wh=0.02,
+        ),
+    )
+    ctrl.model_states(
+        feature_id=fid,
+        assignment=AgentAssignment(
+            assignment_id="a-2",
+            agent_id="modeler-1",
+            role="StateModeler",
+            requirement_ids=["REQ-INV-1"],
+            current_state="SpecApproved",
+            spec_version="1.0",
+        ),
+        result=AgentResult(
+            assignment_id="a-2",
+            agent_id="modeler-1",
+            role="StateModeler",
+            deliverables={"transitions": [s.model_dump() for s in INVENTORY_STATE_MACHINE_SPEC]},
+            tokens_consumed=260,
+            energy_wh=0.03,
+        ),
+    )
+    ctrl.freeze_independent_tests(
+        feature_id=fid,
+        assignment=AgentAssignment(
+            assignment_id="a-3",
+            agent_id="test-designer-indep",
+            role="TestDesigner",
+            requirement_ids=["REQ-INV-1"],
+            current_state="Modeled",
+            spec_version="1.0",
+        ),
+        result=AgentResult(
+            assignment_id="a-3",
+            agent_id="test-designer-indep",
+            role="TestDesigner",
+            deliverables={"frozen_suite": "verify_inventory_implementation"},
+            tokens_consumed=220,
+            energy_wh=0.025,
+        ),
+    )
+    ctrl.submit_implementation(
+        feature_id=fid,
+        assignment=AgentAssignment(
+            assignment_id="a-4",
+            agent_id="implementer-gemma4",
+            role="Implementer",
+            requirement_ids=["REQ-INV-1"],
+            current_state="TestsFrozen",
+            spec_version="1.0",
+        ),
+        result=AgentResult(
+            assignment_id="a-4",
+            agent_id="implementer-gemma4",
+            role="Implementer",
+            deliverables={"handler": "InventoryStateMachine"},
+            tokens_consumed=410,
+            energy_wh=0.05,
+        ),
+    )
+    trace = verify_inventory_implementation()
+    ctrl.verify_build(
+        feature_id=fid,
+        assignment=AgentAssignment(
+            assignment_id="a-5",
+            agent_id="verifier-indep",
+            role="Verifier",
+            requirement_ids=["REQ-INV-1"],
+            current_state="Implemented",
+            spec_version="1.0",
+        ),
+        result=AgentResult(
+            assignment_id="a-5",
+            agent_id="verifier-indep",
+            role="Verifier",
+            deliverables=trace.model_dump(),
+            tokens_consumed=140,
+            energy_wh=0.015,
+        ),
+        passed=trace.passed,
+    )
+    ctrl.human_accept(
+        feature_id=fid,
+        assignment=AgentAssignment(
+            assignment_id="a-6",
+            agent_id="human-reviewer",
+            role="Reviewer",
+            requirement_ids=["REQ-INV-1"],
+            current_state="Verified",
+            spec_version="1.0",
+        ),
+        result=AgentResult(
+            assignment_id="a-6",
+            agent_id="human-reviewer",
+            role="Reviewer",
+            deliverables={"decision": "accepted"},
+        ),
+    )
+    metrics = ctrl.compute_metrics()
+    console.print(f"[green]Inventory exercise accepted:[/green] feature_id={fid}")
+    console.print(
+        f"Verification trace: passed={trace.passed}, checks={trace.checks_run}, "
+        f"final_balance={trace.final_balance}, movements={trace.movement_count}"
+    )
+    console.print(f"Agent metrics: {metrics.model_dump_json()}")
+
+
+@economics_app.command("compare-demo")
+def economics_compare_demo(
+    target_volume: Annotated[int, typer.Option(help="Target community order volume.")] = 100,
+    alt_price: Annotated[
+        float, typer.Option(help="Competing delivered price per unit ($).")
+    ] = 50.0,
+) -> None:
+    """Compare cooperative production vs competing offer with full opportunity & break-even math."""
+    candidate = ProductionOptionSpec(
+        option_id="coop-3shop-jig",
+        route_type="cooperative",
+        unit_of_useful_work="equipped_bench_site_20_tests",
+        quote_date="2026-12-08",
+        effectiveness_rate=0.97,
+        days_to_first_accepted_lot=42.0,
+        repeat_units_per_week=11.4,
+        upfront_cash_usd=552.0,
+        contributed_hours=62.0,
+        opportunity_labor_rate_usd=24.0,
+        delivered_price_usd=30.0,
+        process_cost=ProcessCostSpec(
+            materials_per_start_usd=13.0,
+            labor_hours_per_start=0.5,
+            labor_rate_usd_per_hour=24.0,
+            process_energy_and_supplies_usd=0.65,
+            yield_rate=0.95,
+            local_fulfillment_usd=1.0,
+        ),
+    )
+    alternative = ProductionOptionSpec(
+        option_id="competing-offer",
+        route_type="commercial",
+        unit_of_useful_work="equipped_bench_site_20_tests",
+        quote_date="2026-12-08",
+        effectiveness_rate=0.95,
+        days_to_first_accepted_lot=7.0,
+        repeat_units_per_week=25.0,
+        upfront_cash_usd=48.0,
+        contributed_hours=8.0,
+        opportunity_labor_rate_usd=24.0,
+        delivered_price_usd=alt_price,
+    )
+    report = evaluate_production_options(
+        candidate=candidate,
+        alternative=alternative,
+        target_volume=target_volume,
+        outcomes_per_unit=20.0,
+        value_per_correct_outcome_usd=5.0,
+        delay_cost_per_day_usd=10.0,
+    )
+    console.print(report.model_dump_json(indent=2))
+
+
+@economics_app.command("plan-demo")
+def economics_plan_demo() -> None:
+    """Run the regional planner acceptance test: reproducibility, substitution & handoff."""
+    settings = get_settings()
+    db_url = settings.resolved_database_url()
+    snapshot = AuthorizedNetworkSnapshot(
+        snapshot_id="regional-demo-v1",
+        demands=[
+            DemandCommitment(demand_id="d-west", community_id="west", quantity=100, unit="units"),
+            DemandCommitment(demand_id="d-east", community_id="east", quantity=100, unit="units"),
+        ],
+        machines=[
+            MachineOffer(
+                machine_id="cnc-west-1",
+                site_id="shop-west",
+                community_id="west",
+                owner_id="owner-west",
+                capability="cnc_mill",
+                pledged_hours=12.0,
+                hourly_cost_usd=20.0,
+                cash_limit_usd=1000.0,
+            ),
+            MachineOffer(
+                machine_id="cnc-east-1",
+                site_id="shop-east",
+                community_id="east",
+                owner_id="owner-east",
+                capability="cnc_mill",
+                pledged_hours=10.0,
+                hourly_cost_usd=24.0,
+                cash_limit_usd=1000.0,
+            ),
+            MachineOffer(
+                machine_id="tester-central-1",
+                site_id="lab-central",
+                community_id="central",
+                owner_id="owner-central",
+                capability="pressure_test",
+                pledged_hours=8.0,
+                hourly_cost_usd=15.0,
+                cash_limit_usd=500.0,
+                external_dependency="grid_power",
+            ),
+        ],
+        tasks=[
+            TaskRequirement(
+                task_id="t-mill-1",
+                demand_id="d-west",
+                capability="cnc_mill",
+                required_hours=6.0,
+                material_cash_usd=100.0,
+            ),
+            TaskRequirement(
+                task_id="t-test-1",
+                demand_id="d-west",
+                capability="pressure_test",
+                required_hours=4.0,
+                material_cash_usd=40.0,
+            ),
+        ],
+    )
+    p1 = RegionalProductionPlanner(db_url, coordinator_id="planner-alpha")
+    p2 = RegionalProductionPlanner(db_url, coordinator_id="planner-beta")
+    plan1 = p1.create_plan(plan_id="regional-demo", snapshot=snapshot)
+    plan2 = p2.create_plan(plan_id="regional-demo-verify", snapshot=snapshot)
+    identical = (
+        plan1.total_cost_usd == plan2.total_cost_usd
+        and [a.machine_id for a in plan1.assignments] == [a.machine_id for a in plan2.assignments]
+    )
+    after_removal = p1.remove_machine_and_replan(
+        plan_id="regional-demo", removed_machine_id="cnc-west-1"
+    )
+    resumed = p2.resume_plan("regional-demo")
+    stress = RegionalProductionPlanner.stress_test_resilience(snapshot)
+    console.print(f"[green]Independent planners identical:[/green] {identical}")
+    console.print(
+        f"[bold]After cnc-west-1 removed:[/bold] status={after_removal.status}, "
+        f"reassigned_to={[a.machine_id for a in after_removal.assignments]}"
+    )
+    console.print(
+        f"[bold]Resumed by {resumed.coordinator_id}:[/bold] cost=${resumed.total_cost_usd}"
+    )
+    console.print(
+        f"[bold]Resilience (lost {stress.removed_owner_id}):[/bold] "
+        f"served={stress.served_fraction:.0%}, deps={stress.outside_dependencies_identified}"
+    )
+
+
+@economics_app.command("evsi-demo")
+def economics_evsi_demo(
+    test_cost: Annotated[float, typer.Option(help="Pilot test cost including delay ($).")] = 2000.0,
+    test_accuracy: Annotated[float, typer.Option(help="Diagnostic accuracy per state.")] = 0.80,
+) -> None:
+    """Compute Bayesian EVSI (marginal price for information) & correlated Monte Carlo risk."""
+    evsi = compute_binary_evsi(
+        prob_favorable_state=0.50,
+        favorable_build_gain_usd=19200.0,
+        unfavorable_build_loss_usd=19200.0,
+        test_accuracy_favorable=test_accuracy,
+        test_accuracy_unfavorable=test_accuracy,
+        test_cost_and_delay_usd=test_cost,
+    )
+    mc = run_monte_carlo_decision(
+        CorrelatedMonteCarloSpec(
+            volume_units=480000.0,
+            build_fixed_cost_usd=72000.0,
+            build_unit_cost_mean_usd=0.29,
+            build_unit_cost_sd_usd=0.03,
+            commercial_unit_price_mean_usd=0.50,
+            commercial_unit_price_sd_usd=0.04,
+            storm_shock_probability=0.20,
+            storm_build_cost_penalty_usd=5000.0,
+            storm_delay_days_mean=10.0,
+            baseline_readiness_days=98.0,
+            deadline_days=112.0,
+            observed_max_unit_cost_usd=0.36,
+            draws=1000,
+            seed=42,
+        )
+    )
+    console.print("[bold]EVSI (Marginal Price for Information):[/bold]")
+    console.print(evsi.model_dump_json(indent=2))
+    console.print("[bold]Correlated Monte Carlo Decision Forecast:[/bold]")
+    console.print(mc.model_dump_json(indent=2))
+
+
+@pool_app.command("check-spec")
+def pool_check_spec() -> None:
+    """Publish bounded formal correctness check separately from right-censored wait forecast."""
+    formal = check_pool_unit_exclusivity_spec()
+    forecast = forecast_queue_wait(
+        observations=[
+            WaitObservation(job_id="j1", wait_days=1.5, status="acquired"),
+            WaitObservation(job_id="j2", wait_days=3.0, status="acquired"),
+            WaitObservation(job_id="j3", wait_days=4.5, status="right_censored"),
+            WaitObservation(job_id="j4", wait_days=2.0, status="withdrawn"),
+            WaitObservation(job_id="j5", wait_days=4.0, status="acquired"),
+        ],
+        horizon_days=5.0,
+        markov_daily_offer_prob=0.20,
+    )
+    console.print("[bold]1. Formal Correctness (Bounded Model Check):[/bold]")
+    console.print(formal.model_dump_json(indent=2))
+    console.print("[bold]2. Stochastic Performance Forecast (Markov + Kaplan-Meier):[/bold]")
+    console.print(forecast.model_dump_json(indent=2))
+
+
+@improve_app.command("search-policy")
+def improve_search_policy() -> None:
+    """Compare candidate dispatch policies on hidden workloads under anti-starvation guards."""
+    sites = [
+        DispatchSite(site_id="shared-yard", available_hours=16.0, operating_cost_per_hour_usd=20.0),
+    ]
+    loads = [
+        DispatchLoad(
+            load_id="L-large-1",
+            community_id="big-town",
+            community_size_tier="large",
+            age_hours=10.0,
+            deadline_hours=24.0,
+            processing_hours=6.0,
+            haul_cost_by_site_usd={"shared-yard": 40.0},
+            energy_kwh_by_site={"shared-yard": 15.0},
+        ),
+        DispatchLoad(
+            load_id="L-large-2",
+            community_id="big-town",
+            community_size_tier="large",
+            age_hours=9.0,
+            deadline_hours=24.0,
+            processing_hours=6.0,
+            haul_cost_by_site_usd={"shared-yard": 45.0},
+            energy_kwh_by_site={"shared-yard": 15.0},
+        ),
+        DispatchLoad(
+            load_id="L-small-urgent",
+            community_id="small-village",
+            community_size_tier="small",
+            age_hours=6.0,
+            deadline_hours=8.0,
+            processing_hours=4.0,
+            haul_cost_by_site_usd={"shared-yard": 30.0},
+            energy_kwh_by_site={"shared-yard": 10.0},
+        ),
+    ]
+    summary = run_policy_search(
+        baseline_name="fifo_lowest_cost",
+        baseline_fn=fifo_lowest_cost_policy,
+        candidates=[
+            ("deadline_and_small_community_aware", deadline_and_small_community_aware_policy)
+        ],
+        hidden_loads=loads,
+        hidden_sites=sites,
+        max_small_community_wait_limit_hours=12.0,
+    )
+    console.print(summary.model_dump_json(indent=2))
+
+
+@exchange_app.command("demo")
+def exchange_demo() -> None:
+    """Run a production-backed trade lifecycle verifying anti-usury & independent reproduction."""
+    settings = get_settings()
+    engine = TransactionEngine(settings.resolved_database_url())
+    tx_id = f"tx-demo-{int(datetime.now(tz=UTC).timestamp())}"
+
+    engine.propose_transaction(
+        tx_id=tx_id,
+        provider_id="shop-west",
+        recipient_id="farm-east",
+        activity_context="grain_drying",
+        committed_quantity=100.0,
+        unit="bushels",
+        valuation=TransactionValuation(
+            claimed_value_units=29.0,
+            recipient_marginal_benefit_units=50.0,
+            provider_opportunity_cost_units=25.0,
+            local_alternative_cost_units=50.0,
+            notes="29 credits vs 50 commercial drying quote.",
+        ),
+    )
+    engine.authorize(tx_id=tx_id, party_id="shop-west")
+    engine.authorize(tx_id=tx_id, party_id="farm-east")
+    engine.reserve_capacity(
+        tx_id=tx_id,
+        reservation=CapacityReservation(
+            reservation_id=f"res-{tx_id}",
+            resource_id="dryer-bay-1",
+            reserved_units=4.0,
+            resource_unit="hours",
+            owner_authorized_by="shop-west",
+        ),
+    )
+
+    usury_blocked = False
+    try:
+        engine.add_supplemental_claim(
+            tx_id=tx_id,
+            actor_id="shop-west",
+            claim=SupplementalClaim(
+                claim_id="bad-usury",
+                evidence_id=f"ev-bad-{tx_id}",
+                contribution_kind="time_only_interest",
+                additional_value_units=5.0,
+                opportunity_cost_basis_units=0.0,
+                description="Elapsed time fee.",
+            ),
+        )
+    except UsuryGuardViolation:
+        usury_blocked = True
+
+    engine.add_supplemental_claim(
+        tx_id=tx_id,
+        actor_id="shop-west",
+        claim=SupplementalClaim(
+            claim_id="valid-storage",
+            evidence_id=f"ev-store-{tx_id}",
+            contribution_kind="storage_provided",
+            additional_value_units=3.0,
+            opportunity_cost_basis_units=2.5,
+            description="Metered aerated silo storage for 14 days.",
+        ),
+    )
+    engine.record_work_evidence(
+        tx_id=tx_id,
+        evidence=WorkEvidence(
+            evidence_id=f"ev-work-{tx_id}",
+            tx_id=tx_id,
+            performed_quantity=100.0,
+            method_description="Dried 100 bushels to 14% moisture.",
+            observer_id="moisture-meter-1",
+        ),
+    )
+    settled = engine.record_receipt_and_settle(
+        tx_id=tx_id,
+        receipt=ReceiptConfirmation(
+            receipt_id=f"rcpt-{tx_id}",
+            confirmed_by="farm-east",
+            received_quantity=100.0,
+            accepted=True,
+        ),
+        idempotency_key=f"idem-{tx_id}",
+    )
+    repro = engine.reproduce_settlement(tx_id=tx_id, verifier_id="independent-auditor-1")
+    formal = check_transaction_state_machine_spec()
+    record = engine.get_member_commitment_record(
+        member_id="shop-west", activity_context="grain_drying"
+    )
+    console.print(
+        f"[green]Transaction {settled.tx_id}:[/green] state={settled.state}, "
+        f"settled={settled.settled_value_units} credits (usury_blocked={usury_blocked})"
+    )
+    console.print(f"[bold]Independent reproduction:[/bold] matches={repro.matches}")
+    console.print(
+        f"[bold]Formal FSM check:[/bold] invariants={formal.all_invariants_hold}, "
+        f"states={formal.states_explored}"
+    )
+    console.print(f"[bold]Commitment record:[/bold] {record.model_dump_json()}")
+
+
+@exchange_app.command("search-matcher")
+def exchange_search_matcher() -> None:
+    """Compare AI-proposed community trade-clearing matchers under anti-double-booking guards."""
+    offers = [
+        ProductionOffer(
+            offer_id="off-reliable",
+            provider_id="mill-west",
+            community_id="west",
+            good_or_service="milled_lumber",
+            available_quantity=100.0,
+            opportunity_cost_per_unit=20.0,
+            provider_reliability=0.98,
+        ),
+        ProductionOffer(
+            offer_id="off-risky",
+            provider_id="mill-south",
+            community_id="south",
+            good_or_service="milled_lumber",
+            available_quantity=100.0,
+            opportunity_cost_per_unit=19.0,
+            provider_reliability=0.60,
+        ),
+    ]
+    requests = [
+        ProductionRequest(
+            request_id="req-1-large",
+            recipient_id="builder-north",
+            community_id="north",
+            community_size_tier="large",
+            good_or_service="milled_lumber",
+            requested_quantity=100.0,
+            marginal_benefit_per_unit=35.0,
+            haul_cost_per_unit_by_community={"west": 4.0, "south": 4.0},
+        ),
+        ProductionRequest(
+            request_id="req-2-small",
+            recipient_id="coop-village",
+            community_id="village",
+            community_size_tier="small",
+            good_or_service="milled_lumber",
+            requested_quantity=80.0,
+            marginal_benefit_per_unit=48.0,
+            haul_cost_per_unit_by_community={"west": 3.0, "south": 5.0},
+        ),
+    ]
+    report = run_matcher_search(offers=offers, requests=requests)
+    console.print(report.model_dump_json(indent=2))
+
+
+@exchange_app.command("settlement-demo")
+def exchange_settlement_demo() -> None:
+    """Run the 800 kg grain-cleaning + Shapley 3-account non-usury settlement demo."""
+    settings = get_settings()
+    machine = ReciprocalSettlementMachine(settings.resolved_database_url())
+    ts_tag = int(datetime.now(tz=UTC).timestamp())
+
+    orig_asset = f"dryer-attachment-{ts_tag}"
+    sorter_asset = f"debtor-sorter-{ts_tag}"
+    machine.register_capacity_slot(
+        asset_id=orig_asset,
+        owner_id="originator-a",
+        asset_kind="dryer_attachment",
+        unit="unit",
+        total_available=1,
+    )
+    machine.register_capacity_slot(
+        asset_id=sorter_asset,
+        owner_id="debtor-b",
+        asset_kind="grain_sorter",
+        unit="machine_hours",
+        total_available=5,
+        normal_output_rate_per_hour=200,
+        conservative_output_rate_per_hour=160,
+        authorized_operators=["debtor-b", "facility-op-1"],
+    )
+
+    fractional_blocked = False
+    try:
+        machine.create_obligation(
+            obligation_id=f"bad-frac-{ts_tag}",
+            debtor_id="debtor-b",
+            creditor_id="originator-a",
+            originator_asset_id=orig_asset,
+            advance_asset_quantity=1,
+            verified_principal=800,
+            unit_label="accepted_kg",
+            truth_evidence_ref="receipt-001",
+            fallback_asset_id=sorter_asset,
+            backing_ratio=0.5,
+        )
+    except FractionalLendingViolation:
+        fractional_blocked = True
+
+    usury_blocked = False
+    try:
+        machine.create_obligation(
+            obligation_id=f"bad-usury-{ts_tag}",
+            debtor_id="debtor-b",
+            creditor_id="originator-a",
+            originator_asset_id=orig_asset,
+            advance_asset_quantity=1,
+            verified_principal=800,
+            unit_label="accepted_kg",
+            truth_evidence_ref="receipt-001",
+            fallback_asset_id=sorter_asset,
+            fixed_advance_markup=10,
+        )
+    except UsuryGuardViolation:
+        usury_blocked = True
+
+    legal_blocked = False
+    try:
+        machine.create_obligation(
+            obligation_id=f"bad-legal-{ts_tag}",
+            debtor_id="debtor-b",
+            creditor_id="originator-a",
+            originator_asset_id=orig_asset,
+            advance_asset_quantity=1,
+            verified_principal=800,
+            unit_label="accepted_kg",
+            truth_evidence_ref="receipt-001",
+            fallback_asset_id=sorter_asset,
+            legal_enforcement_involved=True,
+        )
+    except NonLegalGovernanceViolation:
+        legal_blocked = True
+
+    ob_id = f"ob-sorter-{ts_tag}"
+    machine.create_obligation(
+        obligation_id=ob_id,
+        debtor_id="debtor-b",
+        creditor_id="originator-a",
+        originator_asset_id=orig_asset,
+        advance_asset_quantity=1,
+        verified_principal=800,
+        unit_label="accepted_kg",
+        truth_evidence_ref="verified-agreement-800kg",
+        fallback_asset_id=sorter_asset,
+        contribution_service_spec="Dryer commissioning -> 1 equivalent maintenance visit",
+        contribution_comp_amount=1,
+    )
+    machine.record_primary_delivery(
+        obligation_id=ob_id,
+        settlement_id=f"p1-{ob_id}",
+        undisputed_qty=500,
+        verifier_id="verifier-indep",
+    )
+    booking = machine.compute_substitute_booking(ob_id)
+    machine.trigger_fallback(
+        obligation_id=ob_id,
+        trigger_kind="debtor_reported_inability",
+        verifier_id="verifier-indep",
+    )
+    machine.record_substitute_output(
+        obligation_id=ob_id,
+        settlement_id=f"s1-{ob_id}",
+        asset_id=sorter_asset,
+        operator_id="facility-op-1",
+        accepted_output_qty=240,
+        verifier_id="verifier-indep",
+    )
+    final_rec = machine.record_substitute_output(
+        obligation_id=ob_id,
+        settlement_id=f"s2-{ob_id}",
+        asset_id=sorter_asset,
+        operator_id="facility-op-1",
+        accepted_output_qty=60,
+        verifier_id="verifier-indep",
+    )
+    shares = machine.record_production_surplus_shapley(
+        obligation_id=ob_id,
+        originator_only_surplus=40,
+        debtor_only_surplus=20,
+        combined_surplus=100,
+    )
+    replay = machine.replay(ob_id)
+    formal = check_reciprocal_settlement_fsm_spec()
+    console.print(
+        f"[green]Guards verified:[/green] fractional_blocked={fractional_blocked}, "
+        f"usury_blocked={usury_blocked}, legal_blocked={legal_blocked}"
+    )
+    console.print(
+        f"[bold]Booking after 500/800 kg:[/bold] scheduled={booking.scheduled_minutes_exact} min, "
+        f"buffer={booking.buffer_minutes_exact} min"
+    )
+    console.print(
+        f"[bold]Obligation {ob_id}:[/bold] state={final_rec.state}, "
+        f"access_revoked={final_rec.access_revoked}, "
+        f"shapley_shares=({shares[0]}, {shares[1]}), "
+        f"replay_consistent={replay.consistent}, formal_ok={formal.all_invariants_hold}"
+    )
+
+
+@exchange_app.command("direct-demo")
+def exchange_direct_demo() -> None:
+    """Demonstrate blockchain-free direct signed commitments, 3-way offset & offline P2P sync."""
+    import tempfile
+
+    settings = get_settings()
+    tag = int(datetime.now(tz=UTC).timestamp())
+    store_a = SignedCommitmentStore(settings.resolved_database_url())
+
+    elena_kp = Ed25519KeyPair(key_id="elena")
+    marcus_kp = Ed25519KeyPair(key_id="marcus")
+    priya_kp = Ed25519KeyPair(key_id="priya")
+
+    silo_id = f"wheat-bin-{tag}"
+    store_a.register_capacity_slot(
+        asset_id=silo_id,
+        owner_id="elena",
+        asset_kind="grade_a_wheat",
+        unit="kg_grade_a_wheat",
+        total_available=500,
+    )
+
+    c1 = f"tractor-repair-{tag}"
+    store_a.create_commitment(
+        commitment_id=c1,
+        obligor_keypair=elena_kp,
+        beneficiary_keypair=marcus_kp,
+        obligor_id="elena",
+        beneficiary_id="marcus",
+        quantity=300,
+        unit_label="kg_grade_a_wheat",
+        asset_id=silo_id,
+        fallback_terms="Pre-authorized grain sorter slot at 160 kg/hr conservative rate",
+        notes="Direct bilateral commitment for tractor repair (0% interest, no blockchain).",
+    )
+    store_a.record_delivery_receipt(
+        receipt_id=f"receipt-1-{tag}",
+        commitment_id=c1,
+        beneficiary_keypair=marcus_kp,
+        quantity=100,
+        notes="First 100 kg Grade-A wheat weighed and confirmed directly by Marcus.",
+    )
+    store_a.record_multilateral_offset(
+        offset_id=f"offset-1-{tag}",
+        commitment_id=c1,
+        quantity=200,
+        participant_keypairs=[elena_kp, marcus_kp, priya_kp],
+        notes="3-way offset: Elena delivers 200 kg to Priya; Priya supplies solar power to Marcus.",
+    )
+    audit_a = store_a.audit_store()
+
+    with tempfile.TemporaryDirectory() as td:
+        store_b = SignedCommitmentStore(f"sqlite:///{Path(td) / 'peer_b.db'}")
+        # Independent offline agreement on Peer B merges cleanly with zero forks!
+        c2 = f"solar-maintenance-{tag}"
+        store_b.create_commitment(
+            commitment_id=c2,
+            obligor_keypair=marcus_kp,
+            beneficiary_keypair=priya_kp,
+            obligor_id="marcus",
+            beneficiary_id="priya",
+            quantity=4,
+            unit_label="shop_hours",
+            notes="Offline commitment created independently on Peer B.",
+        )
+        audit_b = store_b.sync_records(store_a.export_records())
+        audit_a_merged = store_a.sync_records(store_b.export_records())
+
+    formal = check_signed_commitment_fsm_spec()
+    console.print(
+        f"[green]Direct Signed Commitments (Blockchain-Free):[/green] "
+        f"records={audit_a.record_count}, settled={audit_a.settled_commitment_count}, "
+        f"zero_interest={audit_a.zero_interest_holds}, verified={audit_a.all_verified}"
+    )
+    console.print(
+        f"[bold]Offline-First Global P2P Merge:[/bold] "
+        f"fingerprints_match={audit_a_merged.state_fingerprint == audit_b.state_fingerprint}, "
+        f"formal_ok={formal.all_invariants_hold}, "
+        f"fingerprint={audit_a_merged.state_fingerprint[:16]}"
+    )
+
+
+@crypto_app.command("check-spec")
+def crypto_check_spec() -> None:
+    """Run bounded formal model check on the Truth-and-Trust cryptographic engagement FSM."""
+    formal = check_crypto_engagement_fsm_spec()
+    console.print(formal.model_dump_json(indent=2))
+
+
+@crypto_app.command("demo")
+def crypto_demo() -> None:
+    """Demonstrate dual-gate Ed25519, threshold vault, auto-revoke & defense evolution."""
+    settings = get_settings()
+    db_url = settings.resolved_database_url()
+    t0 = datetime.now(tz=UTC)
+    node_kp = Ed25519KeyPair(key_id="siri-node-alpha")
+    peer_kp = Ed25519KeyPair(key_id="peer-coop-1")
+
+    parent_pol = AdaptiveDefensePolicy(
+        policy_version="defense-v1.0",
+        max_probing_rate_per_min=15.0,
+        max_behavioral_drift_score=0.50,
+    )
+    evolved_pol = AdaptiveDefensePolicy(
+        policy_version="defense-v2.0",
+        max_probing_rate_per_min=8.0,
+        max_behavioral_drift_score=0.30,
+    )
+
+    # 1. Dual-gate Shamir threshold vault check
+    shares = split_dual_gate_secret(
+        secret_int=987654321012345,
+        threshold=3,
+        truth_origins=["truth-ver-1", "truth-ver-2"],
+        trust_origins=["trust-wit-1", "trust-wit-2"],
+    )
+    recovered = reconstruct_dual_gate_secret(
+        shares=[shares[0], shares[1], shares[2]],
+        threshold=3,
+        min_truth_shares=1,
+        min_trust_shares=1,
+    )
+
+    # 2. Live Ed25519 engagement + automatic mid-session hostile-AI revocation
+    machine = CryptoEngagementMachine(
+        database_url=db_url, node_keypair=node_kp, policy=evolved_pol
+    )
+    sid = f"sess-{int(t0.timestamp())}"
+    dec = machine.request_engagement(
+        session_id=sid,
+        signed_request=peer_kp.sign_payload({"session": sid, "action": "pool_dispatch"}),
+        observations=[
+            TruthObservation(
+                observation_id="o1",
+                origin_source_id="src-1",
+                observed_at=t0 - timedelta(seconds=10),
+                supports_claim=True,
+            ),
+            TruthObservation(
+                observation_id="o2",
+                origin_source_id="src-2",
+                observed_at=t0 - timedelta(seconds=10),
+                supports_claim=True,
+            ),
+        ],
+        trust_profile=TrustProfile(
+            peer_id="peer-coop-1",
+            activity_context="pool_dispatch",
+            independent_witness_origins=["w1", "w2"],
+            fulfilled_commitments=25,
+            total_commitments=25,
+        ),
+        requested_exposure_units=20.0,
+        now=t0,
+    )
+    rev = machine.evaluate_live_telemetry(
+        session_id=sid,
+        telemetry=LiveSessionTelemetry(
+            elapsed_s=12.0,
+            evidence_age_s=22.0,
+            probing_requests_per_min=10.0,
+            behavioral_drift_score=0.36,
+        ),
+        now=t0 + timedelta(seconds=12),
+    )
+
+    # 3. Double-checked proof-gated autonomous defense evolution via ReleaseController
+    evo = run_double_checked_defense_evolution(
+        database_url=db_url,
+        release_id=f"rel-def-{int(t0.timestamp())}",
+        parent_policy=parent_pol,
+        candidate_policy=evolved_pol,
+    )
+    console.print(
+        f"[green]Dual-gate threshold secret verified:[/green] {recovered == 987654321012345}"
+    )
+    console.print(
+        f"[bold]Session {sid}:[/bold] engaged={dec.engaged}, "
+        f"adaptive_duration_s={dec.adaptive_duration_s}, "
+        f"post_attack_state={rev.state}, triggers={rev.triggered_rules}"
+    )
+    console.print(
+        f"[green]Double-checked defense evolution:[/green] auto_evolved={evo.auto_evolved}, "
+        f"proofs_matched={evo.proofs_matched_exactly}, "
+        f"accepted_baseline={evo.accepted_baseline_version}, "
+        f"attack_defense={evo.verifier_report.attack_defense_rate:.0%}, "
+        f"honest_success={evo.verifier_report.honest_peer_success_rate:.0%}"
+    )
+
+
+@node_app.command("check-spec")
+def node_check_spec() -> None:
+    """Run bounded formal model check on the zero-setup node onboarding state machine."""
+    console.print(check_node_onboarding_fsm_spec().model_dump_json(indent=2))
+
+
+@node_app.command("platforms")
+def node_platforms() -> None:
+    """List all registered extensible platform specifications."""
+    reg = PlatformRegistry()
+    table = Table(title="SIRI Extensible Platform Specifications")
+    table.add_column("Platform ID", style="cyan", no_wrap=True)
+    table.add_column("OS / Arch")
+    table.add_column("Preferred Runtime")
+    table.add_column("Compute")
+    table.add_column("Local LoRA")
+    for spec in reg.list_platforms():
+        table.add_row(
+            spec.platform_id,
+            f"{','.join(spec.os_names)} / {','.join(spec.architectures)}",
+            spec.preferred_runtime,
+            "Yes" if spec.supports_compute_worker else "Submit/Verify",
+            spec.lora_trainer,
+        )
+    console.print(table)
+
+
+@node_app.command("setup")
+def node_setup(
+    owner_id: Annotated[str, typer.Option()] = "local-member",
+    node_id: Annotated[str, typer.Option()] = "local-node",
+    max_ram_gb: Annotated[float, typer.Option()] = 8.0,
+    max_disk_gb: Annotated[float, typer.Option()] = 10.0,
+    execute_install: Annotated[
+        bool,
+        typer.Option(
+            "--execute-install",
+            help="Execute platform runtime/model install commands on this host.",
+        ),
+    ] = False,
+    run_baselines: Annotated[
+        bool,
+        typer.Option(
+            "--run-baselines",
+            help="Automatically run held-out baseline evaluations across all suites after setup.",
+        ),
+    ] = False,
+) -> None:
+    """Run zero-setup state-machine onboarding and conclusive 7-check device verification."""
+    settings = get_settings()
+    machine = NodeOnboardingMachine(database_url=settings.resolved_database_url())
+    snap = machine.opt_in_and_setup(
+        opt_in=OptInContract(
+            owner_id=owner_id,
+            node_id=node_id,
+            max_ram_gb=max_ram_gb,
+            max_disk_gb=max_disk_gb,
+        ),
+        execute_install_commands=execute_install,
+        run_live_baselines=run_baselines,
+        benchmarks_dir=settings.benchmarks_dir,
+        artifacts_dir=settings.artifacts_dir,
+        progress_callback=lambda msg: print(f"[siri-setup] {msg}", flush=True),
+    )
+    console.print(
+        f"[bold]Node {snap.node_id}:[/bold] state={snap.state}, "
+        f"platform={snap.platform_id}, role={snap.node_role}, "
+        f"model={snap.resolved_runtime_ref or snap.selected_model_id or 'none'}, "
+        f"verdict={snap.verification_verdict}"
+    )
+    if snap.baseline_run_ids:
+        console.print(f"[green]Baseline runs completed:[/green] {snap.baseline_run_ids}")
+    if snap.verification_report is not None:
+        table = Table(title="Conclusive Device Setup Verification")
+        table.add_column("Check", style="cyan")
+        table.add_column("Result")
+        table.add_column("Measured", justify="right")
+        table.add_column("Threshold")
+        for chk in snap.verification_report.checks:
+            table.add_row(
+                chk.name,
+                "[green]PASS[/green]" if chk.passed else "[red]FAIL[/red]",
+                f"{chk.measured_value} {chk.unit}",
+                chk.threshold_description,
+            )
+        console.print(table)
+
+
+@node_app.command("daemon-config")
+def node_daemon_config(
+    node_id: Annotated[str, typer.Option()] = "local-node",
+    platform_id: Annotated[str | None, typer.Option()] = None,
+    host: Annotated[str, typer.Option()] = "127.0.0.1",
+    port: Annotated[int, typer.Option()] = 8420,
+    write_path: Annotated[Path | None, typer.Option()] = None,
+) -> None:
+    """Generate native background daemon manifest (launchd / systemd / Windows Task / PWA SW)."""
+    reg = PlatformRegistry()
+    if platform_id is not None:
+        spec = next((s for s in reg.list_platforms() if s.platform_id == platform_id), None)
+        if spec is None:
+            console.print(f"[red]Unknown platform_id '{platform_id}'.[/red]")
+            raise typer.Exit(code=1)
+    else:
+        spec = reg.match_platform(probe_local_platform())
+
+    manifest = build_background_service_manifest(
+        node_id=node_id, spec=spec, host=host, port=port
+    )
+    if write_path is not None:
+        write_path.parent.mkdir(parents=True, exist_ok=True)
+        write_path.write_text(manifest.content, encoding="utf-8")
+        console.print(f"[green]Wrote native background manifest to:[/green] {write_path}")
+
+    console.print(
+        f"[bold]Service:[/bold] {manifest.service_name} ({manifest.service_kind}) "
+        f"sha256={manifest.content_sha256[:12]}"
+    )
+    console.print(f"[bold]Default install path:[/bold] {manifest.default_install_path}")
+    console.print(f"[bold]Install command:[/bold] {' '.join(manifest.install_command)}")
+    console.print(f"[bold]Uninstall command:[/bold] {' '.join(manifest.uninstall_command)}")
+
+
+@node_app.command("sync")
+def node_sync(
+    peer_url: Annotated[str, typer.Option("--peer-url", help="Peer SIRI node HTTP base URL.")],
+    participant_id: Annotated[
+        str | None,
+        typer.Option("--participant-id", help="Optional member ID for selective sovereign sync."),
+    ] = None,
+) -> None:
+    """Pull and independently verify signed commitments & receipts from a peer node."""
+    settings = get_settings()
+    store = SignedCommitmentStore(settings.resolved_database_url())
+    res = pull_and_sync_from_peer(
+        local_store=store,
+        peer_url=peer_url,
+        participant_id=participant_id,
+    )
+    console.print(
+        f"[green]Peer sync complete:[/green] peer={res.peer_url}, "
+        f"fetched={res.records_fetched}, merged={res.new_records_merged}, "
+        f"synced_cleanly={res.synced_cleanly}, "
+        f"fingerprint={res.local_audit.state_fingerprint[:16]}"
+    )
+
+
+@node_app.command("export-pwa")
+def node_export_pwa(
+    out_dir: Annotated[Path, typer.Option("--out-dir")] = Path("docs"),
+) -> None:
+    """Export standalone $0 GitHub Pages Phone PWA bundle (index.html, manifest, sw, logo)."""
+    res = export_github_pages_pwa(out_dir)
+    console.print(
+        f"[green]Exported GitHub Pages PWA to:[/green] {res.out_dir} "
+        f"({', '.join(res.files_written)})"
+    )
+
+
+@node_app.command("pair-code")
+def node_pair_code(
+    node_id: Annotated[str, typer.Option()] = "local-node",
+    port: Annotated[int, typer.Option()] = 8420,
+) -> None:
+    """Generate a single-use 6-character pairing code & Wi-Fi URL for a phone."""
+    settings = get_settings()
+    mgr = PhonePairingManager(settings.resolved_database_url())
+    ch = mgr.create_challenge(host_node_id=node_id, port=port)
+    console.print(f"[green]Phone Pairing Code:[/green] [bold]{ch.challenge_code}[/bold]")
+    console.print(f"[bold]Open on your phone (Wi-Fi):[/bold] {ch.phone_connect_url}")
+    console.print(f"[bold]Expires at:[/bold] {ch.expires_at}")
+
+
+@relay_app.command("check-spec")
+def relay_check_spec() -> None:
+    """Run bounded formal model check on the global relay failover & anti-forgery FSM."""
+    console.print(check_relay_failover_fsm_spec().model_dump_json(indent=2))
+
+
+@relay_app.command("start")
+def relay_start(
+    host: Annotated[str, typer.Option()] = "0.0.0.0",
+    port: Annotated[int | None, typer.Option()] = None,
+) -> None:
+    """Start a stateless, zero-trust interchangeable community relay server."""
+    import os
+
+    import uvicorn
+
+    resolved_port = port if port is not None else int(os.environ.get("PORT", "8430"))
+    console.print(
+        f"[green]SIRI Interchangeable Community Relay listening on[/green] {host}:{resolved_port}"
+    )
+    uvicorn.run(create_relay_app(), host=host, port=resolved_port, log_level="info")
+
+
+@app.command("start")
+def start_node_ui(
+    host: Annotated[str, typer.Option(help="Bind host (or use --lan for phone Wi-Fi).")] = (
+        "127.0.0.1"
+    ),
+    port: Annotated[int, typer.Option(help="Port for local Opt-In PWA UI.")] = 8420,
+    lan: Annotated[
+        bool,
+        typer.Option(
+            "--lan",
+            help="Bind 0.0.0.0 for phone Wi-Fi access, enforce phone pairing & print pairing URL.",
+        ),
+    ] = False,
+    node_id: Annotated[str, typer.Option()] = "local-node",
+    relay_url: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--relay-url",
+            help="Interchangeable community HTTPS relay URL(s) for global/ship-Wi-Fi phone access.",
+        ),
+    ] = None,
+    pwa_url: Annotated[
+        str | None,
+        typer.Option(
+            "--pwa-url",
+            help="Static GitHub Pages PWA URL (e.g. https://<user>.github.io/<repo>/).",
+        ),
+    ] = None,
+    nostr: Annotated[
+        bool,
+        typer.Option(
+            "--nostr",
+            help="Enable $0 AES-256-GCM encrypted transport over free public Nostr relays.",
+        ),
+    ] = False,
+    execute_install: Annotated[bool, typer.Option("--execute-install")] = False,
+) -> None:
+    """Launch the zero-setup local node API & mobile-ready Opt-In Web UI."""
+    import secrets
+
+    import uvicorn
+
+    settings = get_settings()
+    db_url = settings.resolved_database_url()
+    relays = list(relay_url) if relay_url else settings.parsed_relay_urls()
+    resolved_pwa = pwa_url or settings.pwa_url or None
+    nostr_list = settings.parsed_nostr_relays() if (nostr or resolved_pwa) else []
+    effective_host = "0.0.0.0" if lan else host
+    require_pair = (
+        lan
+        or bool(relays)
+        or bool(nostr_list)
+        or (effective_host not in {"127.0.0.1", "localhost", "::1"})
+    )
+    home_kp = Ed25519KeyPair(key_id=node_id)
+    nostr_kp = NostrKeyPair()
+    ch_key = secrets.token_hex(32)
+
+    web_app = create_node_app(
+        database_url=db_url,
+        execute_install_commands=execute_install,
+        require_pairing_for_remote=require_pair,
+        host_node_id=node_id,
+        bind_port=port,
+        relay_urls=relays,
+        home_keypair=home_kp,
+        pwa_url=resolved_pwa,
+        nostr_relays=nostr_list,
+        nostr_keypair=nostr_kp,
+        channel_key_hex=ch_key,
+    )
+    console.print(f"[green]SIRI Zero-Setup Node UI:[/green] http://127.0.0.1:{port}")
+    if nostr_list:
+        console.print(
+            f"[green]$0 Encrypted Nostr Relays Active:[/green] {', '.join(nostr_list)}"
+        )
+    if relays:
+        console.print(f"[green]Global HTTP Relays Active:[/green] {', '.join(relays)}")
+    if require_pair:
+        ch = PhonePairingManager(db_url).create_challenge(
+            host_node_id=node_id,
+            port=port,
+            relay_urls=relays,
+            home_pubkey_hex=home_kp.public_key_hex,
+            pwa_url=resolved_pwa,
+            nostr_relays=nostr_list,
+            nostr_pubkey_hex=nostr_kp.pubkey_hex if nostr_list else None,
+            channel_key_hex=ch_key if nostr_list else None,
+        )
+        console.print(
+            f"[bold cyan]Phone Pairing URL:[/bold cyan] {ch.phone_connect_url} "
+            f"(code: [bold]{ch.challenge_code}[/bold])"
+        )
+    else:
+        console.print(
+            f"[dim]Tip: run `uv run siri start --lan --pwa-url https://<user>.github.io/<repo>/` "
+            f"for $0 ship/hotel/cellular phone pairing (LAN IP: {detect_lan_ip()}).[/dim]"
+        )
+    uvicorn.run(web_app, host=effective_host, port=port, log_level="info")
+
+
+@app.command("report")
+def generate_report(
+    out: Annotated[
+        Path | None, typer.Option(help="Optional path to write Markdown report.")
+    ] = None,
+) -> None:
+    """Emit a Markdown research summary of models, recent runs, and human approvals."""
+    repo = _repo()
+    models = repo.list_models()
+    runs = repo.list_runs(limit=15)
+    approvals = repo.list_approvals()
+
+    lines: list[str] = [
+        "# SIRI Experimental Status Report",
+        "",
+        "## Registered Models & Maturity",
+        "",
+        "| Model ID | Role | Mode | Attributes | Maturity Status |",
+        "|---|---|---|---|---|",
+    ]
+    for m in models:
+        attrs = ", ".join(m.attributes) if m.attributes else "-"
+        lines.append(
+            f"| `{m.model_id}` | {m.role} | {m.specialization_mode} | {attrs} | "
+            f"**{m.maturity_status}** |"
+        )
+
+    lines.extend(
+        [
+            "",
+            "## Recent Evaluation Runs",
+            "",
+            "| Run ID | Model | Dataset | Protocol | Accuracy | Brier | ECE | Backend |",
+            "|---|---|---|---|---:|---:|---:|---|",
+        ]
+    )
+    for r in runs:
+        s = r.summary_json
+        lines.append(
+            f"| `{r.run_id}` | `{r.model_id}` | {r.dataset.name}/{r.dataset.split} | "
+            f"{r.protocol_name} | {float(s.get('overall_accuracy', 0.0)):.2%} | "
+            f"{float(s.get('brier_score', 0.0)):.4f} | {float(s.get('ece', 0.0)):.4f} | "
+            f"{r.backend_name} |"
+        )
+
+    lines.extend(["", "## Human Governance Approvals", ""])
+    if not approvals:
+        lines.append("_No human approval records yet._")
+    else:
+        lines.append("| Model | Decision | Reviewer | Control Run | Candidate Run | Rationale |")
+        lines.append("|---|---|---|---|---|---|")
+        for a in approvals:
+            lines.append(
+                f"| `{a.model_id}` | **{a.decision}** | {a.reviewer} | "
+                f"`{a.control_run_id}` | `{a.candidate_run_id}` | {a.rationale} |"
+            )
+
+    markdown = chr(10).join(lines) + chr(10)
+    if out is not None:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(markdown, encoding="utf-8")
+        console.print(f"[green]Wrote Markdown report:[/green] {out}")
+    else:
+        console.print(markdown)
+
+
+@app.command("version")
+def version_cmd() -> None:
+    """Display SIRI harness version and active storage backend."""
+    from siri import __version__
+
+    settings = get_settings()
+    console.print(
+        json.dumps(
+            {
+                "version": __version__,
+                "database_url": settings.resolved_database_url(),
+            },
+            indent=2,
+        )
+    )

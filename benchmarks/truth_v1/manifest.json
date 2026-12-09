@@ -1,0 +1,25 @@
+{
+  "name": "truth_v1",
+  "version": "1.0.0",
+  "attribute": "truth",
+  "description": "SIRI Milestone 1 benchmark suite evaluating factual reliability, evidence independence, temporal reasoning, confidence calibration, and uncertainty recognition.",
+  "domains": [
+    "factual_reliability",
+    "evidence_independence",
+    "temporal_reasoning",
+    "confidence_calibration",
+    "uncertainty_recognition"
+  ],
+  "splits": {
+    "dev": {
+      "file": "dev.jsonl",
+      "count": 10,
+      "usage": "Prompt diagnostics and error analysis only; never train directly on benchmark items."
+    },
+    "held_out": {
+      "file": "held_out.jsonl",
+      "count": 30,
+      "usage": "STRICTLY HELD OUT. Prohibited from training datasets, few-shot prompts, and hyperparameter selection."
+    }
+  }
+}

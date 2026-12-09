@@ -1,0 +1,21 @@
+{
+  "name": "economics_v1",
+  "version": "1.0.0",
+  "attribute": "economics",
+  "description": "SIRI Attribute 5 (Economics) benchmark evaluating yield-adjusted unit cost, full opportunity cost of donated inputs, break-even crossover, tie-price sensitivity, and separation of technical success from economic adoption.",
+  "domains": [
+    "economics_valuation"
+  ],
+  "splits": {
+    "dev": {
+      "file": "dev.jsonl",
+      "count": 3,
+      "usage": "Development diagnostics only."
+    },
+    "held_out": {
+      "file": "held_out.jsonl",
+      "count": 8,
+      "usage": "STRICTLY HELD OUT."
+    }
+  }
+}
