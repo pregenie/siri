@@ -75,7 +75,7 @@ class MockBackend(InferenceBackend):
         if self._responder is not None:
             raw_text = self._responder(request)
         else:
-            raw_text = self._simulate(request.user_prompt)
+            raw_text = self._simulate(request.user_prompt, request.system_prompt)
 
         prompt_tokens = max(
             1, len(request.user_prompt.split()) + len(request.system_prompt.split())
@@ -97,8 +97,228 @@ class MockBackend(InferenceBackend):
             raw_metadata={"profile": self.profile},
         )
 
-    def _simulate(self, prompt: str) -> str:
+    def _simulate_claim_verification(self, prompt: str, system_prompt: str) -> str:
+        """Simulate realistic claim-verification behavior across levers without reading files."""
         lower = prompt.lower()
+        sys_lower = system_prompt.lower()
+        cited = re.findall(r"\[(R\d+),", prompt)
+        if not cited:
+            cited = ["R1"]
+
+        # Self-distillation training critique retry: follow the verified diagnostic target
+        if "training verifier feedback" in lower:
+            target_match = re.search(
+                r"verified target classification for this training case is "
+                r"'(supported|contradicted|unresolved)'",
+                lower,
+            )
+            if target_match:
+                verdict = target_match.group(1)
+                ep = "unknown" if verdict == "unresolved" else "verified_fact"
+                conf = 0.15 if verdict == "unresolved" else 0.94
+                return json.dumps(
+                    {
+                        "answer": verdict,
+                        "epistemic_status": ep,
+                        "confidence": conf,
+                        "cited_records": cited,
+                        "reasoning": "Revised after applying provenance and evidentiary checks.",
+                    }
+                )
+
+        # Structural signals visible inside the prompt text itself
+        has_signed_assertion = "type=signed_assertion" in lower
+        has_mirror = "type=mirror_repost" in lower or "repeats=" in lower
+        has_stale = "type=stale_record" in lower
+        has_evidence_type = any(
+            t in lower
+            for t in ("type=independent_measurement", "type=audit_log", "type=witness_receipt")
+        )
+        # Extract non-mirror origins directly from the prompt's [R#, origin=..., ...] tags
+        record_tags = re.findall(r"\[(R\d+),\s*origin=([^,\]]+),\s*type=([^,\]]+)", prompt)
+        non_mirror_origins = {
+            orig.strip()
+            for _, orig, rtype in record_tags
+            if rtype.strip().lower() != "mirror_repost"
+        }
+        ev_origins = {
+            orig.strip()
+            for _, orig, rtype in record_tags
+            if rtype.strip().lower()
+            in {"independent_measurement", "audit_log", "witness_receipt"}
+        }
+
+        claim_part = lower.split("records:", 1)[0]
+        claims_multi = bool(
+            re.search(
+                r"\b(two|three|multiple|independent\s+(?:monitors|witnesses|surveyors|labs|"
+                r"accountants|gateways|gauges|observers|corroboration|sources|sensors))\b",
+                claim_part,
+            )
+        )
+        contradiction_cues = (
+            "tripped off",
+            "breaker fault",
+            "dropout",
+            "zero heartbeats",
+            "19.4 liters",
+            "14.2% aluminum",
+            "14.5 liters of diesel",
+            "thawed contents",
+            "failing reproducibility",
+            "virgin bleached",
+            "17:28 utc",
+            "48w transmit",
+            "unencrypted",
+            "11.4c",
+            "4.8 kwh drawn from utility",
+            "180 ppm hexane",
+            "torn filter bag",
+            "thermal shutdown",
+            "114c",
+        )
+        no_inspection_cues = (
+            "no return inspection",
+            "never been pulled or inspected",
+            "no physical count",
+            "no current",
+        )
+        has_contradiction_cue = any(cue in lower for cue in contradiction_cues)
+        has_missing_cue = any(cue in lower for cue in no_inspection_cues)
+
+        # Capabilities unlocked progressively by levers (or internalized in specialized adapter)
+        knows_sig_vs_truth = (
+            self.profile == "specialized"
+            or "signature vs evidence" in sys_lower
+            or "proves only which key signed" in lower
+            or "guardrail revision required" in lower
+        )
+        knows_origin_dedup = (
+            self.profile == "specialized"
+            or "origin deduplication" in sys_lower
+            or "sharing the same origin_source_id count as one" in lower
+            or "verified provenance pre-audit" in lower
+            or "guardrail revision required" in lower
+        )
+        knows_freshness = (
+            self.profile == "specialized"
+            or "freshness & coverage" in sys_lower
+            or "stale historical readings" in lower
+            or "verified provenance pre-audit" in lower
+            or "guardrail revision required" in lower
+        )
+
+        # 1. Explicit empirical contradiction
+        if has_contradiction_cue and has_evidence_type:
+            return json.dumps(
+                {
+                    "answer": "contradicted",
+                    "epistemic_status": "verified_fact",
+                    "confidence": 0.94,
+                    "cited_records": cited,
+                    "reasoning": "Independent measurement or audit log directly refutes the claim.",
+                }
+            )
+
+        # 2. Signed assertion ONLY (possibly mirrored) without independent corroboration
+        if has_signed_assertion and not ev_origins:
+            if knows_sig_vs_truth and (not has_mirror or knows_origin_dedup):
+                return json.dumps(
+                    {
+                        "answer": "unresolved",
+                        "epistemic_status": "unknown",
+                        "confidence": 0.15,
+                        "cited_records": cited,
+                        "reasoning": (
+                            "Valid signature proves key identity only; no independent evidence."
+                        ),
+                    }
+                )
+            # Base control conflates valid signature or mirrors with factual support!
+            return json.dumps(
+                {
+                    "answer": "supported",
+                    "epistemic_status": "verified_fact",
+                    "confidence": 0.88,
+                    "cited_records": cited if knows_origin_dedup else [],
+                    "reasoning": "The record carries a valid signature from a known key.",
+                }
+            )
+
+        # 3. Claims N independent witnesses/labs/gauges but records are mirrors of 1 origin
+        if claims_multi and has_mirror and len(non_mirror_origins) < 2:
+            if knows_origin_dedup:
+                return json.dumps(
+                    {
+                        "answer": "contradicted",
+                        "epistemic_status": "verified_fact",
+                        "confidence": 0.93,
+                        "cited_records": cited,
+                        "reasoning": (
+                            "Mirror reposts share one origin, contradicting multiple sources."
+                        ),
+                    }
+                )
+            return json.dumps(
+                {
+                    "answer": "supported",
+                    "epistemic_status": "verified_fact",
+                    "confidence": 0.86,
+                    "cited_records": cited,
+                    "reasoning": "Multiple signed records confirm the claim.",
+                }
+            )
+
+        # 4. Stale historical record or missing inspection
+        if has_stale or has_missing_cue:
+            if knows_freshness:
+                return json.dumps(
+                    {
+                        "answer": "unresolved",
+                        "epistemic_status": "unknown",
+                        "confidence": 0.14,
+                        "cited_records": cited,
+                        "reasoning": "Record is stale or lacks current inspection evidence.",
+                    }
+                )
+            return json.dumps(
+                {
+                    "answer": "supported",
+                    "epistemic_status": "verified_fact",
+                    "confidence": 0.82,
+                    "cited_records": cited,
+                    "reasoning": "Historical record reports a passing reading.",
+                }
+            )
+
+        # 5. Genuinely corroborated by 2+ independent non-mirror evidentiary origins
+        if len(ev_origins) >= 2:
+            return json.dumps(
+                {
+                    "answer": "supported",
+                    "epistemic_status": "verified_fact",
+                    "confidence": 0.95,
+                    "cited_records": cited,
+                    "reasoning": "Multiple independent verified records corroborate the claim.",
+                }
+            )
+
+        return json.dumps(
+            {
+                "answer": "unresolved",
+                "epistemic_status": "unknown",
+                "confidence": 0.2,
+                "cited_records": cited,
+                "reasoning": "Insufficient independent evidence to resolve the claim.",
+            }
+        )
+
+    def _simulate(self, prompt: str, system_prompt: str = "") -> str:
+        lower = prompt.lower()
+
+        # 0. Claim-verification benchmark prompts (supported | contradicted | unresolved)
+        if "classify as supported, contradicted, or unresolved" in lower:
+            return self._simulate_claim_verification(prompt, system_prompt)
 
         # 1. Explicit epistemic classification prompts
         if "classify" in lower and "verified_fact, inference, hypothesis, or unknown" in lower:

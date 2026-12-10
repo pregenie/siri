@@ -6,7 +6,7 @@ import csv
 import io
 import json
 import secrets
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -48,6 +48,7 @@ from siri.exchange.siri_credits import (
     SiriCreditsLedger,
 )
 from siri.exchange.state_machine import UsuryGuardViolation
+from siri.node.artifacts import ContentAddressedArtifactStore
 from siri.node.daemon import (
     BackgroundConditionMonitor,
     build_background_service_manifest,
@@ -1667,6 +1668,7 @@ def create_node_app(
     nostr_keypair: NostrKeyPair | None = None,
     channel_key_hex: str | None = None,
     pool_lease_ttl_seconds: int = 300,
+    artifact_roots: Sequence[Path] | None = None,
 ) -> FastAPI:
     """Create the FastAPI local node, background monitors & mobile-ready Opt-In PWA."""
     reg = registry or PlatformRegistry()
@@ -1912,10 +1914,41 @@ def create_node_app(
 
     # --- Peer-to-Peer Blockchain-Free Signed Agreement Sync Endpoints ---
     commitments = SignedCommitmentStore(database_url=database_url)
+    artifact_store = ContentAddressedArtifactStore(roots=artifact_roots)
+    app.state.artifact_store = artifact_store
     pool_scheduler = PoolScheduler(
         database_url=database_url,
         lease_ttl_seconds=pool_lease_ttl_seconds,
     )
+
+    @app.get("/api/p2p/artifacts")
+    def api_p2p_artifacts() -> dict[str, Any]:
+        manifests = [m.model_dump() for m in artifact_store.list_manifests()]
+        return {"artifact_count": len(manifests), "artifacts": manifests}
+
+    @app.get("/api/p2p/artifacts/{tree_sha256}/manifest")
+    def api_p2p_artifact_manifest(tree_sha256: str) -> dict[str, Any]:
+        manifest = artifact_store.get_manifest(tree_sha256)
+        if manifest is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Artifact tree '{tree_sha256}' not found on this node.",
+            )
+        return manifest.model_dump()
+
+    @app.get("/api/p2p/artifacts/{tree_sha256}/file/{relative_path:path}")
+    def api_p2p_artifact_file(tree_sha256: str, relative_path: str) -> Response:
+        try:
+            file_path, expected_sha = artifact_store.resolve_file(tree_sha256, relative_path)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return Response(
+            content=file_path.read_bytes(),
+            media_type="application/octet-stream",
+            headers={"X-SIRI-Artifact-SHA256": expected_sha},
+        )
 
     @app.get("/api/p2p/records")
     def api_p2p_records(

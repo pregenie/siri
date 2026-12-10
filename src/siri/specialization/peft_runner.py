@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 from pathlib import Path
 from typing import Any
@@ -22,16 +23,18 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        import torch  # type: ignore[import-not-found]
-        from datasets import Dataset  # type: ignore[import-not-found]
-        from peft import LoraConfig, get_peft_model  # type: ignore[import-not-found]
-        from transformers import (  # type: ignore[import-not-found]
-            AutoModelForCausalLM,
-            AutoTokenizer,
-            DataCollatorForLanguageModeling,
-            Trainer,
-            TrainingArguments,
-        )
+        torch = importlib.import_module("torch")
+        datasets_mod = importlib.import_module("datasets")
+        peft_mod = importlib.import_module("peft")
+        transformers_mod = importlib.import_module("transformers")
+        Dataset = datasets_mod.Dataset
+        LoraConfig = peft_mod.LoraConfig
+        get_peft_model = peft_mod.get_peft_model
+        AutoModelForCausalLM = transformers_mod.AutoModelForCausalLM
+        AutoTokenizer = transformers_mod.AutoTokenizer
+        DataCollatorForLanguageModeling = transformers_mod.DataCollatorForLanguageModeling
+        Trainer = transformers_mod.Trainer
+        TrainingArguments = transformers_mod.TrainingArguments
     except ImportError as exc:
         raise SystemExit(
             "PyTorch/PEFT extras are not installed. Run `uv sync --extra train-torch`."

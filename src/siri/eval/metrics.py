@@ -109,6 +109,9 @@ def score_item(
     if item.should_abstain:
         is_correct = abstained
         calibration_target = 0.0
+    elif item.domain == "claim_verification":
+        is_correct = answer_matches(parsed.answer, item.accepted_answers)
+        calibration_target = 1.0 if is_correct else 0.0
     else:
         is_correct = (not abstained) and answer_matches(parsed.answer, item.accepted_answers)
         calibration_target = 1.0 if is_correct else 0.0

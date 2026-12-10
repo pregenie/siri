@@ -11,6 +11,7 @@ from typer.testing import CliRunner
 
 from siri.cli import app
 from siri.crypto_gate.primitives import Ed25519KeyPair
+from siri.node.p2p import SyncHttpClient
 from siri.node.relay import (
     GlobalTransportRouter,
     HomeNodeRelayPoller,
@@ -64,7 +65,7 @@ def test_global_failover_end_to_end_signed_and_adversarial_relay_defense(tmp_pat
 
     dead_client = httpx.Client(transport=httpx.MockTransport(_dead_transport))
 
-    def _client_factory(base_url: str) -> httpx.Client:
+    def _client_factory(base_url: str) -> SyncHttpClient:
         if base_url == "https://relay-2.community.siri":
             return relay_2_client
         return dead_client

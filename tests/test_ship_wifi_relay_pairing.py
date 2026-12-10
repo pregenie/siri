@@ -9,6 +9,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from siri.crypto_gate.primitives import Ed25519KeyPair
+from siri.node.p2p import SyncHttpClient
 from siri.node.pairing import PhonePairingManager
 from siri.node.relay import (
     GlobalTransportRouter,
@@ -32,7 +33,7 @@ def test_ship_wifi_client_isolation_qr_pairing_control_and_revocation(tmp_path: 
 
     dead_client = httpx.Client(transport=httpx.MockTransport(_dead))
 
-    def _factory(base_url: str) -> httpx.Client:
+    def _factory(base_url: str) -> SyncHttpClient:
         if base_url == "https://relay-2.siri.community":
             return relay_2_client
         return dead_client

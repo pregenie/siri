@@ -89,6 +89,8 @@ def build_training_command(config: TrainingConfig) -> list[str]:
         ]
         if hp.get("grad_checkpoint", False):
             cmd.append("--grad-checkpoint")
+        if hp.get("mask_prompt", False):
+            cmd.append("--mask-prompt")
         return cmd
 
     # PyTorch / PEFT QLoRA runner script invocation

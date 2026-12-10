@@ -1,0 +1,23 @@
+name: claim-verifier-mlx-lora-v1
+trainer: mlx_lora
+base_model_id: gemma4-e2b-control
+target_model_id: gemma4-e2b-claim-lora-v1
+base_model_ref: mlx-community/Qwen2.5-1.5B-Instruct-4bit
+attribute: truth
+specialization_mode: independent
+dataset_dir: artifacts/datasets/claim_self_distilled_v1
+output_dir: artifacts/adapters/claim-verifier-mlx-lora-v1
+hyperparameters:
+  iters: 120
+  batch_size: 2
+  learning_rate: 2.0e-5
+  num_layers: 8
+  lora_rank: 8
+  lora_alpha: 16
+  max_seq_length: 1024
+  seed: 42
+  grad_checkpoint: true
+  mask_prompt: true
+held_out_guard:
+  - benchmarks/claim_verification_v1/held_out.jsonl
+  - benchmarks/claim_verification_v1/meta_held_out.jsonl

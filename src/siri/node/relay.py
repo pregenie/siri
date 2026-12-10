@@ -37,6 +37,7 @@ from siri.crypto_gate.primitives import (
 )
 from siri.exchange.signed_commitments import SignedCommitmentStore
 from siri.node.daemon import build_background_service_manifest
+from siri.node.p2p import SyncHttpClient
 from siri.node.pairing import PhonePairingManager
 from siri.node.platforms import PlatformRegistry
 from siri.node.schema import OptInContract
@@ -192,7 +193,7 @@ class GlobalTransportRouter:
         *,
         relay_urls: Sequence[str],
         direct_lan_url: str | None = None,
-        client_factory: Callable[[str], httpx.Client] | None = None,
+        client_factory: Callable[[str], SyncHttpClient] | None = None,
         timeout_s: float = 5.0,
     ) -> None:
         self.direct_lan_url = direct_lan_url.rstrip("/") if direct_lan_url else None
@@ -200,7 +201,7 @@ class GlobalTransportRouter:
         self._client_factory = client_factory
         self._timeout_s = timeout_s
 
-    def _get_client(self, base_url: str) -> tuple[httpx.Client, bool]:
+    def _get_client(self, base_url: str) -> tuple[SyncHttpClient, bool]:
         if self._client_factory is not None:
             return self._client_factory(base_url), False
         return httpx.Client(base_url=base_url, timeout=self._timeout_s), True
@@ -351,7 +352,7 @@ class HomeNodeRelayPoller:
         home_keypair: Ed25519KeyPair,
         host_node_id: str,
         authorized_phone_pubkeys: set[str] | None = None,
-        client_factory: Callable[[str], httpx.Client] | None = None,
+        client_factory: Callable[[str], SyncHttpClient] | None = None,
     ) -> None:
         self.database_url = database_url
         self.home_keypair = home_keypair
@@ -364,7 +365,7 @@ class HomeNodeRelayPoller:
         self._pairing = PhonePairingManager(database_url=database_url)
         self._commitments = SignedCommitmentStore(database_url=database_url)
 
-    def _get_client(self, base_url: str) -> tuple[httpx.Client, bool]:
+    def _get_client(self, base_url: str) -> tuple[SyncHttpClient, bool]:
         if self._client_factory is not None:
             return self._client_factory(base_url), False
         return httpx.Client(base_url=base_url, timeout=5.0), True
@@ -413,7 +414,7 @@ class HomeNodeRelayPoller:
     def _post_signed_reply(
         self,
         *,
-        client: httpx.Client,
+        client: SyncHttpClient,
         env: RelayedEnvelope,
         action: str,
         ok: bool,
@@ -439,7 +440,7 @@ class HomeNodeRelayPoller:
             expires_at=ts + timedelta(seconds=300),
         )
         r_post = client.post("/relay/enqueue", json=reply_env.model_dump(mode="json"))
-        return r_post.status_code == 200
+        return bool(r_post.status_code == 200)
 
     def poll_relay_once(
         self,

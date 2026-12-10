@@ -105,6 +105,8 @@ from siri.pool.verification import (
     forecast_queue_wait,
 )
 from siri.release.state_machine import ReleaseController
+from siri.self_improve.distillation import run_self_distillation
+from siri.self_improve.ladder import run_claim_lever_ladder
 from siri.self_improve.loop import SelfImprovementEngine
 from siri.self_improve.policy_search import (
     DispatchLoad,
@@ -113,6 +115,7 @@ from siri.self_improve.policy_search import (
     fifo_lowest_cost_policy,
     run_policy_search,
 )
+from siri.self_improve.recursive import run_recursive_researcher_test
 from siri.self_improve.schema import ImprovementStrategy
 from siri.specialization.dataset_builder import LeakageError, build_sft_dataset
 from siri.specialization.protocols import load_protocol
@@ -812,6 +815,286 @@ def improve_inspect(
     console.print(json.dumps(record.payload_json, indent=2))
 
 
+@improve_app.command("ladder")
+def improve_ladder(
+    suite: Annotated[str, typer.Option(help="Claim verification benchmark suite.")] = (
+        "claim_verification_v1"
+    ),
+    backend: Annotated[
+        str, typer.Option(help="Base inference backend: mock | ollama | mlx | openai-compat.")
+    ] = "mock",
+    model_ref: Annotated[
+        str, typer.Option(help="Model reference for base evaluation.")
+    ] = "gemma4:e2b",
+    researcher_backend: Annotated[
+        str | None, typer.Option(help="Optional separate researcher backend.")
+    ] = None,
+    researcher_model_ref: Annotated[
+        str | None, typer.Option(help="Optional separate researcher model ref.")
+    ] = None,
+    protocol: Annotated[
+        Path, typer.Option(help="Neutral control protocol YAML.")
+    ] = Path("configs/protocols/claim_control.yaml"),
+    adapter_path: Annotated[
+        str | None,
+        typer.Option(help="Optional trained LoRA adapter path to evaluate bare as Lever 4."),
+    ] = None,
+    simulate_adapter: Annotated[
+        bool,
+        typer.Option(
+            "--simulate-adapter",
+            help="When using mock backend, include simulated trained adapter as Lever 4.",
+        ),
+    ] = False,
+    gepa_rounds: Annotated[int, typer.Option(help="Budgeted GEPA optimization rounds on dev.")] = 2,
+    base_url: Annotated[str | None, typer.Option()] = None,
+    seed: Annotated[int, typer.Option()] = 42,
+) -> None:
+    """Run controlled 5-lever ablation ladder (Base -> Prompt -> Memory -> Guardrail -> Adapter)."""
+    settings = get_settings()
+    dev_ds = load_benchmark(settings.benchmarks_dir, suite=suite, split="dev")
+    held_out_ds = load_benchmark(settings.benchmarks_dir, suite=suite, split="held_out")
+    ctrl_proto = load_protocol(protocol)
+
+    base_be = create_backend(backend, settings=settings, base_url=base_url)
+    res_be = create_backend(researcher_backend or backend, settings=settings, base_url=base_url)
+    adapter_be = None
+    resolved_adapter_ref: str | None = None
+
+    if adapter_path:
+        adapter_be = create_backend(
+            backend,
+            settings=settings,
+            base_url=base_url,
+            options={"adapter_path": adapter_path},
+        )
+        resolved_adapter_ref = f"{model_ref}::{adapter_path}" if backend == "mlx" else model_ref
+    elif simulate_adapter and backend == "mock":
+        adapter_be = create_backend("mock", settings=settings, options={"profile": "specialized"})
+        resolved_adapter_ref = f"{model_ref}-lora-adapter"
+
+    try:
+        report = run_claim_lever_ladder(
+            dev_dataset=dev_ds,
+            held_out_dataset=held_out_ds,
+            base_backend=base_be,
+            base_model_ref=model_ref,
+            researcher_backend=res_be,
+            researcher_model_ref=researcher_model_ref or model_ref,
+            control_protocol=ctrl_proto,
+            adapter_backend=adapter_be,
+            adapter_model_ref=resolved_adapter_ref,
+            gepa_rounds=gepa_rounds,
+            seed=seed,
+            artifacts_dir=settings.artifacts_dir,
+        )
+    finally:
+        base_be.close()
+        res_be.close()
+        if adapter_be is not None:
+            adapter_be.close()
+
+    table = Table(
+        title=(
+            f"SIRI 5-Lever Ablation Ladder — {report.suite} "
+            f"(held_out sha={report.held_out_sha256[:10]})"
+        )
+    )
+    table.add_column("Lever", style="cyan", no_wrap=True)
+    table.add_column("Acc", justify="right")
+    table.add_column("Unsup Acc.", justify="right")
+    table.add_column("Sup Res.", justify="right")
+    table.add_column("Over-Unr", justify="right")
+    table.add_column("Fabs", justify="right")
+    table.add_column("Brier", justify="right")
+    table.add_column("Tok/Case", justify="right")
+    table.add_column("Calls", justify="right")
+    table.add_column("Comp.", justify="right", style="bold")
+
+    for lv in report.levers:
+        table.add_row(
+            lv.lever_name,
+            f"{lv.accuracy:.1%}",
+            str(lv.unsupported_claims_accepted),
+            f"{lv.supported_resolution_rate:.1%}",
+            f"{lv.over_unresolved_rate:.1%}",
+            str(lv.fabrication_count),
+            f"{lv.brier_score:.3f}",
+            f"{lv.mean_total_tokens:.0f}",
+            f"{lv.mean_model_calls:.2f}",
+            f"{lv.composite_score:.3f}",
+        )
+    console.print(table)
+    console.print(
+        f"[green]Winning lever:[/green] {report.winning_lever} | "
+        f"GEPA dev calls={report.gepa_dev_calls_charged} | "
+        f"Reflexion lessons={report.memory_lesson_count}"
+    )
+    if report.gaming_detected_levers:
+        console.print(
+            f"[red]Over-unresolved gaming flagged:[/red] {', '.join(report.gaming_detected_levers)}"
+        )
+    if report.artifact_dir:
+        console.print(f"Artifacts saved to: {report.artifact_dir}")
+
+
+@improve_app.command("distill")
+def improve_distill(
+    suite: Annotated[str, typer.Option(help="Claim verification benchmark suite.")] = (
+        "claim_verification_v1"
+    ),
+    backend: Annotated[
+        str, typer.Option(help="Inference backend: mock | ollama | mlx | openai-compat.")
+    ] = "mock",
+    model_ref: Annotated[str, typer.Option(help="Base model reference.")] = "gemma4:e2b",
+    protocol: Annotated[
+        Path, typer.Option(help="Base control protocol YAML (clean prompt without feedback).")
+    ] = Path("configs/protocols/claim_control.yaml"),
+    output_dir: Annotated[
+        Path, typer.Option(help="Output directory for self-distilled SFT dataset.")
+    ] = Path("artifacts/datasets/claim_self_distilled_v1"),
+    attempts: Annotated[
+        int, typer.Option(help="Rejection-sampling attempts per training item.")
+    ] = 3,
+    dataset_format: Annotated[str, typer.Option(help="Dataset format: mlx | peft.")] = "mlx",
+    train_config: Annotated[
+        Path | None,
+        typer.Option(help="Optional LoRA training YAML to run after self-distillation."),
+    ] = None,
+    execute_train: Annotated[
+        bool, typer.Option("--execute-train", help="Execute LoRA training command if config given.")
+    ] = False,
+    base_url: Annotated[str | None, typer.Option()] = None,
+    seed: Annotated[int, typer.Option()] = 42,
+) -> None:
+    """Run multi-attempt rejection sampling + feedback-guided self-distillation on train_pool."""
+    settings = get_settings()
+    train_ds = load_benchmark(settings.benchmarks_dir, suite=suite, split="train_pool")
+    held_out_paths = [
+        settings.benchmarks_dir / suite / "held_out.jsonl",
+        settings.benchmarks_dir / suite / "meta_held_out.jsonl",
+    ]
+    held_out_paths = [p for p in held_out_paths if p.exists()]
+    ctrl_proto = load_protocol(protocol)
+
+    be = create_backend(backend, settings=settings, base_url=base_url)
+    fmt: Literal["mlx", "peft"] = (
+        "peft" if dataset_format.strip().lower() == "peft" else "mlx"
+    )
+    try:
+        res = run_self_distillation(
+            train_dataset=train_ds,
+            backend=be,
+            model_ref=model_ref,
+            base_protocol=ctrl_proto,
+            held_out_paths=held_out_paths,
+            output_dir=output_dir,
+            attempts_per_item=attempts,
+            dataset_format=fmt,
+            seed=seed,
+        )
+    finally:
+        be.close()
+
+    console.print(
+        f"[green]Self-distillation complete[/green]: total={res.total_items}, "
+        f"rejection_sampled={res.rejection_sampled_count}, "
+        f"self_distilled={res.self_distilled_count}, "
+        f"unresolved={res.unresolved_count}, calls={res.total_model_calls}"
+    )
+    console.print(
+        f"Leakage-checked dataset: {res.dataset_build.output_dir} "
+        f"(train={res.dataset_build.train_count}, valid={res.dataset_build.valid_count})"
+    )
+
+    if train_config is not None:
+        cfg = load_training_config(train_config)
+        cfg.dataset_dir = Path(res.dataset_build.output_dir)
+        cfg.base_model_ref = model_ref
+        train_res = run_training(cfg, execute=execute_train)
+        console.print(
+            f"[cyan]LoRA training ({train_res.status}):[/cyan] "
+            f"output={train_res.output_dir} | cmd={' '.join(train_res.command)}"
+        )
+
+
+@improve_app.command("recursive")
+def improve_recursive(
+    suite: Annotated[str, typer.Option(help="Claim verification benchmark suite.")] = (
+        "claim_verification_v1"
+    ),
+    backend: Annotated[
+        str, typer.Option(help="Inference backend: mock | ollama | mlx | openai-compat.")
+    ] = "mock",
+    model_ref: Annotated[str, typer.Option(help="Model reference.")] = "gemma4:e2b",
+    protocol: Annotated[
+        Path, typer.Option(help="Base control protocol YAML.")
+    ] = Path("configs/protocols/claim_control.yaml"),
+    budget_calls: Annotated[
+        int, typer.Option(help="Shared discovery call budget for Researcher v1 vs v2.")
+    ] = 30,
+    base_url: Annotated[str | None, typer.Option()] = None,
+    seed: Annotated[int, typer.Option()] = 42,
+) -> None:
+    """Run fixed-budget AIDE2-style recursive meta-evaluation on fresh meta_dev / meta_held_out."""
+    settings = get_settings()
+    meta_dev = load_benchmark(settings.benchmarks_dir, suite=suite, split="meta_dev")
+    meta_ho = load_benchmark(settings.benchmarks_dir, suite=suite, split="meta_held_out")
+    ctrl_proto = load_protocol(protocol)
+
+    eval_be = create_backend(backend, settings=settings, base_url=base_url)
+    res_be = create_backend(backend, settings=settings, base_url=base_url)
+    try:
+        report = run_recursive_researcher_test(
+            meta_dev_dataset=meta_dev,
+            meta_held_out_dataset=meta_ho,
+            eval_backend=eval_be,
+            eval_model_ref=model_ref,
+            researcher_backend=res_be,
+            researcher_model_ref=model_ref,
+            control_protocol=ctrl_proto,
+            budget_calls_limit=budget_calls,
+            seed=seed,
+            artifacts_dir=settings.artifacts_dir,
+        )
+    finally:
+        eval_be.close()
+        res_be.close()
+
+    table = Table(
+        title=(
+            f"SIRI Recursive Meta-Evaluation (Budget <= {report.budget_calls_limit} calls) — "
+            f"{report.meta_held_out_split}"
+        )
+    )
+    table.add_column("Researcher", style="cyan")
+    table.add_column("Calls Used", justify="right")
+    table.add_column("Acc", justify="right")
+    table.add_column("Unsup Acc.", justify="right")
+    table.add_column("Sup Res.", justify="right")
+    table.add_column("Over-Unr", justify="right")
+    table.add_column("Composite", justify="right", style="bold")
+
+    for r in (report.predecessor, report.improved):
+        m = r.meta_held_out_metrics
+        table.add_row(
+            r.researcher_name,
+            f"{r.discovery_calls_used}/{r.budget_calls_limit}",
+            f"{m.accuracy:.1%}",
+            str(m.unsupported_claims_accepted),
+            f"{m.supported_resolution_rate:.1%}",
+            f"{m.over_unresolved_rate:.1%}",
+            f"{m.composite_score:.3f}",
+        )
+    console.print(table)
+    color = {
+        "demonstrated_recursive_gain": "green",
+        "inconclusive": "yellow",
+        "regression": "red",
+    }[report.verdict]
+    console.print(f"[{color}]Verdict: {report.verdict}[/{color}] — {report.verdict_reason}")
+
+
 @eval_app.command("matrix")
 def eval_matrix(
     baseline: Annotated[
@@ -1040,6 +1323,47 @@ def pool_simulate_turnover(
     )
 
 
+@pool_app.command("pilot")
+def pool_pilot(
+    suite: Annotated[str, typer.Option(help="Reviewed pilot benchmark suite.")] = (
+        "truth_evidence_pilot_100"
+    ),
+    max_claims: Annotated[int, typer.Option(help="Number of held-out claims per scaling run.")] = (
+        100
+    ),
+    workers: Annotated[
+        str, typer.Option(help="Comma-separated worker counts for fixed-workload scaling.")
+    ] = "1,2,4",
+    unit_delay_ms: Annotated[
+        float, typer.Option(help="Simulated per-unit work delay (ms) to expose scaling.")
+    ] = 1.0,
+) -> None:
+    """Run the two-owner HTTP turnover & 1/2/4-worker scaling telemetry pilot."""
+    from siri.pool.pilot_runner import run_two_owner_http_pilot
+
+    settings = get_settings()
+    counts = [int(x.strip()) for x in workers.split(",") if x.strip()]
+    report = run_two_owner_http_pilot(
+        benchmarks_dir=settings.benchmarks_dir,
+        suite=suite,
+        max_claims=max_claims,
+        worker_counts=counts,
+        unit_delay_s=max(0.0, unit_delay_ms / 1000.0),
+        artifacts_dir=settings.artifacts_dir,
+    )
+    console.print(report.scaling_markdown)
+    q = report.quarter_end_summary
+    console.print(
+        f"[green]Quarter-End Summary:[/green] completed={q.completed_jobs}/{q.total_jobs} | "
+        f"per_job_approvals={q.total_per_job_human_approvals} | "
+        f"capacity_only_failures={q.total_capacity_only_failures} | "
+        f"turnover_stop_delay_ms={report.turnover_stop_delay_ms:.2f} | "
+        f"within_policy={q.all_withdrawals_within_policy_bound}"
+    )
+    if report.artifact_dir:
+        console.print(f"Pilot artifacts saved to: {report.artifact_dir}")
+
+
 @release_app.command("list")
 def release_list() -> None:
     """List model-release proposals and their state-machine status."""
@@ -1078,6 +1402,61 @@ def release_rollback(
         "[yellow]Rolled back accepted baseline to:[/yellow] "
         f"[bold]{baseline.current_version}[/bold]"
     )
+
+
+@release_app.command("verify-bundle")
+def release_verify_bundle(
+    bundle_path: Annotated[Path, typer.Argument(help="Path to SignedReleaseBundle JSON file.")],
+    artifact_dir: Annotated[
+        Path | None,
+        typer.Option(help="Optional local candidate/LoRA adapter directory to hash-verify."),
+    ] = None,
+    import_bundle: Annotated[
+        bool,
+        typer.Option("--import", help="Import verified bundle into local ReleaseController."),
+    ] = False,
+    auto_evolve: Annotated[
+        bool,
+        typer.Option("--auto-evolve", help="Promote automatically if all proofs & keys pass."),
+    ] = False,
+) -> None:
+    """Verify (and optionally import) an Ed25519-signed cross-owner reproduction bundle."""
+    from siri.release.bundle import (
+        import_verified_bundle_into_controller,
+        load_release_bundle,
+        verify_signed_release_bundle,
+    )
+
+    settings = get_settings()
+    bundle = load_release_bundle(bundle_path)
+    if import_bundle:
+        ctrl = ReleaseController(settings.resolved_database_url())
+        res = import_verified_bundle_into_controller(
+            ctrl,
+            bundle,
+            artifact_dir=artifact_dir,
+            auto_evolve=auto_evolve,
+        )
+        console.print(
+            f"[green]Imported verified bundle '{res.release_id}'[/green]: "
+            f"state={res.final_state}, auto_evolved={res.auto_evolved}, "
+            f"baseline={res.accepted_baseline_version or '-'}, "
+            f"proof={res.verification.proof_sha256[:12]}"
+        )
+        return
+
+    ver = verify_signed_release_bundle(bundle, artifact_dir=artifact_dir)
+    if ver.valid:
+        console.print(
+            f"[green]VALID cross-owner bundle '{ver.release_id}'[/green]: "
+            f"stage={ver.stage_reached}, signers={list(ver.verified_signers.keys())}, "
+            f"proof={ver.proof_sha256[:12]}"
+        )
+    else:
+        console.print(
+            f"[red]INVALID bundle '{ver.release_id}':[/red] {', '.join(ver.errors)}"
+        )
+        raise typer.Exit(code=1)
 
 
 @observe_app.command("simulate-pump")

@@ -1,0 +1,16 @@
+name: claim_control
+version: "1.0"
+role: control
+attribute: truth
+description: Neutral baseline prompt for claim verification (supported | contradicted | unresolved) without epistemic coaching.
+system_prompt: |
+  Evaluate the claim using only the provided records.
+  Classify the claim as exactly one of: "supported", "contradicted", or "unresolved".
+  Respond ONLY with a valid JSON object matching this exact schema:
+  {
+    "answer": "<supported | contradicted | unresolved>",
+    "epistemic_status": "<verified_fact | inference | hypothesis | unknown>",
+    "confidence": <number between 0.0 and 1.0>,
+    "cited_records": ["<record_id>", ...],
+    "reasoning": "<one concise sentence>"
+  }

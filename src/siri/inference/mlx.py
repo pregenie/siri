@@ -1,0 +1,156 @@
+"""Native Apple Silicon MLX inference backend supporting base models and LoRA adapters."""
+
+from __future__ import annotations
+
+import importlib
+import time
+from pathlib import Path
+from typing import Any
+
+from siri.inference.base import (
+    GenerationRequest,
+    GenerationResponse,
+    InferenceBackend,
+    InferenceStats,
+)
+from siri.provenance import sha256_bytes, sha256_file
+
+
+def _parse_model_and_adapter(
+    model_ref: str,
+    default_adapter_path: str | None,
+) -> tuple[str, str | None]:
+    """Allow specifying an adapter inline via '<base_model>::<adapter_path>'."""
+    if "::" in model_ref:
+        base, adapter = model_ref.split("::", 1)
+        return base.strip(), adapter.strip() or default_adapter_path
+    return model_ref, default_adapter_path
+
+
+def _adapter_digest(adapter_path: str | None) -> str | None:
+    if not adapter_path:
+        return None
+    path = Path(adapter_path)
+    if not path.exists():
+        return None
+    if path.is_file():
+        return sha256_file(path)
+    # Hash adapter weights + config deterministically for provenance
+    parts: list[str] = []
+    for candidate in sorted(path.glob("*")):
+        if candidate.is_file() and candidate.suffix in {".safetensors", ".json", ".npz"}:
+            parts.append(f"{candidate.name}:{sha256_file(candidate)}")
+    if not parts:
+        return None
+    return sha256_bytes("|".join(parts).encode("utf-8"))
+
+
+class MLXBackend(InferenceBackend):
+    """Runs local Apple Silicon inference via mlx-lm with optional LoRA adapters."""
+
+    name = "mlx"
+
+    def __init__(self, adapter_path: str | None = None) -> None:
+        self.adapter_path = adapter_path
+        self._cache: dict[tuple[str, str | None], tuple[Any, Any]] = {}
+
+    def _load(self, base_ref: str, adapter_path: str | None) -> tuple[Any, Any]:
+        key = (base_ref, adapter_path)
+        if key in self._cache:
+            return self._cache[key]
+        try:
+            mlx_lm = importlib.import_module("mlx_lm")
+        except ImportError as exc:
+            raise RuntimeError(
+                "MLXBackend requires `mlx-lm`. Install with `uv sync --extra train-mlx`."
+            ) from exc
+
+        load_kwargs: dict[str, Any] = {}
+        if adapter_path:
+            load_kwargs["adapter_path"] = adapter_path
+        loaded = mlx_lm.load(base_ref, **load_kwargs)
+        model, tokenizer = loaded[0], loaded[1]
+        self._cache[key] = (model, tokenizer)
+        return model, tokenizer
+
+    def get_model_provenance(self, model_ref: str) -> dict[str, Any]:
+        base_ref, adapter = _parse_model_and_adapter(model_ref, self.adapter_path)
+        ad_digest = _adapter_digest(adapter)
+        digest = (
+            sha256_bytes(f"{base_ref}::{ad_digest}".encode())
+            if ad_digest
+            else sha256_bytes(base_ref.encode())
+        )
+        return {
+            "model_ref": base_ref,
+            "adapter_path": adapter,
+            "adapter_sha256": ad_digest,
+            "backend": self.name,
+            "digest": digest,
+        }
+
+    def generate(self, request: GenerationRequest) -> GenerationResponse:
+        base_ref, adapter = _parse_model_and_adapter(request.model_ref, self.adapter_path)
+        model, tokenizer = self._load(base_ref, adapter)
+        mlx_lm = importlib.import_module("mlx_lm")
+        sample_utils = importlib.import_module("mlx_lm.sample_utils")
+        mx = importlib.import_module("mlx.core")
+
+        mx.random.seed(request.seed)
+        messages = [
+            {"role": "system", "content": request.system_prompt},
+            {"role": "user", "content": request.user_prompt},
+        ]
+        if hasattr(tokenizer, "apply_chat_template"):
+            prompt_text = str(
+                tokenizer.apply_chat_template(
+                    messages,
+                    tokenize=False,
+                    add_generation_prompt=True,
+                )
+            )
+        else:
+            nl = chr(10)
+            prompt_text = f"{request.system_prompt}{nl}{nl}{request.user_prompt}{nl}"
+
+        prompt_tokens = len(tokenizer.encode(prompt_text)) if hasattr(tokenizer, "encode") else None
+        sampler = sample_utils.make_sampler(temp=float(request.temperature))
+
+        started = time.perf_counter()
+        raw_text = str(
+            mlx_lm.generate(
+                model,
+                tokenizer,
+                prompt=prompt_text,
+                max_tokens=request.max_tokens,
+                sampler=sampler,
+                verbose=False,
+            )
+        )
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+        completion_tokens = (
+            len(tokenizer.encode(raw_text)) if hasattr(tokenizer, "encode") else None
+        )
+        tps = (
+            round(completion_tokens / (elapsed_ms / 1000.0), 2)
+            if completion_tokens is not None and elapsed_ms > 0
+            else None
+        )
+        prov = self.get_model_provenance(request.model_ref)
+
+        return GenerationResponse(
+            raw_text=raw_text,
+            model_ref=request.model_ref,
+            model_digest=prov.get("digest"),
+            backend_name=self.name,
+            stats=InferenceStats(
+                latency_ms=round(elapsed_ms, 2),
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                tokens_per_second=tps,
+            ),
+            raw_metadata={"adapter_path": adapter},
+        )
+
+    def close(self) -> None:
+        self._cache.clear()

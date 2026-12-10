@@ -13,6 +13,7 @@ Domain = Literal[
     "confidence_calibration",
     "uncertainty_recognition",
     "evidentiary_verification",
+    "claim_verification",
     "trust_commitment",
     "trust_presentation",
     "physical_observation",
@@ -30,6 +31,10 @@ class EvidenceRecordRef(BaseModel):
     origin_source_id: str
     text: str
     observed_at: str | None = None
+    signed_by: str | None = None
+    signature_valid: bool | None = None
+    repeats_record_id: str | None = None
+    record_type: str | None = None
 
 
 class BenchmarkItem(BaseModel):

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Protocol
 
 import httpx
 from pydantic import BaseModel
@@ -12,6 +12,14 @@ from siri.exchange.signed_commitments import (
     SignedCommitmentStore,
     SignedExchangeRecord,
 )
+
+
+class SyncHttpClient(Protocol):
+    """Minimal synchronous HTTP client interface satisfied by httpx.Client and TestClient."""
+
+    def get(self, url: str, *args: Any, **kwargs: Any) -> Any: ...
+    def post(self, url: str, *args: Any, **kwargs: Any) -> Any: ...
+    def close(self) -> None: ...
 
 
 class PeerSyncResult(BaseModel):
@@ -29,7 +37,7 @@ def pull_and_sync_from_peer(
     local_store: SignedCommitmentStore,
     peer_url: str,
     participant_id: str | None = None,
-    http_client: httpx.Client | None = None,
+    http_client: SyncHttpClient | None = None,
     timeout_s: float = 10.0,
 ) -> PeerSyncResult:
     """Fetch signed commitment/receipt records from peer_url/api/p2p/records and merge locally."""
@@ -37,7 +45,7 @@ def pull_and_sync_from_peer(
     url = f"{base}/api/p2p/records"
     params = {"participant_id": participant_id} if participant_id else None
     owned = http_client is None
-    client = http_client or httpx.Client(timeout=timeout_s)
+    client: SyncHttpClient = http_client or httpx.Client(timeout=timeout_s)
     try:
         resp = client.get(url, params=params)
         resp.raise_for_status()
@@ -63,7 +71,7 @@ def push_records_to_peer(
     local_store: SignedCommitmentStore,
     peer_url: str,
     participant_id: str | None = None,
-    http_client: httpx.Client | None = None,
+    http_client: SyncHttpClient | None = None,
     timeout_s: float = 10.0,
 ) -> dict[str, Any]:
     """Push verified local signed records to peer_url/api/p2p/sync for CRDT merge."""
@@ -74,7 +82,7 @@ def push_records_to_peer(
         for r in local_store.export_records(participant_id=participant_id)
     ]
     owned = http_client is None
-    client = http_client or httpx.Client(timeout=timeout_s)
+    client: SyncHttpClient = http_client or httpx.Client(timeout=timeout_s)
     try:
         resp = client.post(url, json={"records": records})
         resp.raise_for_status()

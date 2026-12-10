@@ -1,0 +1,36 @@
+{
+  "name": "claim_verification_v1",
+  "version": "1.0.0",
+  "attribute": "truth",
+  "description": "Independent claim-verification benchmark testing when SIRI should mark a claim supported, contradicted, or unresolved across signed-but-unsupported assertions, mirrored single-origin repeats, independent multi-origin corroboration, direct contradictions, and missing/stale evidence.",
+  "domains": [
+    "claim_verification"
+  ],
+  "splits": {
+    "train_pool": {
+      "file": "train_pool.jsonl",
+      "count": 18,
+      "usage": "Disjoint training pool for rejection sampling, self-distillation, and LoRA adapter fine-tuning."
+    },
+    "dev": {
+      "file": "dev.jsonl",
+      "count": 12,
+      "usage": "Development split for GEPA trace diagnosis, prompt search, and Reflexion memory extraction."
+    },
+    "held_out": {
+      "file": "held_out.jsonl",
+      "count": 18,
+      "usage": "STRICTLY HELD OUT for controlled 5-lever ablation evaluation."
+    },
+    "meta_dev": {
+      "file": "meta_dev.jsonl",
+      "count": 8,
+      "usage": "Fresh problem family development split for fixed-budget recursive researcher evaluation."
+    },
+    "meta_held_out": {
+      "file": "meta_held_out.jsonl",
+      "count": 12,
+      "usage": "STRICTLY HELD OUT fresh problem family for recursive researcher meta-evaluation."
+    }
+  }
+}
