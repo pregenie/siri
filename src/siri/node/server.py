@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import csv
+import io
+import json
 import secrets
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -72,9 +75,21 @@ from siri.node.relay import (
 )
 from siri.node.schema import DeviceConditionSnapshot, OptInContract
 from siri.node.state_machine import NodeOnboardingMachine, check_node_onboarding_fsm_spec
-from siri.pool.schema import UnitSpec
+from siri.pool.schema import EvidenceVerdict, HardwareClass, StandingPolicy, UnitSpec
 from siri.pool.state_machine import PoolScheduler
+from siri.pool.telemetry import (
+    ResourceMeasurements,
+    build_quarter_end_summary,
+    compute_scheduler_job_telemetry,
+)
 from siri.provenance import utc_now
+from siri.release.bundle import (
+    BundleIntegrityViolation,
+    SignedReleaseBundle,
+    import_verified_bundle_into_controller,
+    verify_signed_release_bundle,
+)
+from siri.release.state_machine import ReleaseController
 from siri.storage.database import create_session_factory
 from siri.storage.models import NodeInstanceRecord, ProvenExclusionRecord
 
@@ -97,9 +112,144 @@ class PoolJobSubmitRequest(BaseModel):
 
     job_id: str
     submitter_id: str
+    origin_device_id: str | None = None
     workload_class: str = "public_truth_eval"
+    workload_version: str = "v1"
+    goal: str | None = None
+    completion_condition: str = "All leaf units independently verified."
     units: list[str] = Field(default_factory=lambda: ["unit-1", "unit-2"])
+    unit_specs: list[UnitSpec] | None = None
     required_memory_gb: float = Field(default=4.0, gt=0.0)
+    required_independent_evidence: int = Field(default=0, ge=0)
+    priority: int = 0
+
+
+class PoolJobCancelRequest(BaseModel):
+    """Explicit requester cancellation for an active cooperative pool job."""
+
+    requester_id: str
+    reason: str = "requester_cancelled"
+
+
+class PoolDeviceEnrollRequest(BaseModel):
+    """Enroll a participant device once under a standing contribution policy."""
+
+    device_id: str
+    owner_id: str
+    hardware_class: HardwareClass = "laptop"
+    policy: StandingPolicy = Field(default_factory=StandingPolicy)
+    available: bool = True
+    offered_memory_gb: float = Field(default=4.0, gt=0.0)
+    max_concurrent_units: int = Field(default=1, ge=0)
+    can_verify: bool = True
+
+
+class PoolDeviceOfferRequest(BaseModel):
+    """Update live availability and offered capacity for an enrolled pool device."""
+
+    available: bool
+    offered_memory_gb: float | None = Field(default=None, gt=0.0)
+    max_concurrent_units: int | None = Field(default=None, ge=0)
+    can_verify: bool | None = None
+    run_tick: bool = True
+
+
+class PoolDeviceWithdrawRequest(BaseModel):
+    """Locally enforced device withdrawal recording measured stop delay."""
+
+    reason: str = "owner_withdrew"
+    stop_delay_ms: float = Field(default=0.0, ge=0.0)
+
+
+class PoolEvidenceCreateRequest(BaseModel):
+    """Record an independent workload evidence observation."""
+
+    evidence_id: str
+    workload_version: str
+    origin_source_id: str
+    reporter_id: str
+    verdict: EvidenceVerdict = "approved"
+    expires_at: str | None = None
+
+
+class PoolEvidenceRevokeRequest(BaseModel):
+    """Revoke previously recorded workload evidence."""
+
+    authority: str
+
+
+class PoolWorkerPollRequest(BaseModel):
+    """Worker poll request optionally refreshing live offer state."""
+
+    available: bool | None = None
+    offered_memory_gb: float | None = Field(default=None, gt=0.0)
+    max_concurrent_units: int | None = Field(default=None, ge=0)
+    can_verify: bool | None = None
+    verification_limit: int = Field(default=20, ge=0)
+
+
+class PoolUnitLeaseActionRequest(BaseModel):
+    """Worker lease-scoped action (start or heartbeat renewal)."""
+
+    device_id: str
+    lease_generation: int = Field(ge=1)
+
+
+class PoolUnitCheckpointRequest(BaseModel):
+    """Persist a resumable checkpoint for a running work unit."""
+
+    device_id: str
+    lease_generation: int = Field(ge=1)
+    checkpoint: dict[str, Any] = Field(default_factory=dict)
+
+
+class PoolUnitOomRequest(BaseModel):
+    """Report memory exhaustion on a leased work unit, optionally splitting payloads."""
+
+    device_id: str
+    lease_generation: int = Field(ge=1)
+    observed_required_memory_gb: float = Field(gt=0.0)
+    split_payloads: list[dict[str, Any]] | None = None
+
+
+class PoolUnitSubmitResultRequest(BaseModel):
+    """Submit a worker completion receipt for a leased work unit."""
+
+    device_id: str
+    lease_generation: int = Field(ge=1)
+    result_payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class PoolUnitVerifyRequest(BaseModel):
+    """Submit an independent verification verdict from a different owner's device."""
+
+    verifier_device_id: str
+    accepted: bool
+    observed_payload: dict[str, Any] | None = None
+    notes: str = ""
+
+
+class ReleaseBundleVerifyRequest(BaseModel):
+    """Verify an Ed25519-signed cross-owner release/reproduction bundle."""
+
+    bundle: SignedReleaseBundle
+    expected_keys: dict[str, str] | None = None
+
+
+class ReleaseBundleImportRequest(BaseModel):
+    """Verify and import a signed cross-owner release bundle into ReleaseController."""
+
+    bundle: SignedReleaseBundle
+    expected_keys: dict[str, str] | None = None
+    auto_evolve: bool = False
+    standing_policy_ref: str = "standing-auto-evolution-v1"
+
+
+class ReleaseRollbackRequest(BaseModel):
+    """One-step local rollback to the previous accepted baseline version."""
+
+    reviewer_id: str
+    rationale: str = "owner_initiated_rollback"
 
 
 class PairClaimRequest(BaseModel):
@@ -618,6 +768,61 @@ _OPT_IN_HTML = """<!doctype html>
       </details>
     </div>
 
+    <div class="card">
+      <div class="row" style="justify-content:space-between; margin-top:0;">
+        <h1 style="font-size:1.05rem; margin:0;">Research Jobs &amp; Offline Queue</h1>
+        <span id="offlineQueueBadge" class="badge">0 queued offline</span>
+      </div>
+      <p class="sub">
+        Submit cooperative jobs from your phone even when offline or at zero capacity.
+        Jobs sync automatically when a peer is reachable and can be tracked, cancelled,
+        or exported as JSON/CSV anytime.
+      </p>
+      <div class="row">
+        <label style="flex:1;">Job ID (blank = auto)
+          <input id="poolJobId" type="text" placeholder="e.g. truth-pilot-1" />
+        </label>
+        <label style="flex:1;">Workload Class
+          <input id="poolWorkload" type="text" value="public_truth_eval" />
+        </label>
+      </div>
+      <label>Goal
+        <input id="poolGoal" type="text"
+               value="Evaluate public truth claims cooperatively" />
+      </label>
+      <div class="row">
+        <label style="flex:2;">Work Units (comma-separated)
+          <input id="poolUnits" type="text" value="claim-1,claim-2" />
+        </label>
+        <label style="flex:1;">Min RAM (GB)
+          <input id="poolMem" type="text" value="2" />
+        </label>
+      </div>
+      <div class="row">
+        <button class="btn-primary" onclick="submitResearchJob()">Submit Research Job</button>
+        <button class="btn-warn" onclick="flushOfflineQueue()">Sync Offline Queue</button>
+        <button class="btn-danger" onclick="clearOfflineQueue()">Clear Offline Drafts</button>
+      </div>
+      <div id="offlineQueueBox" style="margin-top:8px;"></div>
+      <div class="row" style="margin-top:12px; justify-content:space-between;">
+        <div class="row" style="margin:0;">
+          <button class="btn-primary" onclick="refreshPoolJobs()">Refresh Jobs</button>
+          <label class="chk">
+            <input id="poolAutoPoll" type="checkbox" onchange="togglePoolAutoPoll()" />
+            Auto-refresh (5s)
+          </label>
+        </div>
+        <span id="poolJobsCount" class="sub" style="margin:0;">0 jobs</span>
+      </div>
+      <div id="poolJobsList" style="margin-top:10px;">
+        <div class="sub">No cooperative jobs loaded yet.</div>
+      </div>
+      <details style="margin-top:10px;">
+        <summary>Technical Proof (Selected Job / Telemetry / Sync Log)</summary>
+        <pre id="poolJobDetail">Select a job to inspect status, telemetry, or export SHA-256.</pre>
+      </details>
+    </div>
+
     <details class="card" style="padding:14px 20px;">
       <summary style="font-weight:600; color:var(--fg);">
         Cooperative Pool &amp; Peer-to-Peer Sync
@@ -1076,35 +1281,201 @@ async function act(kind){
   document.getElementById('stateBadge').textContent = d.state || 'Error';
   document.getElementById('out').textContent = JSON.stringify(d, null, 2);
 }
-async function submitDemoJob(){
-  const payload = {
-    job_id: 'job-' + Date.now(),
-    submitter_id: document.getElementById('owner').value || 'phone-member',
-    workload_class: 'public_truth_eval',
-    units: ['claim-1', 'claim-2']
+let _poolPollTimer = null;
+function getOfflineJobQueue(){
+  try {
+    return JSON.parse(localStorage.getItem('siri_offline_jobs') || '[]');
+  } catch (_e) { return []; }
+}
+function saveOfflineJobQueue(queue){
+  localStorage.setItem('siri_offline_jobs', JSON.stringify(queue));
+  renderOfflineQueue();
+}
+function renderOfflineQueue(){
+  const q = getOfflineJobQueue();
+  const badge = document.getElementById('offlineQueueBadge');
+  if (badge) {
+    badge.textContent = `${q.length} queued offline`;
+    badge.className = q.length ? 'badge' : 'badge badge-ok';
+  }
+  const box = document.getElementById('offlineQueueBox');
+  if (!box) return;
+  if (!q.length) { box.innerHTML = ''; return; }
+  box.innerHTML = q.map(j =>
+    `<div class="item-box"><strong>Queued Offline: ${j.job_id}</strong> ` +
+    `<span class="sub">(${(j.units || []).length} units · ${j.workload_class})</span></div>`
+  ).join('');
+}
+function clearOfflineQueue(){
+  saveOfflineJobQueue([]);
+  const out = document.getElementById('poolJobDetail');
+  if (out) out.textContent = 'Cleared offline queued job drafts.';
+}
+function _buildResearchJobPayload(){
+  const rawId = (document.getElementById('poolJobId')?.value || '').trim();
+  const jobId = rawId || ('job-' + Date.now());
+  const rawUnits = (document.getElementById('poolUnits')?.value || 'claim-1,claim-2')
+    .split(',').map(s => s.trim()).filter(Boolean);
+  const mem = Math.max(0.5, Number(document.getElementById('poolMem')?.value || 2));
+  const submitter = (
+    document.getElementById('activeMember')?.value
+    || document.getElementById('owner')?.value
+    || 'phone-member'
+  ).trim();
+  return {
+    job_id: jobId,
+    submitter_id: submitter,
+    origin_device_id: getPhoneId(),
+    workload_class: (document.getElementById('poolWorkload')?.value || 'public_truth_eval').trim(),
+    goal: (document.getElementById('poolGoal')?.value || 'Cooperative research job').trim(),
+    units: rawUnits.length ? rawUnits : ['claim-1'],
+    required_memory_gb: mem
   };
+}
+async function submitResearchJob(){
+  const payload = _buildResearchJobPayload();
+  const detailEl = document.getElementById('poolJobDetail');
+  const p2pEl = document.getElementById('p2pOut');
   try {
     const res = await smartCall('/api/pool/submit', 'POST', 'pool_submit', payload);
-    document.getElementById('p2pOut').textContent = JSON.stringify(res.data, null, 2);
+    const txt = JSON.stringify(res.data, null, 2);
+    if (detailEl) detailEl.textContent = txt;
+    if (p2pEl) p2pEl.textContent = txt;
+    if (res.ok) {
+      const idEl = document.getElementById('poolJobId');
+      if (idEl) idEl.value = '';
+      await refreshPoolJobs();
+    }
   } catch (_e) {
-    const q = JSON.parse(localStorage.getItem('siri_offline_jobs') || '[]');
-    q.push(payload);
-    localStorage.setItem('siri_offline_jobs', JSON.stringify(q));
-    document.getElementById('p2pOut').textContent = `Offline: queued ${q.length} job(s) locally.`;
+    const q = getOfflineJobQueue();
+    q.push({...payload, queued_at: new Date().toISOString()});
+    saveOfflineJobQueue(q);
+    const msg = `Offline: saved "${payload.job_id}" locally (${q.length} queued). ` +
+      'Will sync automatically when a peer is reachable.';
+    if (detailEl) detailEl.textContent = msg;
+    if (p2pEl) p2pEl.textContent = msg;
   }
 }
+async function submitDemoJob(){
+  return submitResearchJob();
+}
 async function flushOfflineQueue(){
-  const q = JSON.parse(localStorage.getItem('siri_offline_jobs') || '[]');
+  const q = getOfflineJobQueue();
   const remaining = [];
+  let synced = 0;
   for (const job of q) {
+    const {queued_at: _qa, ...cleanPayload} = job;
     try {
-      const res = await smartCall('/api/pool/submit', 'POST', 'pool_submit', job);
-      if (!res.ok) remaining.push(job);
+      const res = await smartCall('/api/pool/submit', 'POST', 'pool_submit', cleanPayload);
+      if (res.ok) { synced += 1; } else { remaining.push(job); }
     } catch (_e) { remaining.push(job); }
   }
-  localStorage.setItem('siri_offline_jobs', JSON.stringify(remaining));
-  document.getElementById('p2pOut').textContent =
-    `Synced queue. Remaining offline: ${remaining.length}`;
+  saveOfflineJobQueue(remaining);
+  const msg = `Synced ${synced} job(s). Remaining offline: ${remaining.length}`;
+  const detailEl = document.getElementById('poolJobDetail');
+  const p2pEl = document.getElementById('p2pOut');
+  if (detailEl) detailEl.textContent = msg;
+  if (p2pEl) p2pEl.textContent = msg;
+  if (synced > 0) await refreshPoolJobs();
+}
+function togglePoolAutoPoll(){
+  const chk = document.getElementById('poolAutoPoll');
+  if (_poolPollTimer) { clearInterval(_poolPollTimer); _poolPollTimer = null; }
+  if (chk && chk.checked) {
+    refreshPoolJobs();
+    _poolPollTimer = setInterval(refreshPoolJobs, 5000);
+  }
+}
+async function refreshPoolJobs(){
+  try {
+    const res = await tryDirectFetch('/api/pool/jobs', 'GET');
+    if (!res || !res.ok || !Array.isArray(res.data)) return;
+    const jobs = res.data;
+    const cnt = document.getElementById('poolJobsCount');
+    if (cnt) cnt.textContent = `${jobs.length} job(s)`;
+    const box = document.getElementById('poolJobsList');
+    if (!box) return;
+    if (!jobs.length) {
+      box.innerHTML = '<div class="sub">No cooperative jobs submitted yet.</div>';
+      return;
+    }
+    box.innerHTML = jobs.map(j => {
+      const done = j.state === 'Completed' || j.state === 'Cancelled';
+      const badgeCls = j.state === 'Completed' ? 'badge badge-ok' : 'badge';
+      const unmet = j.unmet_requirement ? ` · waiting: ${j.unmet_requirement}` : '';
+      const jid = encodeURIComponent(j.job_id);
+      const cancelBtn = done
+        ? ''
+        : `<button class="btn-danger" onclick="cancelPoolJob('${jid}')">Cancel</button>`;
+      return `<div class="item-box">` +
+        `<div class="row" style="justify-content:space-between; margin:0;">` +
+        `<strong>${j.job_id}</strong><span class="${badgeCls}">${j.state}</span></div>` +
+        `<div class="sub">${j.verified_units}/${j.total_leaf_units} verified · ` +
+        `approvals: ${j.per_job_human_approvals}${unmet}</div>` +
+        `<div class="row" style="margin-bottom:0;">` +
+        `<button class="btn-primary" onclick="inspectPoolJob('${jid}')">Inspect</button>` +
+        `<button class="btn-warn" onclick="exportPoolJobJson('${jid}')">Export JSON</button>` +
+        `<button class="btn-warn" onclick="exportPoolJobCsv('${jid}')">Export CSV</button>` +
+        `${cancelBtn}</div></div>`;
+    }).join('');
+  } catch (_e) {}
+}
+async function inspectPoolJob(encodedJobId){
+  const jid = decodeURIComponent(encodedJobId);
+  const res = await tryDirectFetch(`/api/pool/jobs/${encodedJobId}/telemetry`, 'GET');
+  const detailEl = document.getElementById('poolJobDetail');
+  if (detailEl && res) {
+    detailEl.textContent = JSON.stringify(res.data, null, 2);
+  }
+  return jid;
+}
+async function cancelPoolJob(encodedJobId){
+  const requester = (
+    document.getElementById('activeMember')?.value
+    || document.getElementById('owner')?.value
+    || 'phone-member'
+  ).trim();
+  const res = await smartCall(
+    `/api/pool/jobs/${encodedJobId}/cancel`,
+    'POST',
+    'pool_cancel',
+    {requester_id: requester, reason: 'phone_user_cancelled'}
+  );
+  const detailEl = document.getElementById('poolJobDetail');
+  if (detailEl) detailEl.textContent = JSON.stringify(res.data, null, 2);
+  await refreshPoolJobs();
+}
+function _triggerPhoneDownload(filename, content, mimeType){
+  const blob = new Blob([content], {type: mimeType});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+async function exportPoolJobJson(encodedJobId){
+  const jid = decodeURIComponent(encodedJobId);
+  const res = await tryDirectFetch(`/api/pool/jobs/${encodedJobId}/export`, 'GET');
+  if (!res || !res.ok) return;
+  const text = JSON.stringify(res.data, null, 2);
+  _triggerPhoneDownload(`siri-job-${jid}.json`, text, 'application/json');
+  const detailEl = document.getElementById('poolJobDetail');
+  if (detailEl) {
+    detailEl.textContent =
+      `Exported siri-job-${jid}.json (SHA-256: ${res.data.export_sha256})\n` + text;
+  }
+}
+async function exportPoolJobCsv(encodedJobId){
+  const jid = decodeURIComponent(encodedJobId);
+  const r = await fetch(`/api/pool/jobs/${encodedJobId}/export.csv`, {headers: authHeaders()});
+  if (!r.ok) return;
+  const csvText = await r.text();
+  _triggerPhoneDownload(`siri-job-${jid}.csv`, csvText, 'text/csv;charset=utf-8');
+  const detailEl = document.getElementById('poolJobDetail');
+  if (detailEl) detailEl.textContent = `Exported siri-job-${jid}.csv\n` + csvText;
 }
 async function refreshAudit(){
   const res = await smartCall('/api/p2p/audit', 'GET', 'audit', {});
@@ -1259,6 +1630,8 @@ if (window.location.hash.length > 1 && history.replaceState) {
 refreshPairBadge();
 loadProbe();
 refreshDashboard();
+renderOfflineQueue();
+refreshPoolJobs();
 const urlCode = qs.get('code');
 if (urlCode) { claimPairCode(urlCode); }
 window.addEventListener('online', flushOfflineQueue);
@@ -1293,6 +1666,7 @@ def create_node_app(
     nostr_relays: list[str] | None = None,
     nostr_keypair: NostrKeyPair | None = None,
     channel_key_hex: str | None = None,
+    pool_lease_ttl_seconds: int = 300,
 ) -> FastAPI:
     """Create the FastAPI local node, background monitors & mobile-ready Opt-In PWA."""
     reg = registry or PlatformRegistry()
@@ -1538,7 +1912,10 @@ def create_node_app(
 
     # --- Peer-to-Peer Blockchain-Free Signed Agreement Sync Endpoints ---
     commitments = SignedCommitmentStore(database_url=database_url)
-    pool_scheduler = PoolScheduler(database_url=database_url)
+    pool_scheduler = PoolScheduler(
+        database_url=database_url,
+        lease_ttl_seconds=pool_lease_ttl_seconds,
+    )
 
     @app.get("/api/p2p/records")
     def api_p2p_records(
@@ -1585,25 +1962,44 @@ def create_node_app(
         return res.model_dump()
 
     # --- Phone/Web Cooperative Compute Pool Endpoints ---
+    def _pool_http_error(exc: Exception) -> HTTPException:
+        if isinstance(exc, PermissionError):
+            return HTTPException(status_code=403, detail=str(exc))
+        msg = str(exc)
+        status = 404 if "not found" in msg.lower() or "unknown " in msg.lower() else 400
+        return HTTPException(status_code=status, detail=msg)
+
     @app.post("/api/pool/submit")
     def api_pool_submit(req: PoolJobSubmitRequest, request: Request) -> dict[str, Any]:
         _require_control_auth(request, "pool:submit")
-        specs = [
-            UnitSpec(unit_id=f"{req.job_id}-{u}", required_memory_gb=req.required_memory_gb)
-            for u in req.units
-        ]
-        job = pool_scheduler.submit_job(
-            job_id=req.job_id,
-            requester_id=req.submitter_id,
-            origin_device_id=req.submitter_id,
-            workload_class=req.workload_class,
-            workload_version="v1",
-            goal=f"Cooperative {req.workload_class} job",
-            completion_condition="All leaf units independently verified.",
-            units=specs,
-            required_independent_evidence=0,
+        specs = (
+            list(req.unit_specs)
+            if req.unit_specs is not None
+            else [
+                UnitSpec(unit_id=f"{req.job_id}-{u}", required_memory_gb=req.required_memory_gb)
+                for u in req.units
+            ]
         )
+        try:
+            job = pool_scheduler.submit_job(
+                job_id=req.job_id,
+                requester_id=req.submitter_id,
+                origin_device_id=req.origin_device_id or req.submitter_id,
+                workload_class=req.workload_class,
+                workload_version=req.workload_version,
+                goal=req.goal or f"Cooperative {req.workload_class} job",
+                completion_condition=req.completion_condition,
+                units=specs,
+                required_independent_evidence=req.required_independent_evidence,
+                priority=req.priority,
+            )
+        except Exception as exc:
+            raise _pool_http_error(exc) from exc
         return job.model_dump()
+
+    @app.get("/api/pool/jobs")
+    def api_pool_list_jobs() -> list[dict[str, Any]]:
+        return [j.model_dump() for j in pool_scheduler.list_jobs()]
 
     @app.get("/api/pool/jobs/{job_id}")
     def api_pool_job(job_id: str) -> dict[str, Any]:
@@ -1612,6 +2008,449 @@ def create_node_app(
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return job.model_dump()
+
+    @app.get("/api/pool/jobs/{job_id}/units")
+    def api_pool_job_units(job_id: str) -> list[dict[str, Any]]:
+        try:
+            units = pool_scheduler.list_unit_views(job_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return [u.model_dump() for u in units]
+
+    @app.post("/api/pool/jobs/{job_id}/cancel")
+    def api_pool_job_cancel(
+        job_id: str, req: PoolJobCancelRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "pool:submit")
+        try:
+            snap = pool_scheduler.cancel_job(
+                job_id=job_id,
+                requester_id=req.requester_id,
+                reason=req.reason,
+            )
+        except (PermissionError, ValueError) as exc:
+            raise _pool_http_error(exc) from exc
+        return snap.model_dump()
+
+    @app.get("/api/pool/jobs/{job_id}/export")
+    def api_pool_job_export(job_id: str) -> dict[str, Any]:
+        try:
+            bundle = pool_scheduler.export_job_record(job_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return bundle.model_dump()
+
+    @app.get("/api/pool/jobs/{job_id}/export.csv")
+    def api_pool_job_export_csv(job_id: str) -> Response:
+        try:
+            bundle = pool_scheduler.export_job_record(job_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(
+            [
+                "job_id",
+                "unit_id",
+                "state",
+                "attempt",
+                "required_memory_gb",
+                "submitted_by_device_id",
+                "submitted_by_owner_id",
+                "verified_by_device_id",
+                "verified_by_owner_id",
+                "accepted_result_json",
+                "dispute_count",
+                "updated_at",
+                "export_sha256",
+            ]
+        )
+        for u in bundle.units:
+            if u.state == "Split":
+                continue
+            writer.writerow(
+                [
+                    bundle.job_id,
+                    u.unit_id,
+                    u.state,
+                    u.attempt,
+                    u.required_memory_gb,
+                    u.submitted_by_device_id or "",
+                    u.submitted_by_owner_id or "",
+                    u.verified_by_device_id or "",
+                    u.verified_by_owner_id or "",
+                    json.dumps(u.accepted_result, sort_keys=True)
+                    if u.accepted_result is not None
+                    else "",
+                    len(u.disputes),
+                    u.updated_at,
+                    bundle.export_sha256,
+                ]
+            )
+        safe_id = "".join(ch if ch.isalnum() or ch in {"-", "_"} else "_" for ch in job_id)
+        return Response(
+            content=buf.getvalue().encode("utf-8"),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="siri-job-{safe_id}.csv"',
+            },
+        )
+
+    @app.get("/api/pool/jobs/{job_id}/telemetry")
+    def api_pool_job_telemetry(
+        job_id: str,
+        bytes_sent: int = 0,
+        bytes_received: int = 0,
+        energy_wh: float | None = None,
+        hosting_cost_usd: float | None = None,
+        electricity_cost_usd: float | None = None,
+    ) -> dict[str, Any]:
+        try:
+            meas = ResourceMeasurements(
+                bytes_sent=bytes_sent,
+                bytes_received=bytes_received,
+                energy_wh=energy_wh,
+                hosting_cost_usd=hosting_cost_usd,
+                electricity_cost_usd=electricity_cost_usd,
+            )
+            tel = compute_scheduler_job_telemetry(
+                pool_scheduler,
+                job_id,
+                measurements=meas,
+            )
+        except ValueError as exc:
+            raise _pool_http_error(exc) from exc
+        return tel.model_dump()
+
+    @app.get("/api/pool/telemetry/summary")
+    def api_pool_telemetry_summary() -> dict[str, Any]:
+        return build_quarter_end_summary(pool_scheduler).model_dump()
+
+    @app.get("/api/pool/events")
+    def api_pool_events(job_id: str | None = None) -> list[dict[str, Any]]:
+        return [e.model_dump() for e in pool_scheduler.list_event_views(job_id=job_id)]
+
+    @app.get("/api/pool/devices")
+    def api_pool_devices() -> list[dict[str, Any]]:
+        return [d.model_dump() for d in pool_scheduler.list_devices()]
+
+    @app.post("/api/pool/devices/enroll")
+    def api_pool_enroll_device(
+        req: PoolDeviceEnrollRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        rec = pool_scheduler.enroll_device(
+            device_id=req.device_id,
+            owner_id=req.owner_id,
+            hardware_class=req.hardware_class,
+            policy=req.policy,
+            available=req.available,
+            offered_memory_gb=req.offered_memory_gb,
+            max_concurrent_units=req.max_concurrent_units,
+            can_verify=req.can_verify,
+        )
+        return pool_scheduler._device_to_view(rec).model_dump()
+
+    @app.post("/api/pool/devices/{device_id}/offer")
+    def api_pool_update_offer(
+        device_id: str, req: PoolDeviceOfferRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        try:
+            rec = pool_scheduler.update_offer(
+                device_id=device_id,
+                available=req.available,
+                offered_memory_gb=req.offered_memory_gb,
+                max_concurrent_units=req.max_concurrent_units,
+                can_verify=req.can_verify,
+            )
+        except ValueError as exc:
+            raise _pool_http_error(exc) from exc
+        if req.run_tick:
+            pool_scheduler.tick()
+        return pool_scheduler._device_to_view(rec).model_dump()
+
+    @app.post("/api/pool/devices/{device_id}/withdraw")
+    def api_pool_withdraw_device(
+        device_id: str, req: PoolDeviceWithdrawRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        try:
+            requeued = pool_scheduler.withdraw_device(
+                device_id=device_id,
+                reason=req.reason,
+                stop_delay_ms=req.stop_delay_ms,
+            )
+        except ValueError as exc:
+            raise _pool_http_error(exc) from exc
+        pool_scheduler.tick()
+        return {
+            "device_id": device_id,
+            "status": "withdrawn",
+            "stop_delay_ms": req.stop_delay_ms,
+            "requeued_units": requeued,
+        }
+
+    @app.post("/api/pool/evidence")
+    def api_pool_add_evidence(
+        req: PoolEvidenceCreateRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "p2p:sync")
+        expires_dt: datetime | None = None
+        if req.expires_at is not None:
+            try:
+                expires_dt = datetime.fromisoformat(req.expires_at)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+        rec = pool_scheduler.add_evidence(
+            evidence_id=req.evidence_id,
+            workload_version=req.workload_version,
+            origin_source_id=req.origin_source_id,
+            reporter_id=req.reporter_id,
+            verdict=req.verdict,
+            expires_at=expires_dt,
+        )
+        pool_scheduler.tick()
+        return {
+            "evidence_id": rec.evidence_id,
+            "workload_version": rec.workload_version,
+            "origin_source_id": rec.origin_source_id,
+            "verdict": rec.verdict,
+        }
+
+    @app.post("/api/pool/evidence/{evidence_id}/revoke")
+    def api_pool_revoke_evidence(
+        evidence_id: str, req: PoolEvidenceRevokeRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "p2p:sync")
+        try:
+            pool_scheduler.revoke_evidence(evidence_id=evidence_id, authority=req.authority)
+        except ValueError as exc:
+            raise _pool_http_error(exc) from exc
+        pool_scheduler.tick()
+        return {"evidence_id": evidence_id, "revoked": True}
+
+    @app.post("/api/pool/tick")
+    def api_pool_tick(request: Request) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        leased = pool_scheduler.tick()
+        return {"leased_units": leased}
+
+    @app.post("/api/pool/workers/{device_id}/poll")
+    def api_pool_worker_poll(
+        device_id: str, req: PoolWorkerPollRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        try:
+            res = pool_scheduler.poll_worker(
+                device_id=device_id,
+                available=req.available,
+                offered_memory_gb=req.offered_memory_gb,
+                max_concurrent_units=req.max_concurrent_units,
+                can_verify=req.can_verify,
+                verification_limit=req.verification_limit,
+            )
+        except ValueError as exc:
+            raise _pool_http_error(exc) from exc
+        return res.model_dump()
+
+    @app.post("/api/pool/units/{unit_id}/start")
+    def api_pool_unit_start(
+        unit_id: str, req: PoolUnitLeaseActionRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        try:
+            unit = pool_scheduler.start_unit(
+                unit_id=unit_id,
+                device_id=req.device_id,
+                lease_generation=req.lease_generation,
+            )
+        except (PermissionError, ValueError) as exc:
+            raise _pool_http_error(exc) from exc
+        return {
+            "unit_id": unit.unit_id,
+            "state": unit.state,
+            "lease_generation": unit.lease_generation,
+            "lease_expires_at": (
+                unit.lease_expires_at.isoformat() if unit.lease_expires_at else None
+            ),
+        }
+
+    @app.post("/api/pool/units/{unit_id}/heartbeat")
+    def api_pool_unit_heartbeat(
+        unit_id: str, req: PoolUnitLeaseActionRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        try:
+            unit = pool_scheduler.renew_lease(
+                unit_id=unit_id,
+                device_id=req.device_id,
+                lease_generation=req.lease_generation,
+            )
+        except (PermissionError, ValueError) as exc:
+            raise _pool_http_error(exc) from exc
+        return {
+            "unit_id": unit.unit_id,
+            "state": unit.state,
+            "lease_generation": unit.lease_generation,
+            "lease_expires_at": (
+                unit.lease_expires_at.isoformat() if unit.lease_expires_at else None
+            ),
+        }
+
+    @app.post("/api/pool/units/{unit_id}/checkpoint")
+    def api_pool_unit_checkpoint(
+        unit_id: str, req: PoolUnitCheckpointRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        try:
+            pool_scheduler.save_checkpoint(
+                unit_id=unit_id,
+                device_id=req.device_id,
+                lease_generation=req.lease_generation,
+                checkpoint=req.checkpoint,
+            )
+        except ValueError as exc:
+            raise _pool_http_error(exc) from exc
+        return {"unit_id": unit_id, "checkpoint": req.checkpoint}
+
+    @app.post("/api/pool/units/{unit_id}/oom")
+    def api_pool_unit_oom(
+        unit_id: str, req: PoolUnitOomRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        try:
+            created = pool_scheduler.report_memory_exhaustion(
+                unit_id=unit_id,
+                device_id=req.device_id,
+                lease_generation=req.lease_generation,
+                observed_required_memory_gb=req.observed_required_memory_gb,
+                split_payloads=req.split_payloads,
+            )
+        except ValueError as exc:
+            raise _pool_http_error(exc) from exc
+        return {"unit_id": unit_id, "created_units": created}
+
+    @app.post("/api/pool/units/{unit_id}/submit-result")
+    def api_pool_unit_submit_result(
+        unit_id: str, req: PoolUnitSubmitResultRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        try:
+            outcome = pool_scheduler.submit_result(
+                unit_id=unit_id,
+                device_id=req.device_id,
+                lease_generation=req.lease_generation,
+                result_payload=req.result_payload,
+            )
+        except ValueError as exc:
+            raise _pool_http_error(exc) from exc
+        return {"unit_id": unit_id, "outcome": outcome}
+
+    @app.post("/api/pool/units/{unit_id}/verify")
+    def api_pool_unit_verify(
+        unit_id: str, req: PoolUnitVerifyRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        try:
+            outcome = pool_scheduler.verify_unit(
+                unit_id=unit_id,
+                verifier_device_id=req.verifier_device_id,
+                accepted=req.accepted,
+                observed_payload=req.observed_payload,
+                notes=req.notes,
+            )
+        except (PermissionError, ValueError) as exc:
+            raise _pool_http_error(exc) from exc
+        return {"unit_id": unit_id, "outcome": outcome}
+
+    # --- Signed Cross-Owner Model-Release & Reproduction Endpoints ---
+    release_controller = ReleaseController(database_url=database_url)
+
+    @app.get("/api/release/baseline")
+    def api_release_baseline() -> dict[str, Any]:
+        base = release_controller.get_accepted_baseline()
+        if base is None:
+            return {
+                "track": release_controller.track,
+                "current_version": None,
+                "previous_version": None,
+                "promotion_count": 0,
+            }
+        return {
+            "track": base.track,
+            "current_version": base.current_version,
+            "previous_version": base.previous_version,
+            "last_release_id": base.last_release_id,
+            "promotion_count": base.promotion_count,
+        }
+
+    @app.get("/api/release/proposals")
+    def api_release_proposals() -> list[dict[str, Any]]:
+        return [
+            {
+                "release_id": p.release_id,
+                "baseline_version": p.baseline_version,
+                "proposer_id": p.proposer_id,
+                "state": p.state,
+                "summary": p.summary,
+                "reviewer_id": p.reviewer_id,
+                "decision_rationale": p.decision_rationale,
+            }
+            for p in release_controller.list_proposals()
+        ]
+
+    @app.get("/api/release/proposals/{release_id}/replay")
+    def api_release_replay(release_id: str) -> dict[str, Any]:
+        try:
+            return release_controller.replay(release_id).model_dump()
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.post("/api/release/bundles/verify")
+    def api_release_bundle_verify(req: ReleaseBundleVerifyRequest) -> dict[str, Any]:
+        return verify_signed_release_bundle(
+            req.bundle, expected_keys=req.expected_keys
+        ).model_dump()
+
+    @app.post("/api/release/bundles/import")
+    def api_release_bundle_import(
+        req: ReleaseBundleImportRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "p2p:sync")
+        try:
+            res = import_verified_bundle_into_controller(
+                release_controller,
+                req.bundle,
+                expected_keys=req.expected_keys,
+                auto_evolve=req.auto_evolve,
+                standing_policy_ref=req.standing_policy_ref,
+            )
+        except BundleIntegrityViolation as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except (PermissionError, ValueError) as exc:
+            raise _pool_http_error(exc) from exc
+        return res.model_dump()
+
+    @app.post("/api/release/rollback")
+    def api_release_rollback(
+        req: ReleaseRollbackRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        try:
+            base = release_controller.rollback(
+                reviewer_id=req.reviewer_id,
+                rationale=req.rationale,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {
+            "track": base.track,
+            "current_version": base.current_version,
+            "previous_version": base.previous_version,
+            "promotion_count": base.promotion_count,
+        }
 
     # --- Interactive Exchange, Proven Exclusion & Non-Custodial Recovery Endpoints ---
     exclusions = ProvenExclusionRegistry(database_url=database_url)

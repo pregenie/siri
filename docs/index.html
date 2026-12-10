@@ -325,6 +325,61 @@
       </details>
     </div>
 
+    <div class="card">
+      <div class="row" style="justify-content:space-between; margin-top:0;">
+        <h1 style="font-size:1.05rem; margin:0;">Research Jobs &amp; Offline Queue</h1>
+        <span id="offlineQueueBadge" class="badge">0 queued offline</span>
+      </div>
+      <p class="sub">
+        Submit cooperative jobs from your phone even when offline or at zero capacity.
+        Jobs sync automatically when a peer is reachable and can be tracked, cancelled,
+        or exported as JSON/CSV anytime.
+      </p>
+      <div class="row">
+        <label style="flex:1;">Job ID (blank = auto)
+          <input id="poolJobId" type="text" placeholder="e.g. truth-pilot-1" />
+        </label>
+        <label style="flex:1;">Workload Class
+          <input id="poolWorkload" type="text" value="public_truth_eval" />
+        </label>
+      </div>
+      <label>Goal
+        <input id="poolGoal" type="text"
+               value="Evaluate public truth claims cooperatively" />
+      </label>
+      <div class="row">
+        <label style="flex:2;">Work Units (comma-separated)
+          <input id="poolUnits" type="text" value="claim-1,claim-2" />
+        </label>
+        <label style="flex:1;">Min RAM (GB)
+          <input id="poolMem" type="text" value="2" />
+        </label>
+      </div>
+      <div class="row">
+        <button class="btn-primary" onclick="submitResearchJob()">Submit Research Job</button>
+        <button class="btn-warn" onclick="flushOfflineQueue()">Sync Offline Queue</button>
+        <button class="btn-danger" onclick="clearOfflineQueue()">Clear Offline Drafts</button>
+      </div>
+      <div id="offlineQueueBox" style="margin-top:8px;"></div>
+      <div class="row" style="margin-top:12px; justify-content:space-between;">
+        <div class="row" style="margin:0;">
+          <button class="btn-primary" onclick="refreshPoolJobs()">Refresh Jobs</button>
+          <label class="chk">
+            <input id="poolAutoPoll" type="checkbox" onchange="togglePoolAutoPoll()" />
+            Auto-refresh (5s)
+          </label>
+        </div>
+        <span id="poolJobsCount" class="sub" style="margin:0;">0 jobs</span>
+      </div>
+      <div id="poolJobsList" style="margin-top:10px;">
+        <div class="sub">No cooperative jobs loaded yet.</div>
+      </div>
+      <details style="margin-top:10px;">
+        <summary>Technical Proof (Selected Job / Telemetry / Sync Log)</summary>
+        <pre id="poolJobDetail">Select a job to inspect status, telemetry, or export SHA-256.</pre>
+      </details>
+    </div>
+
     <details class="card" style="padding:14px 20px;">
       <summary style="font-weight:600; color:var(--fg);">
         Cooperative Pool &amp; Peer-to-Peer Sync
@@ -783,35 +838,203 @@ async function act(kind){
   document.getElementById('stateBadge').textContent = d.state || 'Error';
   document.getElementById('out').textContent = JSON.stringify(d, null, 2);
 }
-async function submitDemoJob(){
-  const payload = {
-    job_id: 'job-' + Date.now(),
-    submitter_id: document.getElementById('owner').value || 'phone-member',
-    workload_class: 'public_truth_eval',
-    units: ['claim-1', 'claim-2']
+let _poolPollTimer = null;
+function getOfflineJobQueue(){
+  try {
+    return JSON.parse(localStorage.getItem('siri_offline_jobs') || '[]');
+  } catch (_e) { return []; }
+}
+function saveOfflineJobQueue(queue){
+  localStorage.setItem('siri_offline_jobs', JSON.stringify(queue));
+  renderOfflineQueue();
+}
+function renderOfflineQueue(){
+  const q = getOfflineJobQueue();
+  const badge = document.getElementById('offlineQueueBadge');
+  if (badge) {
+    badge.textContent = `${q.length} queued offline`;
+    badge.className = q.length ? 'badge' : 'badge badge-ok';
+  }
+  const box = document.getElementById('offlineQueueBox');
+  if (!box) return;
+  if (!q.length) { box.innerHTML = ''; return; }
+  box.innerHTML = q.map(j =>
+    `<div class="item-box"><strong>Queued Offline: ${j.job_id}</strong> ` +
+    `<span class="sub">(${(j.units || []).length} units · ${j.workload_class})</span></div>`
+  ).join('');
+}
+function clearOfflineQueue(){
+  saveOfflineJobQueue([]);
+  const out = document.getElementById('poolJobDetail');
+  if (out) out.textContent = 'Cleared offline queued job drafts.';
+}
+function _buildResearchJobPayload(){
+  const rawId = (document.getElementById('poolJobId')?.value || '').trim();
+  const jobId = rawId || ('job-' + Date.now());
+  const rawUnits = (document.getElementById('poolUnits')?.value || 'claim-1,claim-2')
+    .split(',').map(s => s.trim()).filter(Boolean);
+  const mem = Math.max(0.5, Number(document.getElementById('poolMem')?.value || 2));
+  const submitter = (
+    document.getElementById('activeMember')?.value
+    || document.getElementById('owner')?.value
+    || 'phone-member'
+  ).trim();
+  return {
+    job_id: jobId,
+    submitter_id: submitter,
+    origin_device_id: getPhoneId(),
+    workload_class: (document.getElementById('poolWorkload')?.value || 'public_truth_eval').trim(),
+    goal: (document.getElementById('poolGoal')?.value || 'Cooperative research job').trim(),
+    units: rawUnits.length ? rawUnits : ['claim-1'],
+    required_memory_gb: mem
   };
+}
+async function submitResearchJob(){
+  const payload = _buildResearchJobPayload();
+  const detailEl = document.getElementById('poolJobDetail');
+  const p2pEl = document.getElementById('p2pOut');
   try {
     const res = await smartCall('/api/pool/submit', 'POST', 'pool_submit', payload);
-    document.getElementById('p2pOut').textContent = JSON.stringify(res.data, null, 2);
+    const txt = JSON.stringify(res.data, null, 2);
+    if (detailEl) detailEl.textContent = txt;
+    if (p2pEl) p2pEl.textContent = txt;
+    if (res.ok) {
+      const idEl = document.getElementById('poolJobId');
+      if (idEl) idEl.value = '';
+      await refreshPoolJobs();
+    }
   } catch (_e) {
-    const q = JSON.parse(localStorage.getItem('siri_offline_jobs') || '[]');
-    q.push(payload);
-    localStorage.setItem('siri_offline_jobs', JSON.stringify(q));
-    document.getElementById('p2pOut').textContent = `Offline: queued ${q.length} job(s) locally.`;
+    const q = getOfflineJobQueue();
+    q.push({...payload, queued_at: new Date().toISOString()});
+    saveOfflineJobQueue(q);
+    const msg = `Offline: saved "${payload.job_id}" locally (${q.length} queued). ` +
+      'Will sync automatically when a peer is reachable.';
+    if (detailEl) detailEl.textContent = msg;
+    if (p2pEl) p2pEl.textContent = msg;
   }
 }
+async function submitDemoJob(){
+  return submitResearchJob();
+}
 async function flushOfflineQueue(){
-  const q = JSON.parse(localStorage.getItem('siri_offline_jobs') || '[]');
+  const q = getOfflineJobQueue();
   const remaining = [];
+  let synced = 0;
   for (const job of q) {
+    const {queued_at: _qa, ...cleanPayload} = job;
     try {
-      const res = await smartCall('/api/pool/submit', 'POST', 'pool_submit', job);
-      if (!res.ok) remaining.push(job);
+      const res = await smartCall('/api/pool/submit', 'POST', 'pool_submit', cleanPayload);
+      if (res.ok) { synced += 1; } else { remaining.push(job); }
     } catch (_e) { remaining.push(job); }
   }
-  localStorage.setItem('siri_offline_jobs', JSON.stringify(remaining));
-  document.getElementById('p2pOut').textContent =
-    `Synced queue. Remaining offline: ${remaining.length}`;
+  saveOfflineJobQueue(remaining);
+  const msg = `Synced ${synced} job(s). Remaining offline: ${remaining.length}`;
+  const detailEl = document.getElementById('poolJobDetail');
+  const p2pEl = document.getElementById('p2pOut');
+  if (detailEl) detailEl.textContent = msg;
+  if (p2pEl) p2pEl.textContent = msg;
+  if (synced > 0) await refreshPoolJobs();
+}
+function togglePoolAutoPoll(){
+  const chk = document.getElementById('poolAutoPoll');
+  if (_poolPollTimer) { clearInterval(_poolPollTimer); _poolPollTimer = null; }
+  if (chk && chk.checked) {
+    refreshPoolJobs();
+    _poolPollTimer = setInterval(refreshPoolJobs, 5000);
+  }
+}
+async function refreshPoolJobs(){
+  try {
+    const res = await tryDirectFetch('/api/pool/jobs', 'GET');
+    if (!res || !res.ok || !Array.isArray(res.data)) return;
+    const jobs = res.data;
+    const cnt = document.getElementById('poolJobsCount');
+    if (cnt) cnt.textContent = `${jobs.length} job(s)`;
+    const box = document.getElementById('poolJobsList');
+    if (!box) return;
+    if (!jobs.length) {
+      box.innerHTML = '<div class="sub">No cooperative jobs submitted yet.</div>';
+      return;
+    }
+    box.innerHTML = jobs.map(j => {
+      const done = j.state === 'Completed' || j.state === 'Cancelled';
+      const badgeCls = j.state === 'Completed' ? 'badge badge-ok' : 'badge';
+      const unmet = j.unmet_requirement ? ` · waiting: ${j.unmet_requirement}` : '';
+      const jid = encodeURIComponent(j.job_id);
+      const cancelBtn = done
+        ? ''
+        : `<button class="btn-danger" onclick="cancelPoolJob('${jid}')">Cancel</button>`;
+      return `<div class="item-box">` +
+        `<div class="row" style="justify-content:space-between; margin:0;">` +
+        `<strong>${j.job_id}</strong><span class="${badgeCls}">${j.state}</span></div>` +
+        `<div class="sub">${j.verified_units}/${j.total_leaf_units} verified · ` +
+        `approvals: ${j.per_job_human_approvals}${unmet}</div>` +
+        `<div class="row" style="margin-bottom:0;">` +
+        `<button class="btn-primary" onclick="inspectPoolJob('${jid}')">Inspect</button>` +
+        `<button class="btn-warn" onclick="exportPoolJobJson('${jid}')">Export JSON</button>` +
+        `<button class="btn-warn" onclick="exportPoolJobCsv('${jid}')">Export CSV</button>` +
+        `${cancelBtn}</div></div>`;
+    }).join('');
+  } catch (_e) {}
+}
+async function inspectPoolJob(encodedJobId){
+  const jid = decodeURIComponent(encodedJobId);
+  const res = await tryDirectFetch(`/api/pool/jobs/${encodedJobId}/telemetry`, 'GET');
+  const detailEl = document.getElementById('poolJobDetail');
+  if (detailEl && res) {
+    detailEl.textContent = JSON.stringify(res.data, null, 2);
+  }
+  return jid;
+}
+async function cancelPoolJob(encodedJobId){
+  const requester = (
+    document.getElementById('activeMember')?.value
+    || document.getElementById('owner')?.value
+    || 'phone-member'
+  ).trim();
+  const res = await smartCall(
+    `/api/pool/jobs/${encodedJobId}/cancel`,
+    'POST',
+    'pool_cancel',
+    {requester_id: requester, reason: 'phone_user_cancelled'}
+  );
+  const detailEl = document.getElementById('poolJobDetail');
+  if (detailEl) detailEl.textContent = JSON.stringify(res.data, null, 2);
+  await refreshPoolJobs();
+}
+function _triggerPhoneDownload(filename, content, mimeType){
+  const blob = new Blob([content], {type: mimeType});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+async function exportPoolJobJson(encodedJobId){
+  const jid = decodeURIComponent(encodedJobId);
+  const res = await tryDirectFetch(`/api/pool/jobs/${encodedJobId}/export`, 'GET');
+  if (!res || !res.ok) return;
+  const text = JSON.stringify(res.data, null, 2);
+  _triggerPhoneDownload(`siri-job-${jid}.json`, text, 'application/json');
+  const detailEl = document.getElementById('poolJobDetail');
+  if (detailEl) {
+    detailEl.textContent =
+      `Exported siri-job-${jid}.json (SHA-256: ${res.data.export_sha256})
+` + text;
+  }
+}
+async function exportPoolJobCsv(encodedJobId){
+  const jid = decodeURIComponent(encodedJobId);
+  const r = await fetch(`/api/pool/jobs/${encodedJobId}/export.csv`, {headers: authHeaders()});
+  if (!r.ok) return;
+  const csvText = await r.text();
+  _triggerPhoneDownload(`siri-job-${jid}.csv`, csvText, 'text/csv;charset=utf-8');
+  const detailEl = document.getElementById('poolJobDetail');
+  if (detailEl) detailEl.textContent = `Exported siri-job-${jid}.csv
+` + csvText;
 }
 async function refreshAudit(){
   const res = await smartCall('/api/p2p/audit', 'GET', 'audit', {});
@@ -966,6 +1189,8 @@ if (window.location.hash.length > 1 && history.replaceState) {
 refreshPairBadge();
 loadProbe();
 refreshDashboard();
+renderOfflineQueue();
+refreshPoolJobs();
 const urlCode = qs.get('code');
 if (urlCode) { claimPairCode(urlCode); }
 window.addEventListener('online', flushOfflineQueue);

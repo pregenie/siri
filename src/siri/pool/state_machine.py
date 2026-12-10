@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from collections.abc import Sequence
 from datetime import datetime, timedelta
@@ -12,14 +13,21 @@ from sqlalchemy.orm import Session, joinedload, sessionmaker
 
 from siri.pool.evidence import as_utc, evaluate_workload_evidence
 from siri.pool.schema import (
+    DeviceStatus,
     EvidenceVerdict,
     HardwareClass,
     JobState,
     JobStatusSnapshot,
+    PoolDeviceView,
+    PoolEventView,
+    PoolJobExport,
+    PoolUnitView,
     StandingPolicy,
     UnitSpec,
+    UnitState,
+    WorkerPollResponse,
 )
-from siri.provenance import utc_now
+from siri.provenance import sha256_bytes, utc_now
 from siri.storage.database import create_session_factory
 from siri.storage.models import (
     PoolDeviceRecord,
@@ -969,6 +977,10 @@ class PoolScheduler:
             ).unique().first()
             if job is None:
                 raise ValueError(f"Job '{job_id}' not found.")
+            if job.requester_id != requester_id:
+                raise PermissionError(
+                    f"Only job requester '{job.requester_id}' may cancel job '{job_id}'."
+                )
 
             old_state = job.state
             job.state = "Cancelled"
@@ -1048,3 +1060,376 @@ class PoolScheduler:
             if job_id is not None:
                 stmt = stmt.where(PoolEventRecord.job_id == job_id)
             return list(session.scalars(stmt).all())
+
+    def renew_lease(
+        self,
+        *,
+        unit_id: str,
+        device_id: str,
+        lease_generation: int,
+        now: datetime | None = None,
+    ) -> PoolUnitRecord:
+        """Renew an active lease automatically if the worker is still enrolled and participating."""
+        ts = now or utc_now()
+        with self._session_factory() as session:
+            unit = session.get(PoolUnitRecord, unit_id)
+            device = session.get(PoolDeviceRecord, device_id)
+            if unit is None or device is None:
+                raise ValueError("Unknown unit_id or device_id.")
+            if device.status != "enrolled" or not device.available:
+                raise PermissionError(
+                    f"Device '{device_id}' is not currently participating; lease renewal refused."
+                )
+            if (
+                unit.state not in {"Leased", "Running"}
+                or unit.leased_device_id != device_id
+                or unit.lease_generation != lease_generation
+            ):
+                raise ValueError("Stale or mismatched lease generation.")
+            if unit.lease_expires_at is not None and as_utc(unit.lease_expires_at) <= as_utc(ts):
+                raise ValueError("Lease has already expired.")
+
+            new_expiry = ts + timedelta(seconds=self.lease_ttl_seconds)
+            unit.lease_expires_at = new_expiry
+            unit.updated_at = ts
+            self._log(
+                session,
+                event_type="lease_renewed",
+                authority=f"worker:{device_id}",
+                job_id=unit.job_id,
+                unit_id=unit_id,
+                device_id=device_id,
+                from_state=unit.state,
+                to_state=unit.state,
+                policy_version=device.policy_version,
+                details={
+                    "lease_generation": lease_generation,
+                    "lease_expires_at": new_expiry.isoformat(),
+                },
+                now=ts,
+            )
+            session.commit()
+            session.refresh(unit)
+            return unit
+
+    @staticmethod
+    def _device_to_view(device: PoolDeviceRecord) -> PoolDeviceView:
+        return PoolDeviceView(
+            device_id=device.device_id,
+            owner_id=device.owner_id,
+            hardware_class=cast(HardwareClass, device.hardware_class),
+            status=cast(DeviceStatus, device.status),
+            policy_version=device.policy_version,
+            policy=StandingPolicy.model_validate(device.policy_json),
+            available=device.available,
+            offered_memory_gb=device.offered_memory_gb,
+            max_concurrent_units=device.max_concurrent_units,
+            can_verify=device.can_verify,
+            stop_delay_ms=device.stop_delay_ms,
+            updated_at=as_utc(device.updated_at).isoformat(),
+        )
+
+    @staticmethod
+    def _unit_to_view(unit: PoolUnitRecord, job: PoolJobRecord) -> PoolUnitView:
+        return PoolUnitView(
+            unit_id=unit.unit_id,
+            job_id=unit.job_id,
+            parent_unit_id=unit.parent_unit_id,
+            workload_class=job.workload_class,
+            workload_version=job.workload_version,
+            state=cast(UnitState, unit.state),
+            required_memory_gb=unit.required_memory_gb,
+            splittable=unit.splittable,
+            priority=unit.priority,
+            attempt=unit.attempt,
+            lease_generation=unit.lease_generation,
+            leased_device_id=unit.leased_device_id,
+            leased_owner_id=unit.leased_owner_id,
+            lease_expires_at=(
+                as_utc(unit.lease_expires_at).isoformat()
+                if unit.lease_expires_at is not None
+                else None
+            ),
+            payload=dict(unit.payload_json),
+            checkpoint=dict(unit.checkpoint_json) if unit.checkpoint_json is not None else None,
+            submitted_result=(
+                dict(unit.submitted_result_json)
+                if unit.submitted_result_json is not None
+                else None
+            ),
+            submitted_by_device_id=unit.submitted_by_device_id,
+            submitted_by_owner_id=unit.submitted_by_owner_id,
+            accepted_result=(
+                dict(unit.accepted_result_json) if unit.accepted_result_json is not None else None
+            ),
+            verified_by_device_id=unit.verified_by_device_id,
+            verified_by_owner_id=unit.verified_by_owner_id,
+            disputes=list(unit.disputes_json),
+            created_at=as_utc(unit.created_at).isoformat(),
+            updated_at=as_utc(unit.updated_at).isoformat(),
+        )
+
+    @staticmethod
+    def _event_to_view(event: PoolEventRecord) -> PoolEventView:
+        return PoolEventView(
+            id=event.id,
+            event_id=event.event_id,
+            job_id=event.job_id,
+            unit_id=event.unit_id,
+            device_id=event.device_id,
+            event_type=event.event_type,
+            from_state=event.from_state,
+            to_state=event.to_state,
+            authority=event.authority,
+            policy_version=event.policy_version,
+            reason=event.reason,
+            details=dict(event.details_json),
+            created_at=as_utc(event.created_at).isoformat(),
+        )
+
+    def poll_worker(
+        self,
+        *,
+        device_id: str,
+        available: bool | None = None,
+        offered_memory_gb: float | None = None,
+        max_concurrent_units: int | None = None,
+        can_verify: bool | None = None,
+        verification_limit: int = 20,
+        now: datetime | None = None,
+    ) -> WorkerPollResponse:
+        """Update live offer if participating, reconcile scheduler, and return assigned work."""
+        ts = now or utc_now()
+        with self._session_factory() as session:
+            device = session.get(PoolDeviceRecord, device_id)
+            if device is None:
+                raise ValueError(f"Device '{device_id}' is not enrolled.")
+            if device.status == "withdrawn":
+                return WorkerPollResponse(
+                    device_id=device.device_id,
+                    owner_id=device.owner_id,
+                    available=False,
+                    leased_units=[],
+                    verifiable_units=[],
+                    server_time=as_utc(ts).isoformat(),
+                )
+
+        if (
+            available is not None
+            or offered_memory_gb is not None
+            or max_concurrent_units is not None
+            or can_verify is not None
+        ):
+            with self._session_factory() as session:
+                dev = session.get(PoolDeviceRecord, device_id)
+                if dev is not None and dev.status == "enrolled":
+                    self.update_offer(
+                        device_id=device_id,
+                        available=dev.available if available is None else available,
+                        offered_memory_gb=offered_memory_gb,
+                        max_concurrent_units=max_concurrent_units,
+                        can_verify=can_verify,
+                        now=ts,
+                    )
+
+        self.tick(now=ts)
+
+        with self._session_factory() as session:
+            device = session.get(PoolDeviceRecord, device_id)
+            if device is None or device.status != "enrolled" or not device.available:
+                owner = device.owner_id if device is not None else ""
+                return WorkerPollResponse(
+                    device_id=device_id,
+                    owner_id=owner,
+                    available=False,
+                    leased_units=[],
+                    verifiable_units=[],
+                    server_time=as_utc(ts).isoformat(),
+                )
+
+            pol = StandingPolicy.model_validate(device.policy_json)
+
+            leased_stmt = (
+                select(PoolUnitRecord)
+                .options(joinedload(PoolUnitRecord.job))
+                .where(
+                    PoolUnitRecord.leased_device_id == device_id,
+                    PoolUnitRecord.state == "Leased",
+                )
+                .order_by(
+                    PoolUnitRecord.priority.desc(),
+                    PoolUnitRecord.created_at.asc(),
+                    PoolUnitRecord.unit_id.asc(),
+                )
+            )
+            leased_units = [
+                self._unit_to_view(u, u.job)
+                for u in session.scalars(leased_stmt).unique().all()
+            ]
+
+            verifiable_units: list[PoolUnitView] = []
+            if device.can_verify and pol.allow_verification_role and verification_limit > 0:
+                sub_stmt = (
+                    select(PoolUnitRecord)
+                    .options(joinedload(PoolUnitRecord.job))
+                    .where(PoolUnitRecord.state == "Submitted")
+                    .order_by(
+                        PoolUnitRecord.priority.desc(),
+                        PoolUnitRecord.created_at.asc(),
+                        PoolUnitRecord.unit_id.asc(),
+                    )
+                )
+                for u in session.scalars(sub_stmt).unique().all():
+                    if u.submitted_by_owner_id == device.owner_id:
+                        continue
+                    if u.job.workload_class not in pol.allowed_workload_classes:
+                        continue
+                    verifiable_units.append(self._unit_to_view(u, u.job))
+                    if len(verifiable_units) >= verification_limit:
+                        break
+
+            return WorkerPollResponse(
+                device_id=device.device_id,
+                owner_id=device.owner_id,
+                available=device.available,
+                leased_units=leased_units,
+                verifiable_units=verifiable_units,
+                server_time=as_utc(ts).isoformat(),
+            )
+
+    def list_jobs(self) -> list[JobStatusSnapshot]:
+        """List status snapshots for all persisted cooperative jobs."""
+        with self._session_factory() as session:
+            jobs = list(
+                session.scalars(
+                    select(PoolJobRecord)
+                    .options(joinedload(PoolJobRecord.units))
+                    .order_by(PoolJobRecord.created_at.desc(), PoolJobRecord.job_id.asc())
+                )
+                .unique()
+                .all()
+            )
+            snapshots: list[JobStatusSnapshot] = []
+            for job in jobs:
+                leaf = [u for u in job.units if u.state != "Split"]
+                snapshots.append(
+                    JobStatusSnapshot(
+                        job_id=job.job_id,
+                        state=cast(JobState, job.state),
+                        unmet_requirement=job.unmet_requirement,
+                        per_job_human_approvals=job.per_job_human_approvals,
+                        total_leaf_units=len(leaf),
+                        ready_units=sum(1 for u in leaf if u.state == "Ready"),
+                        leased_or_running_units=sum(
+                            1 for u in leaf if u.state in {"Leased", "Running"}
+                        ),
+                        submitted_units=sum(1 for u in leaf if u.state == "Submitted"),
+                        verified_units=sum(1 for u in leaf if u.state == "Verified"),
+                        disputed_units=sum(1 for u in leaf if u.state == "Disputed"),
+                        held_units=sum(1 for u in leaf if u.state == "HeldForEvidence"),
+                    )
+                )
+            return snapshots
+
+    def list_devices(self) -> list[PoolDeviceView]:
+        """List all enrolled and withdrawn devices in the pool."""
+        with self._session_factory() as session:
+            devices = list(
+                session.scalars(
+                    select(PoolDeviceRecord).order_by(PoolDeviceRecord.device_id.asc())
+                ).all()
+            )
+            return [self._device_to_view(d) for d in devices]
+
+    def list_unit_views(self, job_id: str) -> list[PoolUnitView]:
+        """List serializable unit snapshots for a job."""
+        with self._session_factory() as session:
+            job = session.get(PoolJobRecord, job_id)
+            if job is None:
+                raise ValueError(f"Job '{job_id}' not found.")
+            stmt = (
+                select(PoolUnitRecord)
+                .where(PoolUnitRecord.job_id == job_id)
+                .order_by(PoolUnitRecord.created_at.asc(), PoolUnitRecord.unit_id.asc())
+            )
+            return [self._unit_to_view(u, job) for u in session.scalars(stmt).all()]
+
+    def list_event_views(self, job_id: str | None = None) -> list[PoolEventView]:
+        """List serializable immutable audit events for deterministic replay."""
+        return [self._event_to_view(e) for e in self.list_events(job_id=job_id)]
+
+    def export_job_record(self, job_id: str) -> PoolJobExport:
+        """Build a deterministic, SHA-256-fingerprinted export bundle for a job."""
+        with self._session_factory() as session:
+            job = (
+                session.scalars(
+                    select(PoolJobRecord)
+                    .options(joinedload(PoolJobRecord.units))
+                    .where(PoolJobRecord.job_id == job_id)
+                )
+                .unique()
+                .first()
+            )
+            if job is None:
+                raise ValueError(f"Job '{job_id}' not found.")
+
+            leaf = [u for u in job.units if u.state != "Split"]
+            status = JobStatusSnapshot(
+                job_id=job.job_id,
+                state=cast(JobState, job.state),
+                unmet_requirement=job.unmet_requirement,
+                per_job_human_approvals=job.per_job_human_approvals,
+                total_leaf_units=len(leaf),
+                ready_units=sum(1 for u in leaf if u.state == "Ready"),
+                leased_or_running_units=sum(
+                    1 for u in leaf if u.state in {"Leased", "Running"}
+                ),
+                submitted_units=sum(1 for u in leaf if u.state == "Submitted"),
+                verified_units=sum(1 for u in leaf if u.state == "Verified"),
+                disputed_units=sum(1 for u in leaf if u.state == "Disputed"),
+                held_units=sum(1 for u in leaf if u.state == "HeldForEvidence"),
+            )
+            sorted_units = sorted(
+                job.units, key=lambda u: (as_utc(u.created_at), u.unit_id)
+            )
+            unit_views = [self._unit_to_view(u, job) for u in sorted_units]
+            event_stmt = (
+                select(PoolEventRecord)
+                .where(PoolEventRecord.job_id == job_id)
+                .order_by(PoolEventRecord.id.asc())
+            )
+            event_views = [self._event_to_view(e) for e in session.scalars(event_stmt).all()]
+
+            body: dict[str, Any] = {
+                "job_id": job.job_id,
+                "requester_id": job.requester_id,
+                "origin_device_id": job.origin_device_id,
+                "workload_class": job.workload_class,
+                "workload_version": job.workload_version,
+                "goal": job.goal,
+                "completion_condition": job.completion_condition,
+                "required_independent_evidence": job.required_independent_evidence,
+                "status": status.model_dump(),
+                "created_at": as_utc(job.created_at).isoformat(),
+                "updated_at": as_utc(job.updated_at).isoformat(),
+                "units": [u.model_dump() for u in unit_views],
+                "events": [e.model_dump() for e in event_views],
+            }
+            canonical = json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            digest = sha256_bytes(canonical)
+            return PoolJobExport(
+                job_id=job.job_id,
+                requester_id=job.requester_id,
+                origin_device_id=job.origin_device_id,
+                workload_class=job.workload_class,
+                workload_version=job.workload_version,
+                goal=job.goal,
+                completion_condition=job.completion_condition,
+                required_independent_evidence=job.required_independent_evidence,
+                status=status,
+                created_at=as_utc(job.created_at).isoformat(),
+                updated_at=as_utc(job.updated_at).isoformat(),
+                units=unit_views,
+                events=event_views,
+                export_sha256=digest,
+            )

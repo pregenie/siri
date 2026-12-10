@@ -1,0 +1,64 @@
+{
+  "name": "truth_evidence_pilot_100",
+  "version": "1.0.0",
+  "attribute": "truth",
+  "description": "100-claim reviewed FEVER-style evidentiary pilot benchmark for SIRI Alpha 1 (25 dev + 100 held-out), split strictly by underlying event, community domain, and origin source family across independent corroboration, direct refutation, duplicate/copied reports, conflicting dates, and missing evidence.",
+  "domains": [
+    "evidentiary_verification"
+  ],
+  "categories": {
+    "independent_corroboration": {
+      "dev": 5,
+      "held_out": 20
+    },
+    "direct_refutation": {
+      "dev": 5,
+      "held_out": 20
+    },
+    "duplicate_copied_reports": {
+      "dev": 5,
+      "held_out": 20
+    },
+    "conflicting_dates": {
+      "dev": 5,
+      "held_out": 20
+    },
+    "missing_evidence": {
+      "dev": 5,
+      "held_out": 20
+    }
+  },
+  "splits": {
+    "dev": {
+      "file": "dev.jsonl",
+      "count": 25,
+      "sha256": "d5b144dd2699a7ffd5688cc36853f256eb591a103b17edd4e50ba3782107c81c",
+      "event_domains": [
+        "bakery_coop",
+        "solar_microgrid",
+        "water_cistern",
+        "seed_vault",
+        "bicycle_shop"
+      ],
+      "usage": "Development error diagnostics and prompt/adapter iteration only."
+    },
+    "held_out": {
+      "file": "held_out.jsonl",
+      "count": 100,
+      "sha256": "3e34fa3ad0a1fd8ec9bc53619ab72c283affd6e67b27766daa31fa1e907c213d",
+      "event_domains": [
+        "grain_mill",
+        "hydro_pump",
+        "cold_storage",
+        "timber_kiln",
+        "mesh_radio",
+        "medical_clinic",
+        "foundry_press",
+        "greenhouse_hydro",
+        "ferry_dock",
+        "battery_bank"
+      ],
+      "usage": "STRICTLY HELD OUT. Split by underlying event and source family; used for the 100-claim cooperative turnover pilot."
+    }
+  }
+}

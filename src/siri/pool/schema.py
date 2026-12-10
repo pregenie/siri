@@ -112,3 +112,132 @@ class SecurityReplayComparison(BaseModel):
     policy_b: SecurityPolicyMetrics
     policy_c: SecurityPolicyMetrics
     c_improves_over_b: bool
+
+
+class PoolDeviceView(BaseModel):
+    """Serializable snapshot of an enrolled community compute device."""
+
+    device_id: str
+    owner_id: str
+    hardware_class: HardwareClass
+    status: DeviceStatus
+    policy_version: str
+    policy: StandingPolicy
+    available: bool
+    offered_memory_gb: float
+    max_concurrent_units: int
+    can_verify: bool
+    stop_delay_ms: float | None = None
+    updated_at: str
+
+
+class PoolUnitView(BaseModel):
+    """Serializable snapshot of a work unit for workers, verifiers, and replay exports."""
+
+    unit_id: str
+    job_id: str
+    parent_unit_id: str | None = None
+    workload_class: str
+    workload_version: str
+    state: UnitState
+    required_memory_gb: float
+    splittable: bool
+    priority: int
+    attempt: int
+    lease_generation: int
+    leased_device_id: str | None = None
+    leased_owner_id: str | None = None
+    lease_expires_at: str | None = None
+    payload: dict[str, Any] = Field(default_factory=dict)
+    checkpoint: dict[str, Any] | None = None
+    submitted_result: dict[str, Any] | None = None
+    submitted_by_device_id: str | None = None
+    submitted_by_owner_id: str | None = None
+    accepted_result: dict[str, Any] | None = None
+    verified_by_device_id: str | None = None
+    verified_by_owner_id: str | None = None
+    disputes: list[dict[str, Any]] = Field(default_factory=list)
+    created_at: str
+    updated_at: str
+
+
+class PoolEventView(BaseModel):
+    """Serializable immutable audit event for deterministic pool replay."""
+
+    id: int
+    event_id: str
+    job_id: str | None = None
+    unit_id: str | None = None
+    device_id: str | None = None
+    event_type: str
+    from_state: str | None = None
+    to_state: str | None = None
+    authority: str
+    policy_version: str | None = None
+    reason: str = ""
+    details: dict[str, Any] = Field(default_factory=dict)
+    created_at: str
+
+
+class PoolJobExport(BaseModel):
+    """Self-contained, replayable export of a cooperative job, its units, and its event log."""
+
+    job_id: str
+    requester_id: str
+    origin_device_id: str
+    workload_class: str
+    workload_version: str
+    goal: str
+    completion_condition: str
+    required_independent_evidence: int
+    status: JobStatusSnapshot
+    created_at: str
+    updated_at: str
+    units: list[PoolUnitView] = Field(default_factory=list)
+    events: list[PoolEventView] = Field(default_factory=list)
+    export_sha256: str
+
+
+class WorkerPollResponse(BaseModel):
+    """Coordinator response to a worker poll with assigned leases and independent verifications."""
+
+    device_id: str
+    owner_id: str
+    available: bool
+    leased_units: list[PoolUnitView] = Field(default_factory=list)
+    verifiable_units: list[PoolUnitView] = Field(default_factory=list)
+    server_time: str
+
+
+class VerificationDecision(BaseModel):
+    """Outcome produced by an independent verifier worker inspecting a submitted unit."""
+
+    accepted: bool
+    observed_payload: dict[str, Any] | None = None
+    notes: str = ""
+
+
+class WorkerTickSummary(BaseModel):
+    """Metrics from a single local worker poll-and-execute cycle."""
+
+    device_id: str
+    available: bool
+    conditions_satisfied: bool
+    units_executed: int = 0
+    units_verified: int = 0
+    units_oom: int = 0
+    units_interrupted: int = 0
+    bytes_sent: int = 0
+    bytes_received: int = 0
+
+
+class WorkerWithdrawalReport(BaseModel):
+    """Measured outcome of a locally enforced worker withdrawal."""
+
+    device_id: str
+    owner_id: str
+    stop_delay_ms: float
+    within_policy_bound: bool
+    requeued_units: list[str] = Field(default_factory=list)
+    reason: str
+
