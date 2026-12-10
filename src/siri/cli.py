@@ -80,6 +80,7 @@ from siri.exchange.state_machine import (
     UsuryGuardViolation,
     check_transaction_state_machine_spec,
 )
+from siri.inference.base import InferenceBackend
 from siri.inference.factory import create_backend
 from siri.node.daemon import build_background_service_manifest
 from siri.node.export_pwa import export_github_pages_pwa
@@ -1364,6 +1365,113 @@ def pool_pilot(
         console.print(f"Pilot artifacts saved to: {report.artifact_dir}")
 
 
+@pool_app.command("worker")
+def pool_worker(
+    coordinator_url: Annotated[
+        str, typer.Option(help="Live coordinator base URL (e.g. http://192.168.1.42:8420).")
+    ] = "http://127.0.0.1:8420",
+    owner_id: Annotated[str, typer.Option(help="Distinct owner ID for this device.")] = "owner-b",
+    device_id: Annotated[str, typer.Option(help="Unique device ID.")] = "worker-device-1",
+    role: Annotated[
+        str, typer.Option(help="Worker role: compute | verifier | both.")
+    ] = "both",
+    hardware_class: Annotated[
+        str,
+        typer.Option(help="Hardware class: phone | old_pc | laptop | gpu_workstation | server."),
+    ] = "laptop",
+    offered_memory_gb: Annotated[float, typer.Option(help="RAM cap offered (GB).")] = 8.0,
+    max_ticks: Annotated[
+        int, typer.Option(help="Number of poll ticks to run (0 = run until Ctrl+C).")
+    ] = 0,
+    poll_interval_s: Annotated[float, typer.Option(help="Seconds between poll ticks.")] = 1.0,
+    auth_token: Annotated[
+        str | None, typer.Option(help="Optional paired X-SIRI-Phone-Token for remote LAN.")
+    ] = None,
+) -> None:
+    """Connect this device as a live HTTP PoolWorker to a remote or local SIRI coordinator."""
+    import time as _time
+
+    from siri.pool.pilot_runner import _deterministic_claim_executor, _deterministic_claim_verifier
+    from siri.pool.schema import HardwareClass as _HwClass
+    from siri.pool.worker import PoolCoordinatorClient, PoolWorker, WorkerConfig
+
+    norm_role = role.strip().lower()
+    if norm_role not in {"compute", "verifier", "both"}:
+        console.print("[red]Invalid --role. Use: compute | verifier | both.[/red]")
+        raise typer.Exit(code=1)
+
+    hw_valid: set[str] = {"phone", "old_pc", "laptop", "gpu_workstation", "server"}
+    resolved_hw: _HwClass = (
+        hardware_class if hardware_class in hw_valid else "laptop"  # type: ignore[assignment]
+    )
+    can_compute = norm_role in {"compute", "both"}
+    can_verify = norm_role in {"verifier", "both"}
+
+    client = PoolCoordinatorClient(coordinator_url=coordinator_url, auth_token=auth_token)
+    worker = PoolWorker(
+        config=WorkerConfig(
+            device_id=device_id,
+            owner_id=owner_id,
+            coordinator_url=coordinator_url,
+            auth_token=auth_token,
+            hardware_class=resolved_hw,
+            policy=StandingPolicy(
+                allowed_workload_classes=["public_truth_eval", "public_trust_eval"],
+                max_memory_gb=offered_memory_gb,
+                max_stop_delay_ms=5000.0,
+            ),
+            offered_memory_gb=offered_memory_gb,
+            max_concurrent_units=1 if can_compute else 0,
+            can_verify=can_verify,
+            poll_interval_s=poll_interval_s,
+        ),
+        client=client,
+        unit_executor=(
+            (lambda u, c: _deterministic_claim_executor(u, c, unit_delay_s=0.0))
+            if can_compute
+            else None
+        ),
+        unit_verifier=_deterministic_claim_verifier if can_verify else None,
+    )
+    worker.enroll()
+    console.print(
+        f"[green]Enrolled live PoolWorker[/green] device={device_id} owner={owner_id} "
+        f"role={norm_role} -> {coordinator_url}"
+    )
+
+    ticks_done = 0
+    total_exec = 0
+    total_ver = 0
+    try:
+        while max_ticks == 0 or ticks_done < max_ticks:
+            summary = worker.run_once()
+            ticks_done += 1
+            total_exec += summary.units_executed
+            total_ver += summary.units_verified
+            if summary.units_executed or summary.units_verified:
+                console.print(
+                    f"tick={ticks_done} executed={summary.units_executed} "
+                    f"verified={summary.units_verified} "
+                    f"conditions_ok={summary.conditions_satisfied}"
+                )
+            if max_ticks == 0 or ticks_done < max_ticks:
+                _time.sleep(poll_interval_s)
+    except KeyboardInterrupt:
+        report = worker.withdraw(reason="owner_keyboard_interrupt")
+        console.print(
+            f"[yellow]Withdrawn locally:[/yellow] stop_delay_ms={report.stop_delay_ms:.2f}, "
+            f"within_policy={report.within_policy_bound}, "
+            f"requeued={len(report.requeued_units)}"
+        )
+    finally:
+        client.close()
+
+    console.print(
+        f"[cyan]Worker session complete:[/cyan] ticks={ticks_done}, "
+        f"total_executed={total_exec}, total_verified={total_ver}"
+    )
+
+
 @release_app.command("list")
 def release_list() -> None:
     """List model-release proposals and their state-machine status."""
@@ -1457,6 +1565,239 @@ def release_verify_bundle(
             f"[red]INVALID bundle '{ver.release_id}':[/red] {', '.join(ver.errors)}"
         )
         raise typer.Exit(code=1)
+
+
+@release_app.command("reproduce-bundle")
+def release_reproduce_bundle(
+    bundle_path: Annotated[Path, typer.Argument(help="Owner A's Evaluated bundle JSON path.")],
+    reproducer_id: Annotated[
+        str,
+        typer.Option(
+            help="Distinct Owner B reproducer ID (must differ from proposer/verifier)."
+        ),
+    ],
+    out_bundle: Annotated[
+        Path, typer.Option(help="Destination path for the co-signed Reproduced bundle JSON.")
+    ],
+    peer_url: Annotated[
+        list[str] | None,
+        typer.Option("--peer-url", help="Peer node URL(s) serving /api/p2p/artifacts (no HF Hub)."),
+    ] = None,
+    artifact_dir: Annotated[
+        Path | None,
+        typer.Option(help="Local adapter directory (alternative to --peer-url P2P pull)."),
+    ] = None,
+    suite: Annotated[str, typer.Option(help="Benchmark suite matching contract.")] = (
+        "claim_verification_v1"
+    ),
+    backend: Annotated[
+        str, typer.Option(help="Inference backend: mlx | ollama | mock | openai-compat.")
+    ] = "mlx",
+    model_ref: Annotated[
+        str, typer.Option(help="Base model reference matching baseline.")
+    ] = "mlx-community/Qwen2.5-1.5B-Instruct-4bit",
+    protocol: Annotated[
+        Path, typer.Option(help="Base control protocol YAML.")
+    ] = Path("configs/protocols/claim_control.yaml"),
+    import_bundle: Annotated[
+        bool, typer.Option("--import", help="Import co-signed bundle into ReleaseController.")
+    ] = False,
+    auto_evolve: Annotated[
+        bool,
+        typer.Option("--auto-evolve", help="Auto-promote if reproduction passes all criteria."),
+    ] = False,
+    base_url: Annotated[str | None, typer.Option()] = None,
+    seed: Annotated[int, typer.Option()] = 42,
+) -> None:
+    """Pull adapter P2P, run blind held-out reproduction, co-sign with new Ed25519 key & import."""
+    from siri.release.bundle import load_release_bundle
+    from siri.release.reproduce import reproduce_and_cosign_bundle
+
+    settings = get_settings()
+    bundle = load_release_bundle(bundle_path)
+    ctrl_proto = load_protocol(protocol)
+    reproducer_kp = Ed25519KeyPair(key_id=reproducer_id)
+    base_be = create_backend(backend, settings=settings, base_url=base_url)
+
+    def _adapter_factory(resolved_dir: Path) -> tuple[InferenceBackend, str]:
+        if backend == "mock":
+            return (
+                create_backend("mock", settings=settings, options={"profile": "specialized"}),
+                f"{model_ref}::{resolved_dir}",
+            )
+        be = create_backend(
+            backend,
+            settings=settings,
+            base_url=base_url,
+            options={"adapter_path": str(resolved_dir)},
+        )
+        ref = f"{model_ref}::{resolved_dir}" if backend == "mlx" else model_ref
+        return be, ref
+
+    ctrl = ReleaseController(settings.resolved_database_url()) if import_bundle else None
+    try:
+        res = reproduce_and_cosign_bundle(
+            bundle=bundle,
+            reproducer_keypair=reproducer_kp,
+            benchmarks_dir=settings.benchmarks_dir,
+            suite=suite,
+            control_protocol=ctrl_proto,
+            base_backend=base_be,
+            base_model_ref=model_ref,
+            adapter_backend_factory=_adapter_factory,
+            out_bundle_path=out_bundle,
+            peer_urls=list(peer_url) if peer_url else None,
+            artifact_dir=artifact_dir,
+            controller=ctrl,
+            auto_evolve=auto_evolve,
+            seed=seed,
+        )
+    finally:
+        base_be.close()
+
+    status_color = "green" if res.passed_all_criteria else "red"
+    console.print(
+        f"[{status_color}]Cross-owner reproduction complete[/{status_color}]: "
+        f"reproducer={res.reproducer_id} | base={res.base_accuracy:.1%} -> "
+        f"cand={res.candidate_accuracy:.1%} (delta={res.accuracy_delta:+.4f}, "
+        f"brier_delta={res.brier_delta:+.4f}, fabs={res.fabrication_count}) | "
+        f"passed={res.passed_all_criteria}"
+    )
+    console.print(f"Co-signed bundle saved: {res.output_bundle_path}")
+    if res.import_result is not None:
+        console.print(
+            f"[cyan]ReleaseController:[/cyan] state={res.import_result.final_state}, "
+            f"auto_evolved={res.import_result.auto_evolved}, "
+            f"baseline={res.import_result.accepted_baseline_version or '-'}"
+        )
+
+
+@observe_app.command("commit-pump-prediction")
+def observe_commit_pump_prediction(
+    trial_id: Annotated[str, typer.Option(help="Unique physical bench trial ID.")],
+    meets_threshold: Annotated[
+        bool,
+        typer.Option(
+            "--meets-threshold/--below-threshold",
+            help="Pre-committed binary prediction: will pump deliver >= threshold L in 30s?",
+        ),
+    ],
+    confidence: Annotated[float, typer.Option(help="Pre-committed probability (0.0-1.0).")],
+    sensor_db: Annotated[float, typer.Option(help="Phone microphone acoustic reading (dB SPL).")],
+    sensor_kpa: Annotated[float, typer.Option(help="Outlet pressure gauge reading (kPa).")],
+    site_id: Annotated[str, typer.Option(help="Physical bench site identifier.")] = "bench-pad-1",
+    model_id: Annotated[str, typer.Option(help="Predictor model or operator ID.")] = (
+        "gemma4-e2b-physical-v1"
+    ),
+    sensor_contributor: Annotated[
+        str, typer.Option(help="Owner/contributor who recorded pre-reveal sensors.")
+    ] = "owner-a-sensors",
+    threshold_litres: Annotated[float, typer.Option(help="Delivery threshold in litres.")] = 1.0,
+    reasoning: Annotated[str, typer.Option(help="Concise pre-reveal rationale.")] = (
+        "Acoustic motor signature and outlet pressure indicate steady delivery."
+    ),
+) -> None:
+    """Step 1 of a real physical bench trial: pre-commit prediction BEFORE measuring volume."""
+    settings = get_settings()
+    t0 = datetime.now(tz=UTC)
+    observations = [
+        PhysicalObservation(
+            observation_id=f"{trial_id}-audio",
+            subject=site_id,
+            quantity="acoustic_pressure",
+            value=sensor_db,
+            unit="dB_SPL",
+            instrument_id="phone-mic",
+            instrument_method="MEMS_microphone",
+            reading_kind="direct",
+            coordinate_frame="pump_pad_local",
+            sensor_position=(0.2, 0.0, 0.5),
+            observed_target="pump_motor_housing",
+            sample_start=t0,
+            sample_end=t0 + timedelta(seconds=30),
+            available_at=t0 + timedelta(seconds=30.5),
+            sampling_rate_hz=16000.0,
+            duration_s=30.0,
+            calibration_status="unknown",
+            origin_source_id=f"{sensor_contributor}-mic",
+            contributor_id=sensor_contributor,
+        ),
+        PhysicalObservation(
+            observation_id=f"{trial_id}-pressure",
+            subject=site_id,
+            quantity="fluid_pressure",
+            value=sensor_kpa,
+            unit="kPa",
+            instrument_id="outlet-pressure-gauge",
+            instrument_method="piezoresistive_gauge",
+            reading_kind="direct",
+            coordinate_frame="pump_pad_local",
+            sensor_position=(0.0, 0.5, 0.2),
+            observed_target="outlet_pipe",
+            sample_start=t0,
+            sample_end=t0 + timedelta(seconds=30),
+            available_at=t0 + timedelta(seconds=30.5),
+            duration_s=30.0,
+            calibration_status="calibrated",
+            origin_source_id=f"{sensor_contributor}-gauge",
+            contributor_id=sensor_contributor,
+        ),
+    ]
+    pred = PreCommittedPrediction(
+        model_id=model_id,
+        meets_threshold=meets_threshold,
+        confidence=confidence,
+        cited_observation_ids=[o.observation_id for o in observations],
+        committed_at=t0 + timedelta(seconds=31),
+        reasoning=reasoning,
+    )
+    ctrl = PhysicalTrialController(settings.resolved_database_url())
+    rec = ctrl.commit_prediction(
+        trial_id=trial_id,
+        site_id=site_id,
+        question=f"Did pump at {site_id} deliver >= {threshold_litres} L in 30 s?",
+        threshold_value=threshold_litres,
+        threshold_unit="L",
+        observations=observations,
+        prediction=pred,
+    )
+    console.print(
+        f"[green]Pre-committed physical trial '{rec.trial_id}'[/green]: "
+        f"state={rec.state}, meets_threshold={rec.predicted_meets_threshold}, "
+        f"confidence={rec.predicted_confidence:.2f}, committed_at={rec.committed_at}"
+    )
+
+
+@observe_app.command("reveal-pump-outcome")
+def observe_reveal_pump_outcome(
+    trial_id: Annotated[str, typer.Option(help="Previously pre-committed trial ID.")],
+    measured_litres: Annotated[float, typer.Option(help="Graduated container reading (L).")],
+    uncertainty_litres: Annotated[
+        float, typer.Option(help="Measurement uncertainty (+/- L).")
+    ] = 0.02,
+    measurer_id: Annotated[
+        str,
+        typer.Option(help="Independent measurer ID (must differ from sensor contributor)."),
+    ] = "owner-b-bench",
+) -> None:
+    """Step 2 of a real physical bench trial: reveal graduated container volume & score Brier."""
+    settings = get_settings()
+    ctrl = PhysicalTrialController(settings.resolved_database_url())
+    outcome = PhysicalOutcomeReading(
+        measured_value=measured_litres,
+        uncertainty=uncertainty_litres,
+        unit="L",
+        instrument_id="graduated-container-2L",
+        contributor_id=measurer_id,
+        revealed_at=datetime.now(tz=UTC) + timedelta(seconds=60),
+    )
+    ev = ctrl.reveal_outcome(trial_id=trial_id, outcome=outcome)
+    console.print(
+        f"[cyan]Physical Bench Trial '{ev.trial_id}'[/cyan]: "
+        f"state={ev.state}, outcome={ev.outcome_status}, correct={ev.is_correct}, "
+        f"brier={ev.brier_score}, independent_roots={ev.audit.independent_root_sources}, "
+        f"fabrications={len(ev.fabricated_citations)}"
+    )
 
 
 @observe_app.command("simulate-pump")
@@ -2725,6 +3066,13 @@ def start_node_ui(
             help="Enable $0 AES-256-GCM encrypted transport over free public Nostr relays.",
         ),
     ] = False,
+    publish_artifact: Annotated[
+        list[Path] | None,
+        typer.Option(
+            "--publish-artifact",
+            help="Local adapter/model dir served content-addressed over /api/p2p/artifacts.",
+        ),
+    ] = None,
     execute_install: Annotated[bool, typer.Option("--execute-install")] = False,
 ) -> None:
     """Launch the zero-setup local node API & mobile-ready Opt-In Web UI."""
@@ -2760,8 +3108,14 @@ def start_node_ui(
         nostr_relays=nostr_list,
         nostr_keypair=nostr_kp,
         channel_key_hex=ch_key,
+        artifact_roots=list(publish_artifact) if publish_artifact else None,
     )
     console.print(f"[green]SIRI Zero-Setup Node UI:[/green] http://127.0.0.1:{port}")
+    for manifest in web_app.state.artifact_store.list_manifests():
+        console.print(
+            f"[cyan]Published P2P Artifact:[/cyan] {manifest.root_name} "
+            f"(tree_sha256={manifest.tree_sha256[:16]}..., files={manifest.file_count})"
+        )
     if nostr_list:
         console.print(
             f"[green]$0 Encrypted Nostr Relays Active:[/green] {', '.join(nostr_list)}"

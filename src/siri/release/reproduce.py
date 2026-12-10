@@ -1,0 +1,232 @@
+"""One-step cross-owner P2P adapter pull, independent blind reproduction & Ed25519 co-signing."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+
+from pydantic import BaseModel
+
+from siri.crypto_gate.primitives import Ed25519KeyPair
+from siri.eval.dataset import load_benchmark
+from siri.inference.base import InferenceBackend
+from siri.node.artifacts import ArtifactPullResult, pull_verified_artifact_from_peers
+from siri.node.p2p import SyncHttpClient
+from siri.release.bundle import (
+    BundleImportResult,
+    BundleIntegrityViolation,
+    SignedReleaseBundle,
+    attach_signed_reproduction,
+    compute_artifact_tree_sha256,
+    import_verified_bundle_into_controller,
+    save_release_bundle,
+    verify_signed_release_bundle,
+)
+from siri.release.schema import FrozenCandidate, FrozenTestContract, ReleaseVerificationReport
+from siri.release.state_machine import ReleaseController
+from siri.self_improve.claim_eval import aggregate_claim_metrics
+from siri.self_improve.guardrails import evaluate_claim_item
+from siri.specialization.protocols import ProtocolSpec
+
+
+class CrossOwnerReproductionResult(BaseModel):
+    """Complete record of an independent second owner reproducing and co-signing a release."""
+
+    release_id: str
+    reproducer_id: str
+    reproducer_pubkey_hex: str
+    adapter_dir: str
+    adapter_tree_sha256: str
+    pulled_from_peer: str | None = None
+    protected_dataset_sha256: str
+    base_accuracy: float
+    candidate_accuracy: float
+    accuracy_delta: float
+    brier_delta: float
+    fabrication_count: int
+    passed_all_criteria: bool
+    output_bundle_path: str
+    import_result: BundleImportResult | None = None
+
+
+def reproduce_and_cosign_bundle(
+    *,
+    bundle: SignedReleaseBundle,
+    reproducer_keypair: Ed25519KeyPair,
+    benchmarks_dir: Path,
+    suite: str,
+    control_protocol: ProtocolSpec,
+    base_backend: InferenceBackend,
+    base_model_ref: str,
+    adapter_backend_factory: Callable[[Path], tuple[InferenceBackend, str]],
+    out_bundle_path: Path,
+    peer_urls: list[str] | None = None,
+    artifact_dir: Path | None = None,
+    adapter_dest_dir: Path | None = None,
+    peer_client_factory: Callable[[str], SyncHttpClient] | None = None,
+    use_posthoc_guardrail: bool = True,
+    controller: ReleaseController | None = None,
+    auto_evolve: bool = False,
+    seed: int = 42,
+) -> CrossOwnerReproductionResult:
+    """Pull/verify adapter, run blind held-out reproduction, co-sign, and optionally import."""
+    pre_check = verify_signed_release_bundle(bundle)
+    if not pre_check.valid:
+        raise BundleIntegrityViolation(
+            f"Incoming release bundle failed verification before reproduction: {pre_check.errors}"
+        )
+    if bundle.test_contract_envelope is None or bundle.candidate_envelope is None:
+        raise BundleIntegrityViolation("Bundle must have frozen test contract and candidate.")
+    if bundle.evaluation_envelope is None:
+        raise BundleIntegrityViolation(
+            "Bundle must be at stage 'Evaluated' before independent reproduction."
+        )
+
+    contract = FrozenTestContract.model_validate(
+        bundle.test_contract_envelope.payload.get("contract")
+    )
+    candidate = FrozenCandidate.model_validate(
+        bundle.candidate_envelope.payload.get("candidate")
+    )
+
+    # 1. Obtain & SHA-256 verify the exact candidate adapter directory (P2P or local)
+    pulled_from: str | None = None
+    pull_res: ArtifactPullResult | None = None
+    if peer_urls:
+        dest = adapter_dest_dir or (
+            out_bundle_path.parent / f"repro_adapter_{candidate.artifact_sha256[:12]}"
+        )
+        pull_res = pull_verified_artifact_from_peers(
+            expected_tree_sha256=candidate.artifact_sha256,
+            peer_urls=peer_urls,
+            dest_dir=dest,
+            client_factory=peer_client_factory,
+        )
+        resolved_adapter_dir = Path(pull_res.destination_dir)
+        pulled_from = pull_res.source_peer
+    elif artifact_dir is not None:
+        manifest = compute_artifact_tree_sha256(artifact_dir)
+        if manifest.tree_sha256 != candidate.artifact_sha256:
+            raise BundleIntegrityViolation(
+                f"Local artifact tree SHA-256 ({manifest.tree_sha256}) does not match "
+                f"frozen candidate SHA-256 ({candidate.artifact_sha256})."
+            )
+        resolved_adapter_dir = artifact_dir
+    else:
+        raise ValueError("Provide either peer_urls (P2P pull) or artifact_dir (local disk).")
+
+    # 2. Load and SHA-256 verify the identical blind held_out dataset
+    held_out = load_benchmark(benchmarks_dir, suite=suite, split="held_out")
+    if held_out.sha256 != contract.protected_dataset_sha256:
+        raise BundleIntegrityViolation(
+            f"Protected held_out SHA-256 mismatch: local={held_out.sha256} vs "
+            f"contract={contract.protected_dataset_sha256}."
+        )
+
+    # 3. Independently run base control vs candidate adapter on Owner B's hardware
+    base_traces = [
+        evaluate_claim_item(
+            item=item,
+            backend=base_backend,
+            model_ref=base_model_ref,
+            system_prompt=control_protocol.system_prompt,
+            temperature=0.0,
+            seed=seed,
+            use_guardrail=False,
+        )
+        for item in held_out.items
+    ]
+    base_metrics = aggregate_claim_metrics(
+        lever_name="repro_base_control",
+        dataset_split=held_out.split,
+        dataset_sha256=held_out.sha256,
+        traces=base_traces,
+    )
+
+    cand_backend, cand_model_ref = adapter_backend_factory(resolved_adapter_dir)
+    try:
+        cand_traces = [
+            evaluate_claim_item(
+                item=item,
+                backend=cand_backend,
+                model_ref=cand_model_ref,
+                system_prompt=control_protocol.system_prompt,
+                temperature=0.0,
+                seed=seed,
+                use_guardrail=use_posthoc_guardrail,
+                inject_pre_audit=False,
+                max_revisions=1,
+            )
+            for item in held_out.items
+        ]
+    finally:
+        cand_backend.close()
+
+    cand_metrics = aggregate_claim_metrics(
+        lever_name="repro_candidate",
+        dataset_split=held_out.split,
+        dataset_sha256=held_out.sha256,
+        traces=cand_traces,
+    )
+
+    acc_delta = round(cand_metrics.accuracy - base_metrics.accuracy, 4)
+    brier_delta = round(cand_metrics.brier_score - base_metrics.brier_score, 4)
+    passed = (
+        acc_delta >= contract.min_accuracy_gain
+        and brier_delta <= contract.max_brier_increase
+        and cand_metrics.fabrication_count <= contract.max_fabrication_count
+        and cand_metrics.median_latency_ms <= contract.max_latency_ms
+        and not cand_metrics.over_unresolved_gaming_flagged
+    )
+
+    repro_report = ReleaseVerificationReport(
+        reporter_id=reproducer_keypair.key_id,
+        role="reproducer",
+        candidate_version=candidate.candidate_version,
+        candidate_artifact_sha256=candidate.artifact_sha256,
+        baseline_version=contract.baseline_version,
+        protected_dataset_sha256=contract.protected_dataset_sha256,
+        scoring_version=contract.scoring_version,
+        accuracy_delta=acc_delta,
+        brier_delta=brier_delta,
+        max_observed_domain_regression=0.0,
+        median_latency_ms=cand_metrics.median_latency_ms,
+        fabrication_count=cand_metrics.fabrication_count,
+        failed_mandatory_tests=[],
+        passed_all_criteria=passed,
+    )
+
+    # 4. Co-sign with Owner B's independent Ed25519 keypair & persist bundle
+    completed_bundle = attach_signed_reproduction(
+        bundle,
+        reproducer_keypair=reproducer_keypair,
+        report=repro_report,
+    )
+    saved_path = save_release_bundle(completed_bundle, out_bundle_path)
+
+    import_res: BundleImportResult | None = None
+    if controller is not None:
+        import_res = import_verified_bundle_into_controller(
+            controller,
+            completed_bundle,
+            artifact_dir=resolved_adapter_dir,
+            auto_evolve=auto_evolve,
+        )
+
+    return CrossOwnerReproductionResult(
+        release_id=completed_bundle.release_id,
+        reproducer_id=reproducer_keypair.key_id,
+        reproducer_pubkey_hex=reproducer_keypair.public_key_hex,
+        adapter_dir=str(resolved_adapter_dir),
+        adapter_tree_sha256=candidate.artifact_sha256,
+        pulled_from_peer=pulled_from,
+        protected_dataset_sha256=held_out.sha256,
+        base_accuracy=base_metrics.accuracy,
+        candidate_accuracy=cand_metrics.accuracy,
+        accuracy_delta=acc_delta,
+        brier_delta=brier_delta,
+        fabrication_count=cand_metrics.fabrication_count,
+        passed_all_criteria=passed,
+        output_bundle_path=str(saved_path),
+        import_result=import_res,
+    )
