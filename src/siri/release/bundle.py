@@ -26,7 +26,7 @@ from siri.crypto_gate.primitives import (
     canonical_json_bytes,
     verify_signed_envelope,
 )
-from siri.provenance import sha256_bytes, sha256_file, utc_now
+from siri.provenance import sha256_bytes, utc_now
 from siri.release.schema import (
     FrozenCandidate,
     FrozenTestContract,
@@ -41,60 +41,86 @@ class BundleIntegrityViolation(PermissionError):
 
 
 class ArtifactFileDigest(BaseModel):
-    """Deterministic digest entry for one file inside a candidate artifact tree."""
+    """Deterministic multi-hash digest entry for one file inside a candidate artifact tree."""
 
     relative_path: str
     size_bytes: int
     sha256: str
+    sha3_256: str | None = None
+    blake2b_256: str | None = None
 
 
 class ArtifactTreeManifest(BaseModel):
-    """Content-addressed manifest of a candidate artifact file or adapter directory."""
+    """Content-addressed multi-hash manifest (SHA-256 + SHA3-256 + BLAKE2b-256) of an artifact."""
 
     root_name: str
     file_count: int
     total_bytes: int
     files: list[ArtifactFileDigest] = Field(default_factory=list)
     tree_sha256: str
+    tree_sha3_256: str | None = None
+    tree_blake2b_256: str | None = None
 
 
 def compute_artifact_tree_sha256(path: Path) -> ArtifactTreeManifest:
-    """Compute a deterministic SHA-256 manifest over a single artifact file or directory tree."""
+    """Compute a deterministic 3-family multi-hash manifest over a file or directory tree."""
     if not path.exists():
         raise FileNotFoundError(f"Candidate artifact path not found: {path}")
 
+    from siri.crypto_gate.post_quantum import compute_multihash_bytes, compute_multihash_file
+
     entries: list[ArtifactFileDigest] = []
     if path.is_file():
+        mh = compute_multihash_file(path)
         entries.append(
             ArtifactFileDigest(
                 relative_path=path.name,
                 size_bytes=path.stat().st_size,
-                sha256=sha256_file(path),
+                sha256=mh.sha256,
+                sha3_256=mh.sha3_256,
+                blake2b_256=mh.blake2b_256,
             )
         )
     else:
         for child in sorted(p for p in path.rglob("*") if p.is_file()):
             rel = child.relative_to(path).as_posix()
+            mh = compute_multihash_file(child)
             entries.append(
                 ArtifactFileDigest(
                     relative_path=rel,
                     size_bytes=child.stat().st_size,
-                    sha256=sha256_file(child),
+                    sha256=mh.sha256,
+                    sha3_256=mh.sha3_256,
+                    blake2b_256=mh.blake2b_256,
                 )
             )
 
     if not entries:
         raise ValueError(f"Candidate artifact directory '{path}' contains no files.")
 
-    canonical = canonical_json_bytes(
-        {"files": [e.model_dump() for e in entries]}
+    # Preserve tree_sha256 bit-for-bit with previously signed cross-owner bundles
+    canonical_sha2 = canonical_json_bytes(
+        {
+            "files": [
+                {
+                    "relative_path": e.relative_path,
+                    "size_bytes": e.size_bytes,
+                    "sha256": e.sha256,
+                }
+                for e in entries
+            ]
+        }
     )
+    canonical_full = canonical_json_bytes({"files": [e.model_dump() for e in entries]})
+    tree_mh = compute_multihash_bytes(canonical_full)
     return ArtifactTreeManifest(
         root_name=path.name,
         file_count=len(entries),
         total_bytes=sum(e.size_bytes for e in entries),
         files=entries,
-        tree_sha256=sha256_bytes(canonical),
+        tree_sha256=sha256_bytes(canonical_sha2),
+        tree_sha3_256=tree_mh.sha3_256,
+        tree_blake2b_256=tree_mh.blake2b_256,
     )
 
 

@@ -50,12 +50,26 @@ class MLXBackend(InferenceBackend):
 
     name = "mlx"
 
-    def __init__(self, adapter_path: str | None = None) -> None:
+    def __init__(
+        self,
+        adapter_path: str | None = None,
+        mirror_dirs: list[Path] | None = None,
+    ) -> None:
         self.adapter_path = adapter_path
+        self.mirror_dirs = mirror_dirs
         self._cache: dict[tuple[str, str | None], tuple[Any, Any]] = {}
 
+    def _resolve_ref(self, ref: str) -> str:
+        if ref.startswith("siri-sha256://"):
+            from siri.specialization.trainer import resolve_offline_model_ref
+
+            return resolve_offline_model_ref(ref, local_mirror_dirs=self.mirror_dirs)
+        return ref
+
     def _load(self, base_ref: str, adapter_path: str | None) -> tuple[Any, Any]:
-        key = (base_ref, adapter_path)
+        resolved_base = self._resolve_ref(base_ref)
+        resolved_adapter = self._resolve_ref(adapter_path) if adapter_path else None
+        key = (resolved_base, resolved_adapter)
         if key in self._cache:
             return self._cache[key]
         try:
@@ -66,24 +80,26 @@ class MLXBackend(InferenceBackend):
             ) from exc
 
         load_kwargs: dict[str, Any] = {}
-        if adapter_path:
-            load_kwargs["adapter_path"] = adapter_path
-        loaded = mlx_lm.load(base_ref, **load_kwargs)
+        if resolved_adapter:
+            load_kwargs["adapter_path"] = resolved_adapter
+        loaded = mlx_lm.load(resolved_base, **load_kwargs)
         model, tokenizer = loaded[0], loaded[1]
         self._cache[key] = (model, tokenizer)
         return model, tokenizer
 
     def get_model_provenance(self, model_ref: str) -> dict[str, Any]:
         base_ref, adapter = _parse_model_and_adapter(model_ref, self.adapter_path)
-        ad_digest = _adapter_digest(adapter)
+        resolved_base = self._resolve_ref(base_ref)
+        resolved_adapter = self._resolve_ref(adapter) if adapter else None
+        ad_digest = _adapter_digest(resolved_adapter)
         digest = (
-            sha256_bytes(f"{base_ref}::{ad_digest}".encode())
+            sha256_bytes(f"{resolved_base}::{ad_digest}".encode())
             if ad_digest
-            else sha256_bytes(base_ref.encode())
+            else sha256_bytes(resolved_base.encode())
         )
         return {
-            "model_ref": base_ref,
-            "adapter_path": adapter,
+            "model_ref": resolved_base,
+            "adapter_path": resolved_adapter,
             "adapter_sha256": ad_digest,
             "backend": self.name,
             "digest": digest,

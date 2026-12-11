@@ -58,17 +58,54 @@ def _missing_modules(modules: list[str]) -> list[str]:
     return [mod for mod in modules if importlib.util.find_spec(mod) is None]
 
 
-def build_training_command(config: TrainingConfig) -> list[str]:
+def resolve_offline_model_ref(
+    model_ref: str,
+    *,
+    local_mirror_dirs: list[Path] | None = None,
+) -> str:
+    """Resolve `siri-sha256://<tree_sha256>` against local verified mirrors with zero DNS."""
+    prefix = "siri-sha256://"
+    if not model_ref.startswith(prefix):
+        return model_ref
+    target_sha = model_ref[len(prefix) :].strip()
+    search_roots = local_mirror_dirs or [Path("artifacts/mirrors"), Path("artifacts/adapters")]
+    from siri.release.bundle import compute_artifact_tree_sha256
+
+    for root in search_roots:
+        if not root.exists():
+            continue
+        direct = root / target_sha
+        candidates = [direct] if direct.exists() else [p for p in root.iterdir() if p.is_dir()]
+        for cand in candidates:
+            try:
+                if compute_artifact_tree_sha256(cand).tree_sha256 == target_sha:
+                    return str(cand.resolve())
+            except Exception:
+                continue
+    raise FileNotFoundError(
+        f"Offline content-addressed model '{model_ref}' not found in local mirrors "
+        f"{[str(r) for r in search_roots]}; pull from a surviving P2P peer first."
+    )
+
+
+def build_training_command(
+    config: TrainingConfig,
+    *,
+    local_mirror_dirs: list[Path] | None = None,
+) -> list[str]:
     """Construct the reproducible CLI command for the chosen LoRA trainer."""
     hp = config.hyperparameters
+    resolved_model = resolve_offline_model_ref(
+        config.base_model_ref,
+        local_mirror_dirs=local_mirror_dirs,
+    )
     if config.trainer == "mlx_lora":
         cmd = [
             sys.executable,
             "-m",
-            "mlx_lm",
-            "lora",
+            "mlx_lm.lora",
             "--model",
-            config.base_model_ref,
+            resolved_model,
             "--train",
             "--data",
             str(config.dataset_dir),
@@ -91,6 +128,9 @@ def build_training_command(config: TrainingConfig) -> list[str]:
             cmd.append("--grad-checkpoint")
         if hp.get("mask_prompt", False):
             cmd.append("--mask-prompt")
+        resume_file = hp.get("resume_adapter_file")
+        if resume_file:
+            cmd.extend(["--resume-adapter-file", str(resume_file)])
         return cmd
 
     # PyTorch / PEFT QLoRA runner script invocation
@@ -99,7 +139,7 @@ def build_training_command(config: TrainingConfig) -> list[str]:
         "-m",
         "siri.specialization.peft_runner",
         "--model",
-        config.base_model_ref,
+        resolved_model,
         "--dataset-dir",
         str(config.dataset_dir),
         "--output-dir",

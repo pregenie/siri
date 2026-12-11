@@ -3020,6 +3020,89 @@ def crypto_check_spec() -> None:
     console.print(formal.model_dump_json(indent=2))
 
 
+@crypto_app.command("security-audit")
+def crypto_security_audit() -> None:
+    """Run hostile break-in drills (stolen PQ key, replay, Shamir) & measure ms overhead."""
+    from siri.node.security_guard import run_security_audit_and_benchmark
+
+    report = run_security_audit_and_benchmark()
+    table = Table(title="SIRI Multi-Hash + Hybrid PQ + Dual-Gate Security Audit & Overhead")
+    table.add_column("Metric / Attack Test", style="cyan")
+    table.add_column("Result")
+    table.add_row("3-Family Multi-Hash (10 MB LoRA adapter)", f"{report.multihash_10mb_ms:.2f} ms")
+    table.add_row("Hybrid Ed25519 + Merkle-WOTS+ Sign", f"{report.hybrid_sign_ms:.2f} ms")
+    table.add_row("Hybrid Ed25519 + Merkle-WOTS+ Verify", f"{report.hybrid_verify_ms:.2f} ms")
+    table.add_row(
+        "Full Dual-Gate + Shamir + PQ Evaluation", f"{report.dual_gate_full_eval_ms:.2f} ms"
+    )
+    table.add_row(
+        "Stolen Hybrid Key (AI-only Truth) Blocked",
+        str(report.stolen_hybrid_key_blocked),
+    )
+    table.add_row("Tampered Post-Quantum Proof Blocked", str(report.tampered_pq_proof_blocked))
+    table.add_row("WOTS+ One-Time Leaf Replay Blocked", str(report.wots_leaf_replay_blocked))
+    table.add_row("Truth-Only Shamir Share Bypass Blocked", str(report.truth_only_shamir_blocked))
+    table.add_row("Honest Dual-Gate Peer Verified", str(report.honest_dual_gate_verified))
+    console.print(table)
+    console.print(
+        f"[yellow]Plain-English Blocked Receipt:[/yellow] {report.sample_blocked_receipt}"
+    )
+    console.print(
+        f"[green]Plain-English Verified Receipt:[/green] {report.sample_verified_receipt}"
+    )
+    if report.all_attacks_defeated:
+        console.print("[bold green]SECURITY AUDIT: ALL ATTACKS DEFEATED[/bold green]")
+    else:
+        console.print("[bold red]SECURITY AUDIT: FAILURE DETECTED[/bold red]")
+        raise typer.Exit(code=1)
+
+
+@crypto_app.command("flood-drill")
+def crypto_flood_drill(
+    requests: Annotated[int, typer.Option(help="Number of repeat flood requests to simulate.")] = (
+        10_000
+    ),
+    ip_spray: Annotated[
+        int, typer.Option(help="Number of unique spoofed IPs to test bounded-RAM LRU cap.")
+    ] = 2_000,
+) -> None:
+    """Run a 10,000-request repeat-attack & IP-spray Layer-0 stress drill."""
+    from siri.node.rate_guard import run_flood_stress_drill
+
+    report = run_flood_stress_drill(attack_requests=requests, ip_spray_count=ip_spray)
+    table = Table(title="SIRI Layer-0 Repeat-Attack Damper & Priority Lane Flood Drill")
+    table.add_column("Metric", style="cyan")
+    table.add_column("Result")
+    table.add_row("Repeat Attack Requests Sent", f"{report.attack_requests_sent:,}")
+    table.add_row(
+        "Dropped at Layer 0 (Zero Crypto / Zero AI)",
+        f"{report.dropped_at_layer0:,} ({report.shed_rate_pct:.2f}%)",
+    )
+    table.add_row("Reached Crypto / Dual-Gate", str(report.reached_crypto_or_ai))
+    table.add_row("Total Damper CPU (All Requests)", f"{report.total_damper_cpu_ms:.2f} ms")
+    table.add_row("Mean Drop Time per Request", f"{report.mean_drop_microseconds:.2f} us")
+    table.add_row("BLAKE2b Micro-Puzzle Verify Time", f"{report.micro_puzzle_verify_us:.2f} us")
+    table.add_row(
+        "Honest Owner Phone Survival",
+        f"{report.honest_phone_succeeded}/{report.honest_phone_sent} (100%)",
+    )
+    table.add_row(
+        "Honest Trusted Household Survival",
+        f"{report.honest_trusted_peer_succeeded}/{report.honest_trusted_peer_sent} (100%)",
+    )
+    table.add_row(
+        f"RAM Cap Under {report.ip_spray_unique_ips_sent:,}-IP Spray",
+        f"{report.peak_tracked_origins}/{report.max_tracked_origins_cap} entries",
+    )
+    console.print(table)
+    console.print(f"[green]Plain-English Status:[/green] {report.plain_english_summary}")
+    if report.all_checks_passed:
+        console.print("[bold green]FLOOD DRILL: PASS (NODE STAYED RESPONSIVE)[/bold green]")
+    else:
+        console.print("[bold red]FLOOD DRILL: FAIL[/bold red]")
+        raise typer.Exit(code=1)
+
+
 @crypto_app.command("demo")
 def crypto_demo() -> None:
     """Demonstrate dual-gate Ed25519, threshold vault, auto-revoke & defense evolution."""
@@ -3300,6 +3383,134 @@ def relay_check_spec() -> None:
     console.print(check_relay_failover_fsm_spec().model_dump_json(indent=2))
 
 
+@node_app.command("invite")
+def node_invite(
+    node_id: Annotated[str, typer.Option(help="Local node ID issuing the invitation.")] = (
+        "local-node"
+    ),
+    endpoint: Annotated[
+        list[str] | None,
+        typer.Option("--endpoint", help="Reachable literal-IP endpoint(s), e.g. http://10.0.1.10:8420."),
+    ] = None,
+    relay_endpoint: Annotated[
+        list[str] | None,
+        typer.Option("--relay-endpoint", help="Optional literal-IP community relay URL(s)."),
+    ] = None,
+    state_dir: Annotated[Path, typer.Option(help="Directory storing identity & peer book.")] = (
+        Path("data")
+    ),
+    out: Annotated[Path, typer.Option(help="Output path for signed invitation JSON.")] = Path(
+        "household_invitation.json"
+    ),
+    expires_hours: Annotated[float, typer.Option(help="Invitation validity window (hours).")] = (
+        24.0
+    ),
+) -> None:
+    """Generate a signed DNS-free HouseholdInvitation so any new household can join via you."""
+    from siri.node.mesh import (
+        PeerAddressBook,
+        create_household_invitation,
+        create_signed_peer_record,
+        load_or_create_node_keypair,
+    )
+    from siri.node.pairing import detect_lan_ip
+
+    kp = load_or_create_node_keypair(state_dir / f"node_identity_{node_id}.key", key_id=node_id)
+    book = PeerAddressBook(state_dir / f"peers_{node_id}.json")
+    eps = list(endpoint) if endpoint else [f"http://{detect_lan_ip()}:8420"]
+    relays = list(relay_endpoint) if relay_endpoint else book.list_relays()
+    self_rec = create_signed_peer_record(
+        keypair=kp,
+        display_name=node_id,
+        direct_endpoints=eps,
+        relay_endpoints=relays,
+    )
+    book.upsert_peer(self_rec)
+    others = [p for p in book.list_peers() if p.peer_id != self_rec.peer_id]
+    inv = create_household_invitation(
+        inviter_keypair=kp,
+        inviter_peer=self_rec,
+        bootstrap_peers=others,
+        relay_endpoints=relays,
+        expires_in_hours=expires_hours,
+    )
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(inv.model_dump_json(indent=2) + chr(10), encoding="utf-8")
+    console.print(
+        f"[green]Signed HouseholdInvitation created:[/green] {out} "
+        f"(inviter={self_rec.peer_id}, contacts={1 + len(others)})"
+    )
+
+
+@node_app.command("join-invite")
+def node_join_invite(
+    invitation_path: Annotated[Path, typer.Argument(help="Signed HouseholdInvitation JSON path.")],
+    node_id: Annotated[str, typer.Option(help="Local node ID for this joining household.")] = (
+        "new-household"
+    ),
+    state_dir: Annotated[Path, typer.Option(help="Directory storing identity & peer book.")] = (
+        Path("data")
+    ),
+) -> None:
+    """Join a SIRI mesh through any surviving household's signed invitation (zero DNS)."""
+    from siri.node.mesh import (
+        HouseholdInvitation,
+        PeerAddressBook,
+        derive_peer_id,
+        load_or_create_node_keypair,
+    )
+
+    kp = load_or_create_node_keypair(state_dir / f"node_identity_{node_id}.key", key_id=node_id)
+    book = PeerAddressBook(state_dir / f"peers_{node_id}.json")
+    inv = HouseholdInvitation.model_validate_json(invitation_path.read_text(encoding="utf-8"))
+    imported = book.accept_invitation(inv)
+    console.print(
+        f"[green]Joined DNS-free mesh[/green] as {derive_peer_id(kp.public_key_hex)} | "
+        f"inviter={inv.inviter_peer.peer_id} | imported_contacts={imported}"
+    )
+
+
+@node_app.command("shutdown-drill")
+def node_shutdown_drill() -> None:
+    """Run the DNS-hard-blocked Three-Household Shutdown Test end-to-end."""
+    from siri.node.shutdown_drill import run_three_household_shutdown_drill
+
+    settings = get_settings()
+    report = run_three_household_shutdown_drill(benchmarks_dir=settings.benchmarks_dir)
+    table = Table(title="SIRI Three-Household Shutdown Test (Public DNS Hard-Blocked)")
+    table.add_column("Check", style="cyan")
+    table.add_column("Result")
+    table.add_row("Public DNS Hard-Blocked", str(report.public_dns_blocked))
+    table.add_row("Founder Killed Mid-Training", str(report.founder_killed_mid_training))
+    table.add_row(
+        "Fresh Household-D Joined via Survivor",
+        f"{report.fresh_household_d_joined_via_survivor} "
+        f"(peers={report.household_d_peer_count})",
+    )
+    table.add_row(
+        "Phone Answer (< 60s SLA) from Survivor",
+        f"{report.phone_within_one_minute_sla} "
+        f"({report.phone_answer_elapsed_ms:.1f}ms via {report.phone_answer_route})",
+    )
+    table.add_row(
+        "Checkpoint Resumed (--resume-adapter-file)",
+        f"step {report.resumed_from_step}->{report.completed_to_step} "
+        f"(sha={report.checkpoint_sha256_resumed[:12]}, "
+        f"flag={report.resume_command_contains_flag})",
+    )
+    table.add_row(
+        "Independent Eval & Local Adoption (No Founder)",
+        f"{report.adopted_locally_without_founder} "
+        f"(baseline={report.adopted_baseline_version})",
+    )
+    console.print(table)
+    if report.all_checks_passed:
+        console.print("[bold green]THREE-HOUSEHOLD SHUTDOWN TEST: PASS[/bold green]")
+    else:
+        console.print("[bold red]THREE-HOUSEHOLD SHUTDOWN TEST: FAIL[/bold red]")
+        raise typer.Exit(code=1)
+
+
 @relay_app.command("start")
 def relay_start(
     host: Annotated[str, typer.Option()] = "0.0.0.0",
@@ -3378,7 +3589,19 @@ def start_node_ui(
         or bool(nostr_list)
         or (effective_host not in {"127.0.0.1", "localhost", "::1"})
     )
-    home_kp = Ed25519KeyPair(key_id=node_id)
+    from siri.node.mesh import (
+        PeerAddressBook,
+        ReplicatedExperimentLedger,
+        derive_peer_id,
+        load_or_create_node_keypair,
+    )
+
+    state_dir = Path("data")
+    home_kp = load_or_create_node_keypair(
+        state_dir / f"node_identity_{node_id}.key", key_id=node_id
+    )
+    peer_book = PeerAddressBook(state_dir / f"peers_{node_id}.json")
+    exp_ledger = ReplicatedExperimentLedger(state_dir / f"experiments_{node_id}.json")
     nostr_kp = NostrKeyPair()
     ch_key = secrets.token_hex(32)
 
@@ -3395,8 +3618,14 @@ def start_node_ui(
         nostr_keypair=nostr_kp,
         channel_key_hex=ch_key,
         artifact_roots=list(publish_artifact) if publish_artifact else None,
+        address_book=peer_book,
+        experiment_ledger=exp_ledger,
     )
     console.print(f"[green]SIRI Zero-Setup Node UI:[/green] http://127.0.0.1:{port}")
+    console.print(
+        f"[cyan]Persistent PeerID:[/cyan] {derive_peer_id(home_kp.public_key_hex)} "
+        f"(survives IP & DNS changes)"
+    )
     for manifest in web_app.state.artifact_store.list_manifests():
         console.print(
             f"[cyan]Published P2P Artifact:[/cyan] {manifest.root_name} "

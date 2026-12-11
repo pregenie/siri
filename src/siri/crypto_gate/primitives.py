@@ -22,6 +22,14 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 )
 from pydantic import BaseModel
 
+from siri.crypto_gate.post_quantum import (
+    MerkleWOTSKeyPair,
+    MultiHashCommitment,
+    PostQuantumSignature,
+    compute_multihash_bytes,
+    verify_multihash_bytes,
+    verify_pq_signature,
+)
 from siri.provenance import sha256_bytes
 
 # 127-bit Mersenne prime for exact Shamir Secret Sharing over GF(P)
@@ -33,13 +41,15 @@ class DualGateCoexistenceViolation(PermissionError):
 
 
 class SignedEnvelope(BaseModel):
-    """Content-addressed, Ed25519-signed canonical JSON envelope."""
+    """Content-addressed, multi-hash, hybrid Ed25519 + post-quantum signed canonical envelope."""
 
     signer_id: str
     public_key_hex: str
     payload: dict[str, Any]
     payload_sha256: str
     signature_hex: str
+    multihash: MultiHashCommitment | None = None
+    pq_signature: PostQuantumSignature | None = None
 
 
 def canonical_json_bytes(payload: dict[str, Any]) -> bytes:
@@ -48,12 +58,24 @@ def canonical_json_bytes(payload: dict[str, Any]) -> bytes:
 
 
 class Ed25519KeyPair:
-    """Local device Ed25519 signing identity (keys never leave the member's device)."""
+    """Local device signing identity supporting Ed25519 + optional hybrid Merkle-WOTS+ PQ key."""
 
-    def __init__(self, key_id: str, private_key: Ed25519PrivateKey | None = None) -> None:
+    def __init__(
+        self,
+        key_id: str,
+        private_key: Ed25519PrivateKey | None = None,
+        *,
+        pq_keypair: MerkleWOTSKeyPair | None = None,
+        enable_pq: bool = False,
+    ) -> None:
         self.key_id = key_id
         self._private_key = private_key or Ed25519PrivateKey.generate()
         self._public_key = self._private_key.public_key()
+        self._pq_keypair: MerkleWOTSKeyPair | None = (
+            pq_keypair
+            if pq_keypair is not None
+            else (MerkleWOTSKeyPair() if enable_pq else None)
+        )
 
     @property
     def public_key_hex(self) -> str:
@@ -63,36 +85,68 @@ class Ed25519KeyPair:
         )
         return raw.hex()
 
+    @property
+    def pq_root_hex(self) -> str | None:
+        return self._pq_keypair.root_hex if self._pq_keypair is not None else None
+
     def sign_payload(self, payload: dict[str, Any]) -> SignedEnvelope:
-        """Sign canonical JSON payload and return verifiable SignedEnvelope."""
+        """Sign canonical JSON with 3-family multi-hash, Ed25519, and optional PQ WOTS+."""
         raw = canonical_json_bytes(payload)
-        digest = sha256_bytes(raw)
+        mh = compute_multihash_bytes(raw)
         sig = self._private_key.sign(raw)
+        pq_sig: PostQuantumSignature | None = None
+        if self._pq_keypair is not None:
+            pq_sig = self._pq_keypair.sign_digest(mh.combined_digest_bytes())
         return SignedEnvelope(
             signer_id=self.key_id,
             public_key_hex=self.public_key_hex,
             payload=payload,
-            payload_sha256=digest,
+            payload_sha256=mh.sha256,
             signature_hex=sig.hex(),
+            multihash=mh,
+            pq_signature=pq_sig,
         )
 
 
 def verify_signed_envelope(
     envelope: SignedEnvelope,
     expected_public_key_hex: str | None = None,
+    *,
+    require_multihash: bool = False,
+    require_hybrid_pq: bool = False,
+    expected_pq_root_hex: str | None = None,
 ) -> bool:
-    """Verify Ed25519 signature and SHA-256 content integrity of a SignedEnvelope."""
+    """Verify Ed25519, 3-family multi-hash, and optional hybrid PQ signature integrity."""
     if expected_public_key_hex is not None and envelope.public_key_hex != expected_public_key_hex:
         return False
     raw = canonical_json_bytes(envelope.payload)
     if sha256_bytes(raw) != envelope.payload_sha256:
         return False
+
+    if envelope.multihash is not None:
+        if not verify_multihash_bytes(raw, envelope.multihash):
+            return False
+        if envelope.multihash.sha256 != envelope.payload_sha256:
+            return False
+    elif require_multihash:
+        return False
+
     try:
         pub = Ed25519PublicKey.from_public_bytes(bytes.fromhex(envelope.public_key_hex))
         pub.verify(bytes.fromhex(envelope.signature_hex), raw)
-        return True
     except (ValueError, InvalidSignature):
         return False
+
+    if envelope.pq_signature is not None:
+        mh = envelope.multihash or compute_multihash_bytes(raw)
+        if expected_pq_root_hex and envelope.pq_signature.pq_root_hex != expected_pq_root_hex:
+            return False
+        if not verify_pq_signature(mh.combined_digest_bytes(), envelope.pq_signature):
+            return False
+    elif require_hybrid_pq:
+        return False
+
+    return True
 
 
 class WitnessShare(BaseModel):

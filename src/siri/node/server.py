@@ -54,6 +54,15 @@ from siri.node.daemon import (
     build_background_service_manifest,
     probe_live_host_conditions,
 )
+from siri.node.mesh import (
+    PeerAddressBook,
+    PeerRecord,
+    ReplicatedExperimentLedger,
+    ReplicatedExperimentState,
+    create_household_invitation,
+    create_signed_peer_record,
+    derive_peer_id,
+)
 from siri.node.nostr_transport import (
     BackgroundNostrBridgeLoop,
     NostrHomeNodeBridge,
@@ -1669,6 +1678,11 @@ def create_node_app(
     channel_key_hex: str | None = None,
     pool_lease_ttl_seconds: int = 300,
     artifact_roots: Sequence[Path] | None = None,
+    direct_endpoints: Sequence[str] | None = None,
+    address_book: PeerAddressBook | None = None,
+    experiment_ledger: ReplicatedExperimentLedger | None = None,
+    live_answer_fn: Callable[[str], tuple[str, str, float]] | None = None,
+    rate_guard: Any | None = None,
 ) -> FastAPI:
     """Create the FastAPI local node, background monitors & mobile-ready Opt-In PWA."""
     reg = registry or PlatformRegistry()
@@ -1915,11 +1929,244 @@ def create_node_app(
     # --- Peer-to-Peer Blockchain-Free Signed Agreement Sync Endpoints ---
     commitments = SignedCommitmentStore(database_url=database_url)
     artifact_store = ContentAddressedArtifactStore(roots=artifact_roots)
+    peer_book = address_book or PeerAddressBook()
+    exp_ledger = experiment_ledger or ReplicatedExperimentLedger()
+    self_direct = (
+        [u.rstrip("/") for u in direct_endpoints if u.strip()]
+        if direct_endpoints
+        else [f"http://{detect_lan_ip()}:{bind_port}"]
+    )
+    self_peer_record = create_signed_peer_record(
+        keypair=node_kp,
+        display_name=host_node_id,
+        direct_endpoints=self_direct,
+        relay_endpoints=configured_relays,
+    )
+    peer_book.upsert_peer(self_peer_record)
     app.state.artifact_store = artifact_store
+    app.state.peer_book = peer_book
+    app.state.experiment_ledger = exp_ledger
+    app.state.peer_record = self_peer_record
+    app.state.peer_id = self_peer_record.peer_id
+    from siri.crypto_gate.primitives import SignedEnvelope as _SignedEnv
+    from siri.crypto_gate.schema import TrustProfile as _TrustProfile
+    from siri.crypto_gate.schema import TruthObservation as _TruthObs
+    from siri.node.rate_guard import RepeatAttackDamper, TrafficLane
+    from siri.node.security_guard import DualGateMeshGuard, MeshActionKind
+
+    damper: RepeatAttackDamper = (
+        rate_guard
+        if isinstance(rate_guard, RepeatAttackDamper)
+        else RepeatAttackDamper(unknown_rate_per_sec=100.0, unknown_burst=200.0)
+    )
+    security_guard = DualGateMeshGuard(
+        exclusion_registry=ProvenExclusionRegistry(database_url=database_url)
+    )
+    app.state.security_guard = security_guard
+    app.state.rate_guard = damper
     pool_scheduler = PoolScheduler(
         database_url=database_url,
         lease_ttl_seconds=pool_lease_ttl_seconds,
     )
+
+    @app.middleware("http")
+    async def layer0_repeat_attack_damper(
+        request: Request,
+        call_next: Callable[[Request], Any],
+    ) -> Any:
+        # Guard P2P ingress routes before JSON parsing, crypto verification, DB, or AI work
+        path = request.url.path
+        if not path.startswith("/api/p2p/") or path == "/api/p2p/security/damper":
+            return await call_next(request)
+
+        src_ip = request.headers.get("X-SIRI-Source-IP") or (
+            request.client.host if request.client else "127.0.0.1"
+        )
+        hdr_peer = request.headers.get("X-SIRI-Peer-ID")
+        hdr_pub = request.headers.get("X-SIRI-Pubkey")
+        phone_tok = request.headers.get("X-SIRI-Phone-Token")
+        hdr_lane = request.headers.get("X-SIRI-Lane")
+
+        lane: TrafficLane
+        is_loopback = src_ip in {"127.0.0.1", "::1", "testclient"}
+        if (phone_tok and pairing.verify_token(phone_tok) is not None) or (
+            hdr_lane == "owner_phone" and is_loopback
+        ):
+            lane = "owner_phone"
+        elif hdr_peer and peer_book.get_peer(hdr_peer) is not None:
+            lane = "trusted_peer"
+        elif is_loopback and not hdr_peer and not hdr_pub:
+            # Localhost loopback admin/test requests without spoofed external IP
+            lane = "owner_phone"
+        else:
+            lane = "unknown"
+
+        raw_cl = request.headers.get("content-length")
+        content_len = int(raw_cl) if raw_cl and raw_cl.isdigit() else 0
+        decision = damper.check_ingress(
+            lane=lane,
+            source_ip=src_ip,
+            peer_id=hdr_peer,
+            pubkey_hex=hdr_pub,
+            content_length=content_len,
+            puzzle_challenge=request.headers.get("X-SIRI-Puzzle-Challenge"),
+            puzzle_nonce=request.headers.get("X-SIRI-Puzzle-Nonce"),
+        )
+        if not decision.allowed:
+            return JSONResponse(
+                status_code=decision.status_code,
+                content=decision.model_dump(),
+            )
+        return await call_next(request)
+
+    _allowed_actions: dict[str, MeshActionKind] = {
+        "admit_peer": "admit_peer",
+        "accept_checkpoint": "accept_checkpoint",
+        "adopt_release": "adopt_release",
+        "raise_exposure": "raise_exposure",
+    }
+
+    @app.post("/api/p2p/security/evaluate")
+    def api_p2p_security_evaluate(request: Request, payload: dict[str, Any]) -> dict[str, Any]:
+        raw_action = str(payload.get("action", "admit_peer"))
+        action_kind = _allowed_actions.get(raw_action)
+        if action_kind is None:
+            raise HTTPException(status_code=400, detail=f"Unsupported action '{raw_action}'.")
+        env = _SignedEnv.model_validate(payload["signed_envelope"])
+        obs = [_TruthObs.model_validate(o) for o in payload.get("truth_observations", [])]
+        prof = _TrustProfile.model_validate(payload["trust_profile"])
+        peer_id_str = str(payload.get("peer_id") or prof.peer_id)
+        receipt = security_guard.evaluate_action(
+            action=action_kind,
+            peer_id=peer_id_str,
+            signed_envelope=env,
+            truth_observations=obs,
+            trust_profile=prof,
+            requested_exposure_units=float(payload.get("requested_exposure_units", 10.0)),
+            require_hybrid_pq=bool(payload.get("require_hybrid_pq", True)),
+        )
+        if receipt.status == "blocked":
+            src_ip = request.headers.get("X-SIRI-Source-IP")
+            damper.record_strike(
+                source_ip=src_ip,
+                peer_id=peer_id_str,
+                pubkey_hex=env.public_key_hex,
+                reason=receipt.plain_english_summary[:80],
+            )
+        return receipt.model_dump(mode="json")
+
+    @app.get("/api/p2p/security/receipts")
+    def api_p2p_security_receipts() -> dict[str, Any]:
+        return {
+            "receipt_count": len(security_guard.receipts),
+            "receipts": [r.model_dump(mode="json") for r in security_guard.receipts],
+        }
+
+    @app.get("/api/p2p/security/damper")
+    def api_p2p_security_damper() -> dict[str, Any]:
+        return damper.snapshot().model_dump(mode="json")
+
+    @app.get("/api/p2p/identity")
+    def api_p2p_identity() -> dict[str, Any]:
+        return self_peer_record.model_dump(mode="json")
+
+    @app.get("/api/p2p/peers")
+    def api_p2p_peers() -> dict[str, Any]:
+        peers = [p.model_dump(mode="json") for p in peer_book.list_peers()]
+        return {"peer_count": len(peers), "peers": peers, "relays": peer_book.list_relays()}
+
+    @app.post("/api/p2p/peers/gossip")
+    def api_p2p_peers_gossip(payload: dict[str, Any]) -> dict[str, Any]:
+        incoming = [PeerRecord.model_validate(r) for r in payload.get("peers", [])]
+        merged = peer_book.merge_peers(incoming)
+        return {
+            "merged": merged,
+            "peers": [p.model_dump(mode="json") for p in peer_book.list_peers()],
+            "relays": peer_book.list_relays(),
+        }
+
+    @app.post("/api/p2p/invite")
+    def api_p2p_invite(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        hours = float((payload or {}).get("expires_in_hours", 24.0))
+        others = [p for p in peer_book.list_peers() if p.peer_id != self_peer_record.peer_id]
+        inv = create_household_invitation(
+            inviter_keypair=node_kp,
+            inviter_peer=self_peer_record,
+            bootstrap_peers=others,
+            relay_endpoints=peer_book.list_relays(),
+            expires_in_hours=hours,
+        )
+        return inv.model_dump(mode="json")
+
+    @app.get("/api/p2p/experiments")
+    def api_p2p_experiments() -> dict[str, Any]:
+        exps = [e.model_dump(mode="json") for e in exp_ledger.list_experiments()]
+        return {"experiment_count": len(exps), "experiments": exps}
+
+    @app.post("/api/p2p/experiments/sync")
+    def api_p2p_experiments_sync(payload: dict[str, Any]) -> dict[str, Any]:
+        merged = 0
+        for row in payload.get("experiments", []):
+            st = ReplicatedExperimentState.model_validate(row)
+            try:
+                if exp_ledger.upsert(st):
+                    merged += 1
+            except PermissionError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {
+            "merged": merged,
+            "experiments": [e.model_dump(mode="json") for e in exp_ledger.list_experiments()],
+        }
+
+    @app.post("/api/p2p/ask")
+    def api_p2p_ask(payload: dict[str, Any]) -> dict[str, Any]:
+        question = str(payload.get("question", "")).strip()
+        if not question:
+            raise HTTPException(status_code=400, detail="question must be non-empty.")
+        qid = f"q-{secrets.token_hex(6)}"
+        if live_answer_fn is not None:
+            answer, ep_status, conf = live_answer_fn(question)
+        else:
+            from siri.eval.parser import parse_model_response
+            from siri.inference.base import GenerationRequest
+            from siri.inference.mock import MockBackend
+
+            be = MockBackend(profile="specialized")
+            resp = be.generate(
+                GenerationRequest(
+                    model_ref="local-sovereign-model",
+                    system_prompt=(
+                        "Answer concisely in JSON with keys answer, epistemic_status, confidence."
+                    ),
+                    user_prompt=question,
+                    temperature=0.0,
+                    max_tokens=256,
+                )
+            )
+            parsed = parse_model_response(resp.raw_text)
+            answer = parsed.answer
+            ep_status = parsed.epistemic_status or "verified_fact"
+            conf = parsed.confidence
+
+        ans_peer_id = derive_peer_id(node_kp.public_key_hex)
+        signed = node_kp.sign_payload(
+            {
+                "question_id": qid,
+                "answering_peer_id": ans_peer_id,
+                "question": question,
+                "answer": answer,
+                "epistemic_status": ep_status,
+                "confidence": conf,
+            }
+        )
+        return {
+            "question_id": qid,
+            "answering_peer_id": ans_peer_id,
+            "answer": answer,
+            "epistemic_status": ep_status,
+            "confidence": conf,
+            "signed_envelope": signed.model_dump(mode="json"),
+        }
 
     @app.get("/api/p2p/artifacts")
     def api_p2p_artifacts() -> dict[str, Any]:

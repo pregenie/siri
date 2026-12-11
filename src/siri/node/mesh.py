@@ -1,0 +1,651 @@
+"""DNS-free sovereign mesh: persistent PeerID, signed invitations, failover & checkpoint survival.
+
+Guarantees SIRI keeps operating and self-improving after public DNS or the founding operator
+disappears:
+1. Persistent Ed25519 PeerID (`siri-peer-<sha256[:24]>`) that survives IP changes and restarts.
+2. Any participant can introduce a new household via a signed `HouseholdInvitation` (zero DNS).
+3. Multi-route literal-IP failover (direct peer -> backup peer -> community relay) with <60s SLA.
+4. Content-addressed replicated experiment & checkpoint ledger so surviving workers resume
+   interrupted training from the last verified checkpoint SHA-256.
+5. `block_public_dns()` context manager mechanically blocking hostname DNS lookups for shutdown
+   drills and conformance verification.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import ipaddress
+import json
+import os
+import socket
+import time
+import uuid
+from collections.abc import Callable, Iterator, Sequence
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any, Literal
+from urllib.parse import urlparse
+
+import httpx
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import (
+    Encoding,
+    NoEncryption,
+    PrivateFormat,
+)
+from pydantic import BaseModel, Field
+
+from siri.crypto_gate.primitives import (
+    Ed25519KeyPair,
+    SignedEnvelope,
+    verify_signed_envelope,
+)
+from siri.node.p2p import SyncHttpClient
+from siri.pool.evidence import as_utc
+from siri.provenance import sha256_bytes, utc_now
+
+ExperimentStatus = Literal[
+    "running",
+    "checkpointed",
+    "resumed",
+    "candidate_ready",
+    "independently_evaluated",
+    "adopted",
+]
+
+_STATUS_ORDER: dict[ExperimentStatus, int] = {
+    "running": 0,
+    "checkpointed": 1,
+    "resumed": 2,
+    "candidate_ready": 3,
+    "independently_evaluated": 4,
+    "adopted": 5,
+}
+
+
+def derive_peer_id(public_key_hex: str) -> str:
+    """Derive a stable cryptographic PeerID independent of IP addresses or DNS names."""
+    digest = sha256_bytes(public_key_hex.lower().encode("ascii"))
+    return f"siri-peer-{digest[:24]}"
+
+
+def is_ip_literal(host: str) -> bool:
+    """Return True strictly when host is a raw IPv4 or IPv6 literal (requires zero DNS)."""
+    cleaned = host.strip().strip("[]")
+    if not cleaned:
+        return False
+    try:
+        ipaddress.ip_address(cleaned)
+        return True
+    except ValueError:
+        return False
+
+
+def is_dns_free_url(url: str) -> bool:
+    """Return True if a URL targets a raw IP literal without requiring public DNS."""
+    parsed = urlparse(url.strip())
+    if parsed.scheme not in {"http", "https", "ws", "wss"}:
+        return False
+    if not parsed.hostname:
+        return False
+    return is_ip_literal(parsed.hostname)
+
+
+def load_or_create_node_keypair(key_path: Path, *, key_id: str | None = None) -> Ed25519KeyPair:
+    """Persistently load or create a device's permanent Ed25519 identity keypair."""
+    if key_path.exists():
+        raw = json.loads(key_path.read_text(encoding="utf-8"))
+        priv_bytes = bytes.fromhex(str(raw["private_key_hex"]))
+        stored_id = str(raw.get("key_id") or key_id or "local-node")
+        return Ed25519KeyPair(
+            key_id=stored_id,
+            private_key=Ed25519PrivateKey.from_private_bytes(priv_bytes),
+        )
+
+    priv = Ed25519PrivateKey.generate()
+    kp = Ed25519KeyPair(key_id=key_id or "local-node", private_key=priv)
+    priv_bytes = priv.private_bytes(
+        encoding=Encoding.Raw,
+        format=PrivateFormat.Raw,
+        encryption_algorithm=NoEncryption(),
+    )
+    key_path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "key_id": kp.key_id,
+        "peer_id": derive_peer_id(kp.public_key_hex),
+        "public_key_hex": kp.public_key_hex,
+        "private_key_hex": priv_bytes.hex(),
+    }
+    key_path.write_text(json.dumps(payload, indent=2) + chr(10), encoding="utf-8")
+    with contextlib.suppress(OSError):
+        os.chmod(key_path, 0o600)
+    return kp
+
+
+@contextlib.contextmanager
+def block_public_dns() -> Iterator[None]:
+    """Mechanically disable hostname DNS resolution while permitting literal IPv4/IPv6."""
+    orig_getaddrinfo = socket.getaddrinfo
+
+    def _dns_blocked_getaddrinfo(
+        host: Any,
+        port: Any,
+        family: int = 0,
+        type: int = 0,
+        proto: int = 0,
+        flags: int = 0,
+    ) -> Any:
+        if host is not None:
+            host_str = host.decode("ascii") if isinstance(host, bytes) else str(host)
+            if host_str and not is_ip_literal(host_str):
+                raise OSError(
+                    f"Public DNS disabled (SIRI DNS-free guard blocked hostname '{host_str}')."
+                )
+        return orig_getaddrinfo(host, port, family, type, proto, flags)
+
+    socket.getaddrinfo = _dns_blocked_getaddrinfo
+    try:
+        yield
+    finally:
+        socket.getaddrinfo = orig_getaddrinfo
+
+
+class PeerRecord(BaseModel):
+    """Self-signed cryptographic contact card binding PeerID to reachable literal-IP routes."""
+
+    peer_id: str
+    public_key_hex: str
+    display_name: str
+    direct_endpoints: list[str] = Field(default_factory=list)
+    relay_endpoints: list[str] = Field(default_factory=list)
+    capabilities: list[str] = Field(default_factory=list)
+    updated_at: datetime
+    signed_envelope: SignedEnvelope
+
+
+def create_signed_peer_record(
+    *,
+    keypair: Ed25519KeyPair,
+    display_name: str,
+    direct_endpoints: Sequence[str],
+    relay_endpoints: Sequence[str] = (),
+    capabilities: Sequence[str] = ("inference", "training", "artifact_mirror", "verifier"),
+    now: datetime | None = None,
+) -> PeerRecord:
+    """Sign a PeerRecord binding this node's cryptographic PeerID to its current addresses."""
+    ts = as_utc(now or utc_now())
+    peer_id = derive_peer_id(keypair.public_key_hex)
+    direct = [u.rstrip("/") for u in direct_endpoints if u.strip()]
+    relays = [u.rstrip("/") for u in relay_endpoints if u.strip()]
+    caps = sorted({c.strip() for c in capabilities if c.strip()})
+    payload = {
+        "peer_id": peer_id,
+        "public_key_hex": keypair.public_key_hex,
+        "display_name": display_name,
+        "direct_endpoints": direct,
+        "relay_endpoints": relays,
+        "capabilities": caps,
+        "updated_at": ts.isoformat(),
+    }
+    env = keypair.sign_payload(payload)
+    return PeerRecord(
+        peer_id=peer_id,
+        public_key_hex=keypair.public_key_hex,
+        display_name=display_name,
+        direct_endpoints=direct,
+        relay_endpoints=relays,
+        capabilities=caps,
+        updated_at=ts,
+        signed_envelope=env,
+    )
+
+
+def verify_peer_record(record: PeerRecord) -> bool:
+    """Verify Ed25519 self-signature and PeerID-to-pubkey cryptographic binding."""
+    if record.peer_id != derive_peer_id(record.public_key_hex):
+        return False
+    if record.signed_envelope.public_key_hex != record.public_key_hex:
+        return False
+    if not verify_signed_envelope(record.signed_envelope):
+        return False
+    p = record.signed_envelope.payload
+    return (
+        p.get("peer_id") == record.peer_id
+        and p.get("direct_endpoints") == record.direct_endpoints
+        and p.get("relay_endpoints") == record.relay_endpoints
+    )
+
+
+class HouseholdInvitation(BaseModel):
+    """Signed invitation allowing ANY surviving household to introduce a brand-new device."""
+
+    invitation_id: str
+    inviter_peer: PeerRecord
+    bootstrap_peers: list[PeerRecord] = Field(default_factory=list)
+    relay_endpoints: list[str] = Field(default_factory=list)
+    created_at: datetime
+    expires_at: datetime
+    signed_envelope: SignedEnvelope
+
+
+def create_household_invitation(
+    *,
+    inviter_keypair: Ed25519KeyPair,
+    inviter_peer: PeerRecord,
+    bootstrap_peers: Sequence[PeerRecord] = (),
+    relay_endpoints: Sequence[str] = (),
+    expires_in_hours: float = 24.0,
+    now: datetime | None = None,
+) -> HouseholdInvitation:
+    """Issue a signed invitation carrying PeerIDs and literal-IP routes (zero DNS)."""
+    ts = as_utc(now or utc_now())
+    exp = ts + timedelta(hours=expires_in_hours)
+    inv_id = f"inv-{uuid.uuid4().hex[:10]}"
+    relays = [u.rstrip("/") for u in relay_endpoints if u.strip()]
+    peers = [p for p in bootstrap_peers if verify_peer_record(p)]
+    payload = {
+        "invitation_id": inv_id,
+        "inviter_peer_id": inviter_peer.peer_id,
+        "bootstrap_peer_ids": [p.peer_id for p in peers],
+        "relay_endpoints": relays,
+        "created_at": ts.isoformat(),
+        "expires_at": exp.isoformat(),
+    }
+    env = inviter_keypair.sign_payload(payload)
+    return HouseholdInvitation(
+        invitation_id=inv_id,
+        inviter_peer=inviter_peer,
+        bootstrap_peers=peers,
+        relay_endpoints=relays,
+        created_at=ts,
+        expires_at=exp,
+        signed_envelope=env,
+    )
+
+
+def verify_household_invitation(
+    invitation: HouseholdInvitation,
+    *,
+    now: datetime | None = None,
+) -> bool:
+    """Verify inviter signature, expiry, and nested PeerRecord integrity."""
+    ts = as_utc(now or utc_now())
+    if ts > as_utc(invitation.expires_at):
+        return False
+    if not verify_peer_record(invitation.inviter_peer):
+        return False
+    if invitation.signed_envelope.public_key_hex != invitation.inviter_peer.public_key_hex:
+        return False
+    if not verify_signed_envelope(invitation.signed_envelope):
+        return False
+    return all(verify_peer_record(p) for p in invitation.bootstrap_peers)
+
+
+class PeerAddressBook:
+    """Durable, cryptographically verified contact table surviving IP rotation & DNS outages."""
+
+    def __init__(self, store_path: Path | None = None) -> None:
+        self._store_path = store_path
+        self._peers: dict[str, PeerRecord] = {}
+        self._relays: list[str] = []
+        if store_path is not None and store_path.exists():
+            self._load()
+
+    def _load(self) -> None:
+        assert self._store_path is not None
+        raw = json.loads(self._store_path.read_text(encoding="utf-8"))
+        for item in raw.get("peers", []):
+            rec = PeerRecord.model_validate(item)
+            if verify_peer_record(rec):
+                self._peers[rec.peer_id] = rec
+        self._relays = list(raw.get("relays", []))
+
+    def _save(self) -> None:
+        if self._store_path is None:
+            return
+        self._store_path.parent.mkdir(parents=True, exist_ok=True)
+        data = {
+            "peers": [p.model_dump(mode="json") for p in self.list_peers()],
+            "relays": self._relays,
+        }
+        self._store_path.write_text(json.dumps(data, indent=2) + chr(10), encoding="utf-8")
+
+    def upsert_peer(self, record: PeerRecord) -> bool:
+        """Accept a verified PeerRecord if new or newer than the stored route for that PeerID."""
+        if not verify_peer_record(record):
+            raise PermissionError(
+                f"Rejected forged or mismatched PeerRecord for '{record.peer_id}'."
+            )
+        existing = self._peers.get(record.peer_id)
+        if existing is not None and as_utc(record.updated_at) < as_utc(existing.updated_at):
+            return False
+        self._peers[record.peer_id] = record
+        for r in record.relay_endpoints:
+            if r not in self._relays:
+                self._relays.append(r)
+        self._save()
+        return True
+
+    def merge_peers(self, records: Sequence[PeerRecord]) -> int:
+        accepted = 0
+        for rec in records:
+            if verify_peer_record(rec) and self.upsert_peer(rec):
+                accepted += 1
+        return accepted
+
+    def accept_invitation(
+        self,
+        invitation: HouseholdInvitation,
+        *,
+        now: datetime | None = None,
+    ) -> int:
+        """Join the network through any surviving household's signed invitation."""
+        if not verify_household_invitation(invitation, now=now):
+            raise PermissionError(
+                f"HouseholdInvitation '{invitation.invitation_id}' failed signature/expiry check."
+            )
+        count = 0
+        if self.upsert_peer(invitation.inviter_peer):
+            count += 1
+        for peer in invitation.bootstrap_peers:
+            if self.upsert_peer(peer):
+                count += 1
+        for relay in invitation.relay_endpoints:
+            if relay not in self._relays:
+                self._relays.append(relay)
+        self._save()
+        return count
+
+    def get_peer(self, peer_id: str) -> PeerRecord | None:
+        return self._peers.get(peer_id)
+
+    def list_peers(self) -> list[PeerRecord]:
+        return [self._peers[k] for k in sorted(self._peers)]
+
+    def list_relays(self) -> list[str]:
+        return list(self._relays)
+
+    def all_direct_endpoints(self, *, dns_free_only: bool = False) -> list[str]:
+        urls: list[str] = []
+        for peer in self.list_peers():
+            for ep in peer.direct_endpoints:
+                if dns_free_only and not is_dns_free_url(ep):
+                    continue
+                if ep not in urls:
+                    urls.append(ep)
+        return urls
+
+
+class ReplicatedExperimentState(BaseModel):
+    """Content-addressed, Ed25519-signed experiment & checkpoint record surviving worker loss."""
+
+    experiment_id: str
+    generation: int = Field(default=1, ge=1)
+    base_model_sha256: str
+    dataset_sha256: str
+    training_recipe: dict[str, Any] = Field(default_factory=dict)
+    total_target_steps: int = Field(ge=1)
+    completed_steps: int = Field(default=0, ge=0)
+    latest_checkpoint_sha256: str | None = None
+    checkpoint_mirror_peers: list[str] = Field(default_factory=list)
+    active_worker_peer_id: str
+    status: ExperimentStatus = "running"
+    candidate_sha256: str | None = None
+    evaluation_summary: dict[str, Any] | None = None
+    updated_at: datetime
+    signed_envelope: SignedEnvelope
+
+
+def sign_experiment_state(
+    *,
+    worker_keypair: Ed25519KeyPair,
+    experiment_id: str,
+    generation: int,
+    base_model_sha256: str,
+    dataset_sha256: str,
+    training_recipe: dict[str, Any],
+    total_target_steps: int,
+    completed_steps: int,
+    latest_checkpoint_sha256: str | None,
+    checkpoint_mirror_peers: Sequence[str],
+    status: ExperimentStatus,
+    candidate_sha256: str | None = None,
+    evaluation_summary: dict[str, Any] | None = None,
+    now: datetime | None = None,
+) -> ReplicatedExperimentState:
+    """Create an Ed25519-signed replicable experiment checkpoint state."""
+    ts = as_utc(now or utc_now())
+    peer_id = derive_peer_id(worker_keypair.public_key_hex)
+    mirrors = [m.rstrip("/") for m in checkpoint_mirror_peers if m.strip()]
+    payload = {
+        "experiment_id": experiment_id,
+        "generation": generation,
+        "base_model_sha256": base_model_sha256,
+        "dataset_sha256": dataset_sha256,
+        "total_target_steps": total_target_steps,
+        "completed_steps": completed_steps,
+        "latest_checkpoint_sha256": latest_checkpoint_sha256,
+        "checkpoint_mirror_peers": mirrors,
+        "active_worker_peer_id": peer_id,
+        "status": status,
+        "candidate_sha256": candidate_sha256,
+        "updated_at": ts.isoformat(),
+    }
+    env = worker_keypair.sign_payload(payload)
+    return ReplicatedExperimentState(
+        experiment_id=experiment_id,
+        generation=generation,
+        base_model_sha256=base_model_sha256,
+        dataset_sha256=dataset_sha256,
+        training_recipe=training_recipe,
+        total_target_steps=total_target_steps,
+        completed_steps=completed_steps,
+        latest_checkpoint_sha256=latest_checkpoint_sha256,
+        checkpoint_mirror_peers=mirrors,
+        active_worker_peer_id=peer_id,
+        status=status,
+        candidate_sha256=candidate_sha256,
+        evaluation_summary=evaluation_summary,
+        updated_at=ts,
+        signed_envelope=env,
+    )
+
+
+def verify_experiment_state(state: ReplicatedExperimentState) -> bool:
+    """Verify Ed25519 signature and worker PeerID binding on a replicated experiment state."""
+    if state.active_worker_peer_id != derive_peer_id(state.signed_envelope.public_key_hex):
+        return False
+    if not verify_signed_envelope(state.signed_envelope):
+        return False
+    p = state.signed_envelope.payload
+    return (
+        p.get("experiment_id") == state.experiment_id
+        and p.get("completed_steps") == state.completed_steps
+        and p.get("latest_checkpoint_sha256") == state.latest_checkpoint_sha256
+        and p.get("candidate_sha256") == state.candidate_sha256
+        and p.get("status") == state.status
+    )
+
+
+class ReplicatedExperimentLedger:
+    """Local replicated experiment store enabling any surviving worker to resume checkpoints."""
+
+    def __init__(self, store_path: Path | None = None) -> None:
+        self._store_path = store_path
+        self._states: dict[str, ReplicatedExperimentState] = {}
+        if store_path is not None and store_path.exists():
+            self._load()
+
+    def _load(self) -> None:
+        assert self._store_path is not None
+        raw = json.loads(self._store_path.read_text(encoding="utf-8"))
+        for row in raw:
+            st = ReplicatedExperimentState.model_validate(row)
+            if verify_experiment_state(st):
+                self._states[st.experiment_id] = st
+
+    def _save(self) -> None:
+        if self._store_path is None:
+            return
+        self._store_path.parent.mkdir(parents=True, exist_ok=True)
+        data = [s.model_dump(mode="json") for s in self.list_experiments()]
+        self._store_path.write_text(json.dumps(data, indent=2) + chr(10), encoding="utf-8")
+
+    def upsert(self, state: ReplicatedExperimentState) -> bool:
+        """Accept verified experiment progress monotonically (higher steps or status)."""
+        if not verify_experiment_state(state):
+            raise PermissionError(
+                f"Rejected forged ReplicatedExperimentState for '{state.experiment_id}'."
+            )
+        existing = self._states.get(state.experiment_id)
+        if existing is not None:
+            cur_rank = (existing.completed_steps, _STATUS_ORDER[existing.status])
+            new_rank = (state.completed_steps, _STATUS_ORDER[state.status])
+            if new_rank < cur_rank:
+                return False
+        self._states[state.experiment_id] = state
+        self._save()
+        return True
+
+    def get(self, experiment_id: str) -> ReplicatedExperimentState | None:
+        return self._states.get(experiment_id)
+
+    def list_experiments(self) -> list[ReplicatedExperimentState]:
+        return [self._states[k] for k in sorted(self._states)]
+
+
+class LivePeerAnswer(BaseModel):
+    """Signed bounded live answer (< 60s SLA) delivered by a surviving peer node."""
+
+    question_id: str
+    answering_peer_id: str
+    answering_pubkey_hex: str
+    answer: str
+    epistemic_status: str
+    confidence: float
+    elapsed_ms: float
+    within_one_minute_sla: bool
+    route_used: str
+    attempted_routes: list[str] = Field(default_factory=list)
+    signed_envelope: SignedEnvelope
+
+
+def ask_surviving_peers(
+    *,
+    question: str,
+    candidate_endpoints: Sequence[str],
+    expected_peer_ids: set[str] | None = None,
+    enforce_dns_free: bool = True,
+    sla_seconds: float = 60.0,
+    client_factory: Callable[[str], SyncHttpClient] | None = None,
+) -> LivePeerAnswer:
+    """Query surviving household peers/relays over literal IPs with <60s SLA & Ed25519 check."""
+    started = time.perf_counter()
+    attempted: list[str] = []
+    errors: dict[str, str] = {}
+
+    for raw_ep in candidate_endpoints:
+        ep = raw_ep.rstrip("/")
+        if not ep:
+            continue
+        if enforce_dns_free and not is_dns_free_url(ep):
+            errors[ep] = "rejected_non_ip_hostname_under_dns_free_mode"
+            continue
+        attempted.append(ep)
+        owned = client_factory is None
+        client: SyncHttpClient = (
+            client_factory(ep)
+            if client_factory is not None
+            else httpx.Client(base_url=ep, timeout=min(15.0, sla_seconds))
+        )
+        try:
+            resp = client.post("/api/p2p/ask", json={"question": question})
+            if resp.status_code != 200:
+                errors[ep] = f"http_{resp.status_code}"
+                continue
+            data = resp.json()
+            env = SignedEnvelope.model_validate(data["signed_envelope"])
+            if not verify_signed_envelope(env):
+                errors[ep] = "invalid_ed25519_signature"
+                continue
+            ans_peer_id = str(data["answering_peer_id"])
+            if ans_peer_id != derive_peer_id(env.public_key_hex):
+                errors[ep] = "peer_id_pubkey_mismatch"
+                continue
+            if expected_peer_ids is not None and ans_peer_id not in expected_peer_ids:
+                errors[ep] = "unexpected_peer_id"
+                continue
+
+            elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
+            return LivePeerAnswer(
+                question_id=str(data["question_id"]),
+                answering_peer_id=ans_peer_id,
+                answering_pubkey_hex=env.public_key_hex,
+                answer=str(data["answer"]),
+                epistemic_status=str(data.get("epistemic_status", "verified_fact")),
+                confidence=float(data.get("confidence", 0.85)),
+                elapsed_ms=elapsed_ms,
+                within_one_minute_sla=(elapsed_ms <= sla_seconds * 1000.0),
+                route_used=ep,
+                attempted_routes=attempted,
+                signed_envelope=env,
+            )
+        except Exception as exc:
+            errors[ep] = f"error:{exc}"
+            continue
+        finally:
+            if owned:
+                client.close()
+
+    raise RuntimeError(f"No surviving peer answered within SLA: {errors}")
+
+
+def sync_peers_and_experiments(
+    *,
+    peer_url: str,
+    local_address_book: PeerAddressBook,
+    local_experiments: ReplicatedExperimentLedger,
+    enforce_dns_free: bool = True,
+    client_factory: Callable[[str], SyncHttpClient] | None = None,
+) -> dict[str, int]:
+    """Bidirectionally gossip verified PeerRecords & replicated experiment checkpoints."""
+    ep = peer_url.rstrip("/")
+    if enforce_dns_free and not is_dns_free_url(ep):
+        raise PermissionError(f"DNS-free sync rejected hostname URL '{ep}'.")
+
+    owned = client_factory is None
+    client: SyncHttpClient = (
+        client_factory(ep)
+        if client_factory is not None
+        else httpx.Client(base_url=ep, timeout=10.0)
+    )
+    try:
+        # 1. Gossip signed PeerRecords
+        p_resp = client.post(
+            "/api/p2p/peers/gossip",
+            json={"peers": [p.model_dump(mode="json") for p in local_address_book.list_peers()]},
+        )
+        p_resp.raise_for_status()
+        remote_peers = [PeerRecord.model_validate(r) for r in p_resp.json().get("peers", [])]
+        merged_peers = local_address_book.merge_peers(remote_peers)
+
+        # 2. Sync replicated experiment states
+        e_resp = client.post(
+            "/api/p2p/experiments/sync",
+            json={
+                "experiments": [
+                    e.model_dump(mode="json") for e in local_experiments.list_experiments()
+                ]
+            },
+        )
+        e_resp.raise_for_status()
+        merged_exps = 0
+        for row in e_resp.json().get("experiments", []):
+            st = ReplicatedExperimentState.model_validate(row)
+            if verify_experiment_state(st) and local_experiments.upsert(st):
+                merged_exps += 1
+
+        return {"merged_peers": merged_peers, "merged_experiments": merged_exps}
+    finally:
+        if owned:
+            client.close()

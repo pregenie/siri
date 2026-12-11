@@ -20,7 +20,6 @@ import httpx
 from pydantic import BaseModel, Field
 
 from siri.node.p2p import SyncHttpClient
-from siri.provenance import sha256_file
 from siri.release.bundle import ArtifactTreeManifest, compute_artifact_tree_sha256
 
 
@@ -187,9 +186,17 @@ def pull_verified_artifact_from_peers(
                         break
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_bytes(f_resp.content)
-                    actual_sha = sha256_file(target)
-                    if actual_sha != entry.sha256:
+                    from siri.crypto_gate.post_quantum import compute_multihash_file
+
+                    actual_mh = compute_multihash_file(target)
+                    if actual_mh.sha256 != entry.sha256:
                         tampered_reason = f"file_sha256_mismatch:{entry.relative_path}"
+                        break
+                    if entry.sha3_256 and actual_mh.sha3_256 != entry.sha3_256:
+                        tampered_reason = f"file_sha3_256_mismatch:{entry.relative_path}"
+                        break
+                    if entry.blake2b_256 and actual_mh.blake2b_256 != entry.blake2b_256:
+                        tampered_reason = f"file_blake2b_256_mismatch:{entry.relative_path}"
                         break
 
                 if tampered_reason is not None:
@@ -199,6 +206,18 @@ def pull_verified_artifact_from_peers(
                 verified_manifest = compute_artifact_tree_sha256(stage_root)
                 if verified_manifest.tree_sha256 != expected_tree_sha256:
                     rejected_peers[peer] = "final_tree_sha256_mismatch"
+                    continue
+                if (
+                    manifest.tree_sha3_256
+                    and verified_manifest.tree_sha3_256 != manifest.tree_sha3_256
+                ):
+                    rejected_peers[peer] = "final_tree_sha3_256_mismatch"
+                    continue
+                if (
+                    manifest.tree_blake2b_256
+                    and verified_manifest.tree_blake2b_256 != manifest.tree_blake2b_256
+                ):
+                    rejected_peers[peer] = "final_tree_blake2b_256_mismatch"
                     continue
 
                 if dest_dir.exists():
