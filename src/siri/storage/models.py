@@ -967,3 +967,25 @@ class RelayEnvelopeRecord(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now
     )
+
+
+class ResearchDecisionRow(Base):
+    """Durable Protocol 001 research decision record (problem, allocation, spend & outcome)."""
+
+    __tablename__ = "research_decisions"
+
+    decision_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    problem_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    parent_experiment_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    policy_version: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    priority_tier: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    intervention_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    processing_level: Mapped[int] = mapped_column(Integer, nullable=False)
+    verdict: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    forecast_gain: Mapped[float | None] = mapped_column(Float, nullable=True)
+    measured_gain: Mapped[float | None] = mapped_column(Float, nullable=True)
+    actual_spend_units: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now
+    )

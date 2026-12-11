@@ -161,11 +161,15 @@ node_app = typer.Typer(
 relay_app = typer.Typer(
     help="Run an interchangeable zero-trust community relay for global phone-to-home reachability."
 )
+research_app = typer.Typer(
+    help="Protocol 001 autonomous research allocator, causal probes & M0-vs-M1 matched recursion."
+)
 
 app.add_typer(models_app, name="models")
 app.add_typer(eval_app, name="eval")
 app.add_typer(specialize_app, name="specialize")
 app.add_typer(improve_app, name="improve")
+app.add_typer(research_app, name="research")
 app.add_typer(pool_app, name="pool")
 app.add_typer(release_app, name="release")
 app.add_typer(observe_app, name="observe")
@@ -1094,6 +1098,288 @@ def improve_recursive(
         "regression": "red",
     }[report.verdict]
     console.print(f"[{color}]Verdict: {report.verdict}[/{color}] — {report.verdict_reason}")
+
+
+@research_app.command("cycle")
+def research_cycle(
+    suite: Annotated[str, typer.Option(help="Dev suite for Level-1 causal isolation probe.")] = (
+        "claim_verification_v1"
+    ),
+    backend: Annotated[
+        str, typer.Option(help="Inference backend: mock | mlx | ollama | openai-compat.")
+    ] = "mock",
+    model_ref: Annotated[str, typer.Option(help="Base model reference.")] = "gemma4:e2b",
+    protocol: Annotated[
+        Path, typer.Option(help="Control protocol YAML.")
+    ] = Path("configs/protocols/claim_control.yaml"),
+    cpu_hours: Annotated[float, typer.Option(help="Total eligible CPU-hours before reserves.")] = (
+        16.0
+    ),
+    accel_hours: Annotated[
+        float, typer.Option(help="Total eligible accelerator-hours before reserves.")
+    ] = 24.0,
+    base_url: Annotated[str | None, typer.Option()] = None,
+    seed: Annotated[int, typer.Option()] = 42,
+) -> None:
+    """Run a Protocol 001 autonomous checkpoint cycle (starts with zero incoming user requests)."""
+    from siri.research.allocator import (
+        ResearchAllocatorController,
+        compare_allocator_vs_equal_split,
+    )
+    from siri.research.recursive_m0_m1 import run_causal_isolation_probe
+    from siri.research.schema import ProblemProposal, ResourcePoolLedger
+
+    settings = get_settings()
+    dev_ds = load_benchmark(settings.benchmarks_dir, suite=suite, split="dev")
+    ctrl_proto = load_protocol(protocol)
+    be = create_backend(backend, settings=settings, base_url=base_url)
+    try:
+        probe = run_causal_isolation_probe(
+            dev_dataset=dev_ds,
+            backend=be,
+            model_ref=model_ref,
+            control_protocol=ctrl_proto,
+            seed=seed,
+        )
+    finally:
+        be.close()
+
+    console.print(
+        f"[cyan]Level-1 Causal Isolation Probe ({probe.suite}/{probe.split}):[/cyan] "
+        f"base={probe.base_accuracy:.1%} -> direct_provenance="
+        f"{probe.with_direct_provenance_accuracy:.1%} "
+        f"(gain={probe.provenance_repair_gain:+.1%}) -> "
+        f"[bold]{probe.recommended_intervention}[/bold]"
+    )
+
+    code_prob = 0.80 if probe.recommended_intervention == "retrieval_or_code_first" else 0.45
+    weight_prob = 0.75 if probe.recommended_intervention == "verification_or_weights" else 0.50
+
+    proposals = [
+        ProblemProposal(
+            problem_id="prob-source-lineage-retrieval",
+            title="Source-lineage provenance retrieval code",
+            objective="Preserve origin_source_id & mirror lineage through retrieval.",
+            pillars=["Truth", "Engineering"],
+            priority_tier="3_marginal_benefit",
+            intervention_type="retrieval",
+            current_level=1,
+            scarce_pool="cpu_hours",
+            device_class="laptop",
+            eligible_cases=4000,
+            prob_transfer=code_prob,
+            abs_gain_if_transfers=max(0.05, abs(probe.provenance_repair_gain) or 0.05),
+            gain_uncertainty_low=0.03,
+            gain_uncertainty_high=0.08,
+            estimated_next_increment_hours=8.0,
+            downstream_cycles_affected=4,
+        ),
+        ProblemProposal(
+            problem_id="prob-self-distilled-lora",
+            title="Self-distilled prompt-masked claim LoRA adapter",
+            objective="Internalize signature-vs-evidence discipline into model weights.",
+            pillars=["Truth", "Efficiency"],
+            priority_tier="3_marginal_benefit",
+            intervention_type="weights",
+            current_level=2,
+            scarce_pool="accelerator_hours",
+            device_class="gpu_workstation",
+            eligible_cases=10000,
+            prob_transfer=weight_prob,
+            abs_gain_if_transfers=0.06,
+            gain_uncertainty_low=0.03,
+            gain_uncertainty_high=0.09,
+            estimated_next_increment_hours=12.0,
+            downstream_cycles_affected=6,
+        ),
+        ProblemProposal(
+            problem_id="prob-blindspot-economics-probe",
+            title="Low-coverage Economics & Cooperation blind-spot probe",
+            objective="Collect fresh baseline coverage on under-sampled pillars.",
+            pillars=["Economics", "Cooperation"],
+            priority_tier="4_probe_blind_spot",
+            intervention_type="diagnostic_probe",
+            current_level=0,
+            scarce_pool="cpu_hours",
+            device_class="old_pc",
+            eligible_cases=500,
+            prob_transfer=0.5,
+            abs_gain_if_transfers=0.04,
+            estimated_next_increment_hours=1.5,
+            historical_coverage_count=0,
+        ),
+    ]
+    ledgers = [
+        ResourcePoolLedger(
+            pool_kind="cpu_hours",
+            total_device_hours=cpu_hours,
+            owner_reserve_hours=2.0,
+            live_serving_and_fallback_hours=2.0,
+            verification_reserve_fraction=0.25,
+        ),
+        ResourcePoolLedger(
+            pool_kind="accelerator_hours",
+            total_device_hours=accel_hours,
+            owner_reserve_hours=2.0,
+            live_serving_and_fallback_hours=2.0,
+            verification_reserve_fraction=0.25,
+        ),
+    ]
+
+    allocator = ResearchAllocatorController(settings.resolved_database_url())
+    plan = allocator.allocate_checkpoint(proposals=proposals, ledgers=ledgers, persist=True)
+    cmp = compare_allocator_vs_equal_split(
+        proposals=proposals,
+        total_budget_hours=sum(lg.allocatable_experiment_hours for lg in ledgers),
+        is_simulation=True,
+    )
+
+    table = Table(title=f"Protocol 001 Autonomous Allocation ({plan.policy_version})")
+    table.add_column("Decision ID", style="cyan", no_wrap=True)
+    table.add_column("Problem")
+    table.add_column("Tier")
+    table.add_column("Pool")
+    table.add_column("Lvl", justify="right")
+    table.add_column("Cap (h)", justify="right")
+    table.add_column("Ver. Res (h)", justify="right")
+    table.add_column("Passed Over")
+
+    for d in plan.selected_decisions:
+        table.add_row(
+            d.decision_id,
+            d.problem_id,
+            d.priority_tier,
+            d.resource_ceilings.resource_pool,
+            str(d.processing_level),
+            f"{d.resource_ceilings.max_device_hours:.1f}",
+            f"{d.resource_ceilings.reserved_verification_hours:.2f}",
+            d.best_alternative_passed_over,
+        )
+    console.print(table)
+    console.print(f"[green]Allocator vs Equal-Split:[/green] {cmp.verdict_note}")
+
+
+@research_app.command("recursive-m0-m1")
+def research_recursive_m0_m1(
+    suite: Annotated[str, typer.Option(help="Claim verification benchmark suite.")] = (
+        "claim_verification_v1"
+    ),
+    backend: Annotated[
+        str, typer.Option(help="Backend: mock | mlx | ollama | openai-compat.")
+    ] = "mock",
+    parent_model_ref: Annotated[
+        str, typer.Option(help="Parent researcher M0 model reference.")
+    ] = "mlx-community/Qwen2.5-1.5B-Instruct-4bit",
+    child_adapter_path: Annotated[
+        str | None,
+        typer.Option(help="Child M1 LoRA adapter path (for MLX); mock uses specialized profile."),
+    ] = None,
+    protocol: Annotated[
+        Path, typer.Option(help="Base control protocol YAML.")
+    ] = Path("configs/protocols/claim_control.yaml"),
+    budget_calls: Annotated[int, typer.Option(help="Matched call budget per arm.")] = 30,
+    base_url: Annotated[str | None, typer.Option()] = None,
+    seed: Annotated[int, typer.Option()] = 42,
+) -> None:
+    """Run Protocol 001 First Recursive Experiment: M0 vs M1 from identical starting checkpoint."""
+    from siri.research.recursive_m0_m1 import run_matched_checkpoint_recursive_experiment
+
+    settings = get_settings()
+    meta_dev = load_benchmark(settings.benchmarks_dir, suite=suite, split="meta_dev")
+    meta_ho = load_benchmark(settings.benchmarks_dir, suite=suite, split="meta_held_out")
+    ctrl_proto = load_protocol(protocol)
+
+    m0_be = create_backend(backend, settings=settings, base_url=base_url)
+    if backend == "mock":
+        m1_be = create_backend("mock", settings=settings, options={"profile": "specialized"})
+        m1_ref = f"{parent_model_ref}-m1-lora"
+        start_be = create_backend("mock", settings=settings, options={"profile": "control"})
+        start_ref = parent_model_ref
+    else:
+        m1_be = create_backend(
+            backend,
+            settings=settings,
+            base_url=base_url,
+            options={"adapter_path": child_adapter_path} if child_adapter_path else None,
+        )
+        m1_ref = (
+            f"{parent_model_ref}::{child_adapter_path}"
+            if (backend == "mlx" and child_adapter_path)
+            else parent_model_ref
+        )
+        # Common starting checkpoint for both arms (M1 itself if adapter provided, else M0)
+        start_be = m1_be
+        start_ref = m1_ref
+
+    try:
+        res = run_matched_checkpoint_recursive_experiment(
+            meta_dev=meta_dev,
+            meta_held_out=meta_ho,
+            parent_m0_backend=m0_be,
+            parent_m0_ref=parent_model_ref,
+            child_m1_backend=m1_be,
+            child_m1_ref=m1_ref,
+            starting_checkpoint_backend=start_be,
+            starting_checkpoint_ref=start_ref,
+            control_protocol=ctrl_proto,
+            budget_calls_per_arm=budget_calls,
+            seed=seed,
+            artifacts_dir=settings.artifacts_dir,
+        )
+    finally:
+        m0_be.close()
+        m1_be.close()
+        if start_be is not m1_be:
+            start_be.close()
+
+    console.print(
+        f"[bold]Record 1 (End-User Gain):[/bold] M0={res.parent_m0_end_user_accuracy:.1%} -> "
+        f"M1={res.child_m1_end_user_accuracy:.1%} (improved={res.end_user_model_improved})"
+    )
+    console.print(
+        f"[bold]Record 2 (Completed Generation M0->M1->M2):[/bold] "
+        f"{res.completed_generation_m0_m1_m2}"
+    )
+    color = {
+        "demonstrated_researcher_gain": "green",
+        "inconclusive": "yellow",
+        "regression": "red",
+    }[res.researcher_improvement_verdict]
+    console.print(
+        f"[bold]Record 3 (Researcher Improvement):[/bold] "
+        f"[{color}]{res.researcher_improvement_verdict}[/{color}] — {res.verdict_reason}"
+    )
+
+
+@research_app.command("history")
+def research_history(
+    limit: Annotated[int, typer.Option()] = 20,
+) -> None:
+    """List persisted Protocol 001 ResearchDecisionRecords."""
+    from siri.research.allocator import ResearchAllocatorController
+
+    settings = get_settings()
+    ctrl = ResearchAllocatorController(settings.resolved_database_url())
+    decisions = ctrl.list_decisions(limit=limit)
+    table = Table(title="Protocol 001 Research Decision Ledger")
+    table.add_column("Decision ID", style="cyan", no_wrap=True)
+    table.add_column("Problem")
+    table.add_column("Tier")
+    table.add_column("Lvl", justify="right")
+    table.add_column("Verdict")
+    table.add_column("Forecast", justify="right")
+    table.add_column("Measured", justify="right")
+    for d in decisions:
+        table.add_row(
+            d.decision_id,
+            d.problem_id,
+            d.priority_tier,
+            str(d.processing_level),
+            d.verdict,
+            f"{d.forecast_gain:.3f}" if d.forecast_gain is not None else "-",
+            f"{d.measured_gain:.3f}" if d.measured_gain is not None else "-",
+        )
+    console.print(table)
 
 
 @eval_app.command("matrix")

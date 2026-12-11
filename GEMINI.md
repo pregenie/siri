@@ -18,6 +18,7 @@
   - [`docs/specs/SIRI_COMMUNITY_INVENTION_PROGRAM.md`](docs/specs/SIRI_COMMUNITY_INVENTION_PROGRAM.md) — Community invention methodology, marginal utility vs delivered price economics, EVSI, Monte Carlo risk, FunSearch dispatch policy search, and recursive inventor improvement
   - [`docs/specs/SIRI_PRODUCTION_DEBT_SETTLEMENT.md`](docs/specs/SIRI_PRODUCTION_DEBT_SETTLEMENT.md) — Resource valuation without buy/sell price (3 originator accounts + exact Shapley), exclusive upfront fallback locking & dynamic release, exact Fraction arithmetic, conflicting-replay & partition handling, and AwaitingReplacementCapacity
   - [`docs/specs/SIRI_DECENTRALIZED_TRUTH_TRUST_CRYPTO.md`](docs/specs/SIRI_DECENTRALIZED_TRUTH_TRUST_CRYPTO.md) — No-VM universal portability (PWA + WASM + signed P2P event sync), hostile-AI/hacking defense via dual-gated Truth & Trust cryptography, and automatically evolving duration & revocation policies
+  - [`docs/specs/SIRI_SELF_IMPROVEMENT_PROTOCOL_001.md`](docs/specs/SIRI_SELF_IMPROVEMENT_PROTOCOL_001.md) — Autonomous research controller: 4-tier problem queue, marginal-benefit allocation across separate CPU/accelerator ledgers, Levels 0–4 escalation & halfway stopping, M0-vs-M1 matched-checkpoint recursion, stratified network impact & post-release rollback, and versioned judge meta-validation
 
 ## Non-Negotiable Engineering & Research Invariants
 

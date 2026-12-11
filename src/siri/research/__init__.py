@@ -1,0 +1,73 @@
+"""SIRI Self-Improvement Protocol 001 — autonomous research allocator & recursive evaluation."""
+
+from siri.research.allocator import (
+    ResearchAllocatorController,
+    compare_allocator_vs_equal_split,
+    detect_uncertainty_ranking_reversal,
+    evaluate_halfway_checkpoint,
+    rank_problem_queue,
+)
+from siri.research.network_impact import (
+    JudgeValidationCase,
+    compute_stratified_network_impact,
+    validate_candidate_evaluator,
+)
+from siri.research.recursive_m0_m1 import (
+    qualify_model_as_researcher,
+    run_causal_isolation_probe,
+    run_matched_checkpoint_recursive_experiment,
+)
+from siri.research.schema import (
+    AllocationPlan,
+    AllocatorComparisonReport,
+    ArmOutcomeRecord,
+    CausalIsolationProbeResult,
+    CheckpointVerdict,
+    EvaluatorMetaValidationResult,
+    InterventionType,
+    MatchedCheckpointRecursiveResult,
+    MissionOutcomeImpact,
+    PriorityTier,
+    ProblemProposal,
+    ProcessingLevel,
+    ResearchDecisionRecord,
+    ResearchPillar,
+    ResourceAllocationCeiling,
+    ResourcePoolKind,
+    ResourcePoolLedger,
+    StratifiedNetworkImpact,
+    SubgroupOutcome,
+)
+
+__all__ = [
+    "AllocationPlan",
+    "AllocatorComparisonReport",
+    "ArmOutcomeRecord",
+    "CausalIsolationProbeResult",
+    "CheckpointVerdict",
+    "EvaluatorMetaValidationResult",
+    "InterventionType",
+    "JudgeValidationCase",
+    "MatchedCheckpointRecursiveResult",
+    "MissionOutcomeImpact",
+    "PriorityTier",
+    "ProblemProposal",
+    "ProcessingLevel",
+    "ResearchAllocatorController",
+    "ResearchDecisionRecord",
+    "ResearchPillar",
+    "ResourceAllocationCeiling",
+    "ResourcePoolKind",
+    "ResourcePoolLedger",
+    "StratifiedNetworkImpact",
+    "SubgroupOutcome",
+    "compare_allocator_vs_equal_split",
+    "compute_stratified_network_impact",
+    "detect_uncertainty_ranking_reversal",
+    "evaluate_halfway_checkpoint",
+    "qualify_model_as_researcher",
+    "rank_problem_queue",
+    "run_causal_isolation_probe",
+    "run_matched_checkpoint_recursive_experiment",
+    "validate_candidate_evaluator",
+]
