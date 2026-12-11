@@ -1683,6 +1683,8 @@ def create_node_app(
     experiment_ledger: ReplicatedExperimentLedger | None = None,
     live_answer_fn: Callable[[str], tuple[str, str, float]] | None = None,
     rate_guard: Any | None = None,
+    enable_auto_research: bool = False,
+    research_poll_interval_s: float = 30.0,
 ) -> FastAPI:
     """Create the FastAPI local node, background monitors & mobile-ready Opt-In PWA."""
     reg = registry or PlatformRegistry()
@@ -1735,19 +1737,50 @@ def create_node_app(
                 detail="Remote phone pairing required (missing, expired, or revoked token).",
             )
 
+    from siri.research.daemon import AutonomousResearchDaemon
+
+    auto_research_pool = PoolScheduler(
+        database_url=database_url,
+        lease_ttl_seconds=pool_lease_ttl_seconds,
+    )
+    research_daemon = AutonomousResearchDaemon(
+        database_url=database_url,
+        pool_scheduler=auto_research_pool,
+        poll_interval_s=research_poll_interval_s,
+    )
+
     @asynccontextmanager
     async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
         await monitor.start()
         await relay_loop.start()
         await nostr_loop.start()
+        if enable_auto_research:
+            await research_daemon.start()
         try:
             yield
         finally:
+            await research_daemon.stop()
             await nostr_loop.stop()
             await relay_loop.stop()
             await monitor.stop()
 
     app = FastAPI(title="SIRI Zero-Setup Sovereign Node", version="0.1.0", lifespan=_lifespan)
+    app.state.research_daemon = research_daemon
+
+    @app.get("/api/research/status")
+    def api_research_status() -> dict[str, Any]:
+        return research_daemon.status_dict()
+
+    @app.post("/api/research/tick")
+    def api_research_tick(request: Request) -> dict[str, Any]:
+        _require_control_auth(request, "write")
+        return research_daemon.run_tick().model_dump(mode="json")
+
+    @app.get("/api/research/decisions")
+    def api_research_decisions(limit: int = 20) -> dict[str, Any]:
+        decisions = research_daemon.allocator.list_decisions(limit=limit)
+        items = [d.model_dump(mode="json") for d in decisions]
+        return {"decision_count": len(items), "decisions": items}
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> HTMLResponse:

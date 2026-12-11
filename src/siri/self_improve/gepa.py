@@ -196,6 +196,7 @@ def _propose_next_prompt(
     round_index: int,
     seed: int,
     max_modes_per_round: int = 2,
+    allow_deterministic_fallback: bool = True,
 ) -> tuple[str, str, int]:
     """Generate one candidate prompt revision from failed dev execution traces."""
     mode_counts: dict[ClaimFailureMode, int] = {}
@@ -255,6 +256,9 @@ def _propose_next_prompt(
         except json.JSONDecodeError:
             pass
 
+    if not allow_deterministic_fallback:
+        return "Researcher model failed to emit a valid JSON prompt revision.", current_prompt, 1
+
     hyp, revised = _synthesize_trace_prompt(current_prompt, failed_traces, ranked_modes)
     return hyp, revised, 1
 
@@ -282,6 +286,7 @@ def optimize_prompt_gepa(
     held_out_paths: list[Path] | None = None,
     budget_rounds: int = 2,
     max_total_calls: int | None = None,
+    allow_deterministic_fallback: bool = True,
     seed: int = 42,
 ) -> GepaSearchResult:
     """Run budgeted GEPA trace-guided prompt optimization strictly on dev."""
@@ -318,6 +323,7 @@ def optimize_prompt_gepa(
             researcher_model_ref=researcher_model_ref,
             round_index=round_idx,
             seed=seed,
+            allow_deterministic_fallback=allow_deterministic_fallback,
         )
         total_calls += prop_calls
 
@@ -360,7 +366,8 @@ def optimize_prompt_gepa(
         # If a small LLM researcher failed to beat dev baseline, try deterministic trace synthesis
         # within remaining call budget while keeping identical strict leakage & acceptance gates.
         if (
-            not improved
+            allow_deterministic_fallback
+            and not improved
             and not isinstance(researcher_backend, MockBackend)
             and (max_total_calls is None or total_calls + dev_size <= max_total_calls)
         ):

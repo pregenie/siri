@@ -68,7 +68,7 @@ def test_claim_verification_splits_are_zero_leakage() -> None:
     mdev_ds = load_benchmark(bdir, suite="claim_verification_v1", split="meta_dev")
     mho_ds = load_benchmark(bdir, suite="claim_verification_v1", split="meta_held_out")
 
-    assert len(train_ds.items) == 18
+    assert len(train_ds.items) == 60
     assert len(dev_ds.items) == 12
     assert len(ho_ds.items) == 18
     assert len(mdev_ds.items) == 8
@@ -272,7 +272,7 @@ def test_self_distillation_rejection_sampling_and_feedback_distillation(tmp_path
         attempts_per_item=2,
     )
 
-    assert res.total_items == 18
+    assert res.total_items == 60
     assert res.rejection_sampled_count > 0
     assert res.self_distilled_count > 0
     assert res.unresolved_count == 0

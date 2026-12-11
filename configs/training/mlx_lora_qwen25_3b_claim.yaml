@@ -1,0 +1,23 @@
+name: claim-verifier-qwen25-3b-mlx-lora
+trainer: mlx_lora
+base_model_id: qwen25-3b-control
+target_model_id: qwen25-3b-claim-lora-v1
+base_model_ref: mlx-community/Qwen2.5-3B-Instruct-4bit
+attribute: truth
+specialization_mode: independent
+dataset_dir: artifacts/datasets/claim_self_distilled_60
+output_dir: artifacts/adapters/claim-verifier-qwen25-3b-mlx-lora
+hyperparameters:
+  iters: 140
+  batch_size: 2
+  learning_rate: 1.5e-5
+  num_layers: 12
+  lora_rank: 8
+  lora_alpha: 16
+  max_seq_length: 1024
+  seed: 42
+  grad_checkpoint: true
+  mask_prompt: true
+held_out_guard:
+  - benchmarks/claim_verification_v1/held_out.jsonl
+  - benchmarks/claim_verification_v1/meta_held_out.jsonl

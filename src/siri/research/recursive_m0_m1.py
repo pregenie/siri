@@ -190,6 +190,7 @@ def _run_isolated_research_arm(
     remaining_discovery_budget = max(len(meta_dev.items), budget_calls - qual_calls)
 
     # Both arms get the exact same starting checkpoint, tools (GEPA + Reflexion), & budget
+    # Deterministic fallback is disabled so differences reflect each researcher model's own skill
     gepa_res = optimize_prompt_gepa(
         dev_dataset=meta_dev,
         eval_backend=starting_checkpoint_backend,
@@ -200,6 +201,7 @@ def _run_isolated_research_arm(
         held_out_paths=[Path(meta_held_out.source_path)],
         budget_rounds=2,
         max_total_calls=remaining_discovery_budget,
+        allow_deterministic_fallback=False,
         seed=seed,
     )
 

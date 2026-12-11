@@ -7,6 +7,7 @@ from siri.research.allocator import (
     evaluate_halfway_checkpoint,
     rank_problem_queue,
 )
+from siri.research.daemon import AutonomousResearchDaemon, ResearchTickOutcome
 from siri.research.network_impact import (
     JudgeValidationCase,
     compute_stratified_network_impact,
@@ -16,6 +17,12 @@ from siri.research.recursive_m0_m1 import (
     qualify_model_as_researcher,
     run_causal_isolation_probe,
     run_matched_checkpoint_recursive_experiment,
+)
+from siri.research.researcher_distill import (
+    JointM2DistillationResult,
+    ResearcherDistillScenario,
+    build_disjoint_researcher_scenarios,
+    run_joint_m2_researcher_distillation,
 )
 from siri.research.schema import (
     AllocationPlan,
@@ -43,10 +50,12 @@ __all__ = [
     "AllocationPlan",
     "AllocatorComparisonReport",
     "ArmOutcomeRecord",
+    "AutonomousResearchDaemon",
     "CausalIsolationProbeResult",
     "CheckpointVerdict",
     "EvaluatorMetaValidationResult",
     "InterventionType",
+    "JointM2DistillationResult",
     "JudgeValidationCase",
     "MatchedCheckpointRecursiveResult",
     "MissionOutcomeImpact",
@@ -56,11 +65,14 @@ __all__ = [
     "ResearchAllocatorController",
     "ResearchDecisionRecord",
     "ResearchPillar",
+    "ResearchTickOutcome",
+    "ResearcherDistillScenario",
     "ResourceAllocationCeiling",
     "ResourcePoolKind",
     "ResourcePoolLedger",
     "StratifiedNetworkImpact",
     "SubgroupOutcome",
+    "build_disjoint_researcher_scenarios",
     "compare_allocator_vs_equal_split",
     "compute_stratified_network_impact",
     "detect_uncertainty_ranking_reversal",
@@ -68,6 +80,7 @@ __all__ = [
     "qualify_model_as_researcher",
     "rank_problem_queue",
     "run_causal_isolation_probe",
+    "run_joint_m2_researcher_distillation",
     "run_matched_checkpoint_recursive_experiment",
     "validate_candidate_evaluator",
 ]

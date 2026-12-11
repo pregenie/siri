@@ -9,7 +9,7 @@
   "splits": {
     "train_pool": {
       "file": "train_pool.jsonl",
-      "count": 18,
+      "count": 60,
       "usage": "Disjoint training pool for rejection sampling, self-distillation, and LoRA adapter fine-tuning."
     },
     "dev": {

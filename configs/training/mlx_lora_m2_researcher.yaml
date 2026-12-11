@@ -1,0 +1,23 @@
+name: siri-m2-researcher-mlx-lora
+trainer: mlx_lora
+base_model_id: qwen25-1.5b-control
+target_model_id: siri-m2-researcher-mlx-lora
+base_model_ref: mlx-community/Qwen2.5-1.5B-Instruct-4bit
+attribute: truth
+specialization_mode: joint
+dataset_dir: artifacts/datasets/m2_researcher_joint_v1
+output_dir: artifacts/adapters/siri-m2-researcher-mlx-lora
+hyperparameters:
+  iters: 160
+  batch_size: 2
+  learning_rate: 2.0e-5
+  num_layers: 12
+  lora_rank: 8
+  lora_alpha: 16
+  max_seq_length: 1536
+  seed: 42
+  grad_checkpoint: true
+  mask_prompt: true
+held_out_guard:
+  - benchmarks/claim_verification_v1/held_out.jsonl
+  - benchmarks/claim_verification_v1/meta_held_out.jsonl

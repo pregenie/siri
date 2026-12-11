@@ -1351,6 +1351,83 @@ def research_recursive_m0_m1(
     )
 
 
+@research_app.command("distill-m2")
+def research_distill_m2(
+    suite: Annotated[str, typer.Option(help="Claim verification benchmark suite.")] = (
+        "claim_verification_v1"
+    ),
+    backend: Annotated[
+        str, typer.Option(help="Inference backend: mock | mlx | ollama | openai-compat.")
+    ] = "mock",
+    model_ref: Annotated[
+        str, typer.Option(help="Base model reference.")
+    ] = "mlx-community/Qwen2.5-1.5B-Instruct-4bit",
+    protocol: Annotated[
+        Path, typer.Option(help="Control protocol YAML.")
+    ] = Path("configs/protocols/claim_control.yaml"),
+    output_dir: Annotated[
+        Path, typer.Option(help="Output dir for joint end-user + researcher SFT dataset.")
+    ] = Path("artifacts/datasets/m2_researcher_joint_v1"),
+    attempts: Annotated[int, typer.Option(help="Rejection-sampling attempts per item.")] = 2,
+    train_config: Annotated[
+        Path | None,
+        typer.Option(
+            help="Optional LoRA training YAML (e.g. configs/training/mlx_lora_m2_researcher.yaml)."
+        ),
+    ] = None,
+    execute_train: Annotated[
+        bool, typer.Option("--execute-train", help="Execute MLX LoRA training for M2.")
+    ] = False,
+    base_url: Annotated[str | None, typer.Option()] = None,
+    seed: Annotated[int, typer.Option()] = 42,
+) -> None:
+    """Run joint 60-item end-user + researcher-role self-distillation to train M2."""
+    from siri.research.researcher_distill import run_joint_m2_researcher_distillation
+
+    settings = get_settings()
+    train_ds = load_benchmark(settings.benchmarks_dir, suite=suite, split="train_pool")
+    held_out_paths = [
+        p
+        for p in (
+            settings.benchmarks_dir / suite / "held_out.jsonl",
+            settings.benchmarks_dir / suite / "meta_held_out.jsonl",
+        )
+        if p.exists()
+    ]
+    ctrl_proto = load_protocol(protocol)
+    be = create_backend(backend, settings=settings, base_url=base_url)
+    try:
+        res = run_joint_m2_researcher_distillation(
+            claim_train_dataset=train_ds,
+            backend=be,
+            model_ref=model_ref,
+            control_protocol=ctrl_proto,
+            held_out_paths=held_out_paths,
+            output_dir=output_dir,
+            attempts_per_item=attempts,
+            seed=seed,
+        )
+    finally:
+        be.close()
+
+    console.print(
+        f"[green]Joint M2 self-distillation complete:[/green] "
+        f"end_user={res.end_user_examples}, "
+        f"researcher_rej={res.researcher_rejection_sampled}, "
+        f"researcher_distilled={res.researcher_self_distilled}, "
+        f"train={res.total_train_messages}, valid={res.total_valid_messages}, "
+        f"leakage_ok={res.leakage_passed}"
+    )
+    if train_config is not None:
+        cfg = load_training_config(train_config)
+        cfg.dataset_dir = Path(res.dataset_dir)
+        cfg.base_model_ref = model_ref
+        train_res = run_training(cfg, execute=execute_train)
+        console.print(
+            f"[cyan]M2 LoRA training ({train_res.status}):[/cyan] output={train_res.output_dir}"
+        )
+
+
 @research_app.command("history")
 def research_history(
     limit: Annotated[int, typer.Option()] = 20,
@@ -3570,6 +3647,13 @@ def start_node_ui(
             help="Local adapter/model dir served content-addressed over /api/p2p/artifacts.",
         ),
     ] = None,
+    auto_research: Annotated[
+        bool,
+        typer.Option(
+            "--auto-research",
+            help="Run Protocol 001 autonomous research loop automatically during idle capacity.",
+        ),
+    ] = False,
     execute_install: Annotated[bool, typer.Option("--execute-install")] = False,
 ) -> None:
     """Launch the zero-setup local node API & mobile-ready Opt-In Web UI."""
@@ -3620,6 +3704,7 @@ def start_node_ui(
         artifact_roots=list(publish_artifact) if publish_artifact else None,
         address_book=peer_book,
         experiment_ledger=exp_ledger,
+        enable_auto_research=auto_research,
     )
     console.print(f"[green]SIRI Zero-Setup Node UI:[/green] http://127.0.0.1:{port}")
     console.print(
