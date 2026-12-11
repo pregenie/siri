@@ -1,6 +1,24 @@
 """Community compute pool & job state machine (SIRI Alpha 1)."""
 
+from siri.pool.energy import (
+    CsvWattMeterProbe,
+    EnergyProbe,
+    EnergyReading,
+    EnergySourceKind,
+    EnergyWindow,
+    LinuxRaplEnergyProbe,
+    MacOSBatteryEnergyProbe,
+    SmartPlugHttpEnergyProbe,
+    StaticWattMeterProbe,
+    UnknownEnergyProbe,
+    create_energy_probe,
+)
 from siri.pool.evidence import EvidenceSummary, evaluate_workload_evidence
+from siri.pool.llm_executor import (
+    LLMUnitExecutorConfig,
+    make_llm_claim_executor,
+    make_llm_claim_verifier,
+)
 from siri.pool.pilot import (
     PilotDatasetAudit,
     audit_pilot_dataset,
@@ -52,6 +70,11 @@ from siri.pool.verification import (
     forecast_queue_wait,
     markov_acquisition_probability,
 )
+from siri.pool.wan_pilot import (
+    WanPilotReport,
+    WanPilotStageResult,
+    run_remote_wan_pilot,
+)
 from siri.pool.worker import (
     PoolClientError,
     PoolCoordinatorClient,
@@ -65,14 +88,22 @@ from siri.pool.worker import (
 )
 
 __all__ = [
+    "CsvWattMeterProbe",
     "DeviceStatus",
+    "EnergyProbe",
+    "EnergyReading",
+    "EnergySourceKind",
+    "EnergyWindow",
     "EvidenceSummary",
     "EvidenceVerdict",
     "FormalCheckReport",
     "HardwareClass",
     "JobState",
     "JobStatusSnapshot",
+    "LLMUnitExecutorConfig",
     "LimitingStage",
+    "LinuxRaplEnergyProbe",
+    "MacOSBatteryEnergyProbe",
     "PilotDatasetAudit",
     "PoolClientError",
     "PoolCoordinatorClient",
@@ -91,7 +122,9 @@ __all__ = [
     "SecurityDecisionCase",
     "SecurityPolicyMetrics",
     "SecurityReplayComparison",
+    "SmartPlugHttpEnergyProbe",
     "StandingPolicy",
+    "StaticWattMeterProbe",
     "UnitExecutionContext",
     "UnitExecutor",
     "UnitInterruptedByWithdrawal",
@@ -99,8 +132,11 @@ __all__ = [
     "UnitSpec",
     "UnitState",
     "UnitVerifier",
+    "UnknownEnergyProbe",
     "VerificationDecision",
     "WaitObservation",
+    "WanPilotReport",
+    "WanPilotStageResult",
     "WorkerConfig",
     "WorkerPollResponse",
     "WorkerTickSummary",
@@ -113,11 +149,15 @@ __all__ = [
     "compare_scaling_runs",
     "compute_job_telemetry",
     "compute_scheduler_job_telemetry",
+    "create_energy_probe",
     "evaluate_security_policies",
     "evaluate_witness_recognition",
     "evaluate_workload_evidence",
     "forecast_queue_wait",
     "load_pilot_100_units",
+    "make_llm_claim_executor",
+    "make_llm_claim_verifier",
+    "run_remote_wan_pilot",
     "markov_acquisition_probability",
     "render_scaling_report_markdown",
 ]

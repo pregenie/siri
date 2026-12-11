@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 import httpx
 from pydantic import BaseModel, Field
 
+from siri.pool.energy import EnergyProbe, UnknownEnergyProbe
 from siri.pool.schema import (
     EvidenceVerdict,
     HardwareClass,
@@ -565,6 +566,7 @@ class PoolWorker:
         unit_executor: UnitExecutor | None = None,
         unit_verifier: UnitVerifier | None = None,
         condition_probe: Callable[[], DeviceConditionSnapshot] | None = None,
+        energy_probe: EnergyProbe | None = None,
     ) -> None:
         self.config = config
         self.client = client or PoolCoordinatorClient(
@@ -573,6 +575,7 @@ class PoolWorker:
         )
         self.unit_executor = unit_executor
         self.unit_verifier = unit_verifier
+        self.energy_probe: EnergyProbe = energy_probe or UnknownEnergyProbe()
         if condition_probe is None:
             from siri.node.daemon import probe_live_host_conditions
 
@@ -593,6 +596,8 @@ class PoolWorker:
 
         self.total_units_executed = 0
         self.total_units_verified = 0
+        self.total_measured_energy_wh: float = 0.0
+        self.measured_energy_units: int = 0
         self.last_stop_delay_ms: float | None = None
 
     @property
@@ -748,16 +753,25 @@ class PoolWorker:
 
         hb_thread = threading.Thread(target=_heartbeat_loop, daemon=True)
         hb_thread.start()
+        energy_window = self.energy_probe.start_window()
 
         try:
-            result = self.unit_executor(unit, ctx)
+            raw_result = self.unit_executor(unit, ctx)
+            energy_reading = self.energy_probe.finish_window(energy_window)
             if self._withdraw_event.is_set():
                 return "interrupted"
+            result_payload = dict(raw_result)
+            result_payload.setdefault("energy_measurement", energy_reading.model_dump())
+            if energy_reading.measured and energy_reading.energy_wh is not None:
+                self.total_measured_energy_wh = round(
+                    self.total_measured_energy_wh + energy_reading.energy_wh, 8
+                )
+                self.measured_energy_units += 1
             self.client.submit_result(
                 unit_id=unit.unit_id,
                 device_id=self.config.device_id,
                 lease_generation=unit.lease_generation,
-                result_payload=result,
+                result_payload=result_payload,
             )
             self.total_units_executed += 1
             return "executed"
@@ -781,6 +795,8 @@ class PoolWorker:
         """Execute one deterministic poll -> execute -> verify cycle under standing policy."""
         sent_before = self.client.total_bytes_sent
         recv_before = self.client.total_bytes_received
+        energy_before = self.total_measured_energy_wh
+        energy_units_before = self.measured_energy_units
 
         if self._withdrawn:
             return WorkerTickSummary(
@@ -789,6 +805,7 @@ class PoolWorker:
                 conditions_satisfied=False,
                 bytes_sent=0,
                 bytes_received=0,
+                energy_wh=None,
             )
 
         cond_ok, snap = self.check_local_conditions()
@@ -848,6 +865,10 @@ class PoolWorker:
                     verified += 1
                     self.total_units_verified += 1
 
+        tick_energy_wh: float | None = None
+        if self.measured_energy_units > energy_units_before:
+            tick_energy_wh = round(max(0.0, self.total_measured_energy_wh - energy_before), 8)
+
         return WorkerTickSummary(
             device_id=self.config.device_id,
             available=poll.available,
@@ -858,6 +879,7 @@ class PoolWorker:
             units_interrupted=interrupted,
             bytes_sent=self.client.total_bytes_sent - sent_before,
             bytes_received=self.client.total_bytes_received - recv_before,
+            energy_wh=tick_energy_wh,
         )
 
     async def start_background(self) -> None:

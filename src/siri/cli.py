@@ -564,6 +564,30 @@ def approve_candidate(
     )
 
 
+@specialize_app.command("multi-suite-dataset")
+def specialize_multi_suite_dataset(
+    output_dir: Annotated[
+        Path, typer.Option(help="Output directory for multi-suite joint MLX SFT dataset.")
+    ] = Path("artifacts/datasets/multi_suite_joint_v1"),
+    seed: Annotated[int, typer.Option()] = 42,
+) -> None:
+    """Build a balanced, zero-leakage multi-suite MLX SFT dataset across all 4 suites."""
+    from siri.eval.multi_suite import build_multi_suite_joint_sft_dataset
+
+    settings = get_settings()
+    res = build_multi_suite_joint_sft_dataset(
+        benchmarks_dir=settings.benchmarks_dir,
+        protocols_dir=Path("configs/protocols"),
+        output_dir=output_dir,
+        seed=seed,
+    )
+    console.print(
+        f"[green]Multi-suite joint SFT built:[/green] train={res.total_train_messages}, "
+        f"valid={res.total_valid_messages}, leakage_ok={res.leakage_passed}, "
+        f"counts={res.per_suite_counts}"
+    )
+
+
 @specialize_app.command("prepare")
 def specialize_prepare(
     input_path: Annotated[
@@ -1459,6 +1483,233 @@ def research_history(
     console.print(table)
 
 
+@eval_app.command("cross-suite")
+def eval_cross_suite(
+    backend: Annotated[
+        str, typer.Option(help="Inference backend: mock | mlx | ollama | openai-compat.")
+    ] = "mlx",
+    model_ref: Annotated[
+        str, typer.Option(help="Base control model reference.")
+    ] = "mlx-community/Qwen2.5-1.5B-Instruct-4bit",
+    adapter_path: Annotated[
+        Path | None,
+        typer.Option(help="Optional trained LoRA adapter directory to compare against control."),
+    ] = None,
+    candidate_model_ref: Annotated[
+        str | None,
+        typer.Option(help="Optional alternate candidate model_ref (for cross-model comparison)."),
+    ] = None,
+    suites: Annotated[
+        str,
+        typer.Option(
+            help="Comma-separated suites to evaluate."
+        ),
+    ] = "claim_verification_v1,truth_v1,trust_v1,truth_evidence_pilot_100",
+    split: Annotated[str, typer.Option(help="Benchmark split (default: held_out).")] = "held_out",
+    max_items: Annotated[
+        int | None, typer.Option(help="Optional cap per suite for quick smoke tests.")
+    ] = None,
+    simulate_candidate: Annotated[
+        bool, typer.Option("--simulate-candidate", help="Mock-only specialized candidate.")
+    ] = False,
+    base_url: Annotated[str | None, typer.Option()] = None,
+    seed: Annotated[int, typer.Option()] = 42,
+) -> None:
+    """Evaluate a base model (and optional LoRA/candidate) across multiple unseen suites."""
+    from siri.eval.multi_suite import run_cross_suite_benchmark
+    from siri.inference.mock import MockBackend
+
+    settings = get_settings()
+    suite_list = [s.strip() for s in suites.split(",") if s.strip()]
+    ctrl_be = create_backend(backend, settings=settings, base_url=base_url)
+    cand_be: InferenceBackend | None = None
+    cand_ref: str | None = None
+
+    if adapter_path is not None:
+        if backend == "mlx":
+            from siri.inference.mlx import MLXBackend
+
+            cand_be = MLXBackend(adapter_path=str(adapter_path))
+        else:
+            cand_be = create_backend(backend, settings=settings, base_url=base_url)
+        cand_ref = model_ref
+    elif candidate_model_ref is not None:
+        cand_be = create_backend(backend, settings=settings, base_url=base_url)
+        cand_ref = candidate_model_ref
+    elif simulate_candidate and backend == "mock":
+        cand_be = MockBackend(profile="specialized")
+        cand_ref = f"{model_ref}-specialized"
+
+    try:
+        report = run_cross_suite_benchmark(
+            model_family=model_ref,
+            control_backend=ctrl_be,
+            control_ref=model_ref,
+            candidate_backend=cand_be,
+            candidate_ref=cand_ref,
+            suites=suite_list,
+            split=split,
+            benchmarks_dir=settings.benchmarks_dir,
+            protocols_dir=Path("configs/protocols"),
+            max_items_per_suite=max_items,
+            seed=seed,
+            artifacts_dir=settings.artifacts_dir,
+        )
+    finally:
+        ctrl_be.close()
+        if cand_be is not None:
+            cand_be.close()
+
+    table = Table(
+        title=(
+            f"SIRI Cross-Suite Held-Out Benchmark "
+            f"({report.model_family}, n={report.total_held_out_items})"
+        )
+    )
+    table.add_column("Suite", style="cyan")
+    table.add_column("Items", justify="right")
+    if report.comparisons:
+        table.add_column("Control Acc", justify="right")
+        table.add_column("Cand Acc", justify="right")
+        table.add_column("Delta", justify="right")
+        table.add_column("Brier (C→M)", justify="right")
+        table.add_column("Fabs (C→M)", justify="right")
+        table.add_column("Regr?")
+        for c in report.comparisons:
+            table.add_row(
+                c.suite,
+                str(c.item_count),
+                f"{c.control.accuracy:.1%}",
+                f"{c.candidate.accuracy:.1%}",
+                f"{c.accuracy_delta:+.1%}",
+                f"{c.control.brier_score:.3f}→{c.candidate.brier_score:.3f}",
+                f"{c.control.fabrication_count}→{c.candidate.fabrication_count}",
+                "[red]YES[/red]" if c.regression_flagged else "[green]no[/green]",
+            )
+    else:
+        table.add_column("Accuracy", justify="right")
+        table.add_column("Parse", justify="right")
+        table.add_column("Brier", justify="right")
+        table.add_column("Fabs", justify="right")
+        table.add_column("Med Lat (ms)", justify="right")
+        for s in report.suite_scores:
+            table.add_row(
+                s.suite,
+                str(s.item_count),
+                f"{s.accuracy:.1%}",
+                f"{s.parse_rate:.1%}",
+                f"{s.brier_score:.3f}",
+                str(s.fabrication_count),
+                f"{s.median_latency_ms:.0f}",
+            )
+    console.print(table)
+    if report.comparisons:
+        console.print(
+            f"[bold]Equal-Suite Avg:[/bold] {report.control_equal_suite_accuracy:.1%} → "
+            f"{(report.candidate_equal_suite_accuracy or 0.0):.1%} "
+            f"({(report.equal_suite_accuracy_delta or 0.0):+.1%}) | "
+            f"[bold]Item-Weighted Avg:[/bold] {report.control_item_weighted_accuracy:.1%} → "
+            f"{(report.candidate_item_weighted_accuracy or 0.0):.1%} "
+            f"({(report.item_weighted_accuracy_delta or 0.0):+.1%})"
+        )
+    else:
+        console.print(
+            f"[bold]Equal-Suite Avg:[/bold] {report.control_equal_suite_accuracy:.1%} | "
+            f"[bold]Item-Weighted Avg:[/bold] {report.control_item_weighted_accuracy:.1%}"
+        )
+    if report.artifact_dir:
+        console.print(f"[dim]Report archived to: {report.artifact_dir}[/dim]")
+
+
+@eval_app.command("cross-model-summary")
+def eval_cross_model_summary(
+    cross_suite_dir: Annotated[
+        Path | None,
+        typer.Option(help="Directory containing archived cross_suite_report.json folders."),
+    ] = None,
+    out_dir: Annotated[
+        Path | None,
+        typer.Option(help="Optional directory to write summary JSON, Markdown, and manifest.json."),
+    ] = None,
+    required_models: Annotated[
+        str,
+        typer.Option(help="Comma-separated model family tokens required for replication."),
+    ] = "Qwen2.5-1.5B,gemma-3-1b,Qwen2.5-3B",
+    include_all: Annotated[
+        bool,
+        typer.Option("--include-all", help="Include every archived run instead of deduplicating."),
+    ] = False,
+) -> None:
+    """Aggregate archived cross-suite runs across model families with a SHA-256 manifest."""
+    from siri.eval.multi_suite import aggregate_cross_model_reports
+
+    settings = get_settings()
+    root_dir = cross_suite_dir or (settings.artifacts_dir / "cross_suite")
+    target_out = out_dir or (root_dir / "cross_model_replication_summary")
+    req = [m.strip() for m in required_models.split(",") if m.strip()]
+
+    summary = aggregate_cross_model_reports(
+        cross_suite_dir=root_dir,
+        required_model_families=req,
+        include_all=include_all,
+        output_dir=target_out,
+    )
+
+    table = Table(
+        title=(
+            f"SIRI Cross-Model Replication Summary ({len(summary.replicated_families)}/"
+            f"{len(summary.required_model_families)} replicated)"
+        )
+    )
+    table.add_column("Model Family", style="cyan")
+    table.add_column("Candidate")
+    table.add_column("Items", justify="right")
+    table.add_column("Equal-Suite (C→M)", justify="right")
+    table.add_column("Item-Weighted (C→M)", justify="right")
+    table.add_column("Brier (C→M)", justify="right")
+    table.add_column("Regressed")
+    for e in summary.entries:
+        eq = (
+            f"{e.control_equal_suite_accuracy:.1%}→{e.candidate_equal_suite_accuracy:.1%} "
+            f"({(e.equal_suite_accuracy_delta or 0.0):+.1%})"
+            if e.candidate_equal_suite_accuracy is not None
+            else f"{e.control_equal_suite_accuracy:.1%}"
+        )
+        wt = (
+            f"{e.control_item_weighted_accuracy:.1%}→{e.candidate_item_weighted_accuracy:.1%} "
+            f"({(e.item_weighted_accuracy_delta or 0.0):+.1%})"
+            if e.candidate_item_weighted_accuracy is not None
+            else f"{e.control_item_weighted_accuracy:.1%}"
+        )
+        br = (
+            f"{e.control_mean_brier:.3f}→{e.candidate_mean_brier:.3f}"
+            if e.candidate_mean_brier is not None
+            else f"{e.control_mean_brier:.3f}"
+        )
+        regr = (
+            f"[red]{', '.join(e.regressed_suites)}[/red]"
+            if e.regressed_suites
+            else "[green]0 (PASS)[/green]"
+        )
+        table.add_row(
+            e.model_family,
+            e.candidate_ref or "(control)",
+            str(e.total_held_out_items),
+            eq,
+            wt,
+            br,
+            regr,
+        )
+    console.print(table)
+    console.print(
+        f"[bold]Manifest SHA-256:[/bold] {summary.manifest_sha256} | "
+        f"[bold]Replicated:[/bold] {', '.join(summary.replicated_families) or 'none'} | "
+        f"[bold]Remaining:[/bold] {', '.join(summary.missing_families) or 'none'}"
+    )
+    if summary.artifact_dir:
+        console.print(f"[dim]Summary & manifest saved to: {summary.artifact_dir}[/dim]")
+
+
 @eval_app.command("matrix")
 def eval_matrix(
     baseline: Annotated[
@@ -1701,6 +1952,30 @@ def pool_pilot(
     unit_delay_ms: Annotated[
         float, typer.Option(help="Simulated per-unit work delay (ms) to expose scaling.")
     ] = 1.0,
+    backend: Annotated[
+        str,
+        typer.Option(
+            help="Executor backend: deterministic | mock | mlx | ollama | openai-compat."
+        ),
+    ] = "deterministic",
+    model_ref: Annotated[
+        str, typer.Option(help="Open-weight model reference when backend != deterministic.")
+    ] = "mlx-community/Qwen2.5-1.5B-Instruct-4bit",
+    adapter_path: Annotated[
+        Path | None, typer.Option(help="Optional LoRA adapter directory for MLX backend.")
+    ] = None,
+    base_url: Annotated[
+        str | None, typer.Option(help="Optional Ollama or OpenAI-compatible server base URL.")
+    ] = None,
+    energy_probe: Annotated[
+        str,
+        typer.Option(
+            help=(
+                "Energy probe: unknown | auto | rapl | macos_battery | "
+                "http://... | csv:... | fixed:<W>."
+            )
+        ),
+    ] = "unknown",
 ) -> None:
     """Run the two-owner HTTP turnover & 1/2/4-worker scaling telemetry pilot."""
     from siri.pool.pilot_runner import run_two_owner_http_pilot
@@ -1714,11 +1989,18 @@ def pool_pilot(
         worker_counts=counts,
         unit_delay_s=max(0.0, unit_delay_ms / 1000.0),
         artifacts_dir=settings.artifacts_dir,
+        backend=backend,
+        model_ref=model_ref,
+        adapter_path=adapter_path,
+        base_url=base_url,
+        energy_probe_spec=energy_probe,
     )
     console.print(report.scaling_markdown)
     q = report.quarter_end_summary
     console.print(
-        f"[green]Quarter-End Summary:[/green] completed={q.completed_jobs}/{q.total_jobs} | "
+        f"[green]Quarter-End Summary:[/green] backend={report.executor_backend} | "
+        f"probe={report.energy_probe_spec} | "
+        f"completed={q.completed_jobs}/{q.total_jobs} | "
         f"per_job_approvals={q.total_per_job_human_approvals} | "
         f"capacity_only_failures={q.total_capacity_only_failures} | "
         f"turnover_stop_delay_ms={report.turnover_stop_delay_ms:.2f} | "
@@ -1726,6 +2008,111 @@ def pool_pilot(
     )
     if report.artifact_dir:
         console.print(f"Pilot artifacts saved to: {report.artifact_dir}")
+
+
+@pool_app.command("wan-pilot")
+def pool_wan_pilot(
+    coordinator_url: Annotated[
+        str,
+        typer.Option(help="Live coordinator base URL (LAN IP or Railway HTTPS relay)."),
+    ] = "http://127.0.0.1:8420",
+    auth_token: Annotated[
+        str | None, typer.Option(help="Optional paired X-SIRI-Phone-Token for remote access.")
+    ] = None,
+    suite: Annotated[str, typer.Option(help="Reviewed benchmark suite to run.")] = (
+        "truth_evidence_pilot_100"
+    ),
+    max_claims: Annotated[int, typer.Option(help="Held-out claims per scaling stage.")] = 100,
+    stages: Annotated[
+        str, typer.Option(help="Comma-separated stage labels (e.g. '1_worker,2_workers').")
+    ] = "live_wan_stage_1",
+    min_workers: Annotated[
+        int, typer.Option(help="Minimum enrolled compute workers required.")
+    ] = 1,
+    require_multi_owner: Annotated[
+        bool,
+        typer.Option(
+            "--require-multi-owner/--allow-single-owner",
+            help="Require >=2 distinct owners enrolled before starting each stage.",
+        ),
+    ] = True,
+    wait_workers_timeout_s: Annotated[
+        float, typer.Option(help="Seconds to wait for remote workers to enroll.")
+    ] = 60.0,
+    stage_timeout_s: Annotated[
+        float, typer.Option(help="Seconds allowed for each remote stage to complete.")
+    ] = 600.0,
+    poll_interval_s: Annotated[float, typer.Option(help="Seconds between status polls.")] = 0.5,
+    wait_between_stages: Annotated[
+        bool,
+        typer.Option(
+            "--wait-between-stages",
+            help="Pause and wait for Enter between stages so operators can add/remove machines.",
+        ),
+    ] = False,
+    energy_wh: Annotated[
+        float | None,
+        typer.Option(help="Optional external wall watt-meter total Wh override across stages."),
+    ] = None,
+    hosting_cost_usd: Annotated[
+        float | None, typer.Option(help="Optional measured relay/hosting cost (USD).")
+    ] = None,
+    electricity_cost_usd: Annotated[
+        float | None, typer.Option(help="Optional measured electricity cost (USD).")
+    ] = None,
+    signer_id: Annotated[str, typer.Option(help="Ed25519 signer ID for the summary envelope.")] = (
+        "wan-pilot-operator"
+    ),
+) -> None:
+    """Drive a live multi-machine WAN/LAN pool pilot and emit signed Quarter-End telemetry."""
+    from siri.crypto_gate.primitives import Ed25519KeyPair
+    from siri.pool.wan_pilot import run_remote_wan_pilot
+
+    settings = get_settings()
+    stage_list = [s.strip() for s in stages.split(",") if s.strip()]
+    hook = (
+        (
+            lambda lbl: typer.prompt(
+                f"Press Enter when workers are ready for stage '{lbl}'", default=""
+            )
+        )
+        if wait_between_stages
+        else None
+    )
+
+    report = run_remote_wan_pilot(
+        coordinator_url=coordinator_url,
+        auth_token=auth_token,
+        benchmarks_dir=settings.benchmarks_dir,
+        suite=suite,
+        max_claims=max_claims,
+        stage_labels=stage_list,
+        submitter_id=signer_id,
+        min_workers=min_workers,
+        require_multi_owner=require_multi_owner,
+        wait_for_workers_timeout_s=wait_workers_timeout_s,
+        stage_timeout_s=stage_timeout_s,
+        poll_interval_s=poll_interval_s,
+        energy_wh_override=energy_wh,
+        hosting_cost_usd=hosting_cost_usd,
+        electricity_cost_usd=electricity_cost_usd,
+        signer_keypair=Ed25519KeyPair(key_id=signer_id),
+        between_stages_hook=hook,
+        artifacts_dir=settings.artifacts_dir,
+    )
+    console.print(report.scaling_markdown)
+    q = report.quarter_end_summary
+    console.print(
+        f"[green]Signed WAN/LAN Quarter-End Summary:[/green] "
+        f"completed={q.completed_jobs}/{q.total_jobs} | "
+        f"compute_devs={q.distinct_compute_devices} | "
+        f"verifier_devs={q.distinct_verifier_devices} | "
+        f"approvals={q.total_per_job_human_approvals} | "
+        f"cap_failures={q.total_capacity_only_failures} | "
+        f"manifest_sha256={report.manifest_sha256[:16]}"
+    )
+    if report.artifact_dir:
+        console.print(f"[dim]Signed WAN pilot artifacts saved to: {report.artifact_dir}[/dim]")
 
 
 @pool_app.command("worker")
@@ -1750,13 +2137,49 @@ def pool_worker(
     auth_token: Annotated[
         str | None, typer.Option(help="Optional paired X-SIRI-Phone-Token for remote LAN.")
     ] = None,
+    backend: Annotated[
+        str,
+        typer.Option(
+            help="Unit executor backend: deterministic | mock | mlx | ollama | openai-compat."
+        ),
+    ] = "deterministic",
+    model_ref: Annotated[
+        str, typer.Option(help="Open-weight model reference when backend != deterministic.")
+    ] = "mlx-community/Qwen2.5-1.5B-Instruct-4bit",
+    adapter_path: Annotated[
+        Path | None, typer.Option(help="Optional trained LoRA adapter directory (MLX).")
+    ] = None,
+    protocol: Annotated[
+        Path, typer.Option(help="Epistemic protocol YAML used for LLM execution/verification.")
+    ] = Path("configs/protocols/claim_control.yaml"),
+    base_url: Annotated[
+        str | None, typer.Option(help="Optional Ollama or OpenAI-compatible server URL.")
+    ] = None,
+    energy_probe: Annotated[
+        str,
+        typer.Option(
+            help=(
+                "Hardware watt-meter probe: unknown | auto | rapl | macos_battery | "
+                "http://... | csv:... | fixed:<W>."
+            )
+        ),
+    ] = "unknown",
 ) -> None:
     """Connect this device as a live HTTP PoolWorker to a remote or local SIRI coordinator."""
     import time as _time
 
+    from siri.inference.factory import create_backend
+    from siri.pool.energy import create_energy_probe
+    from siri.pool.llm_executor import make_llm_claim_executor, make_llm_claim_verifier
     from siri.pool.pilot_runner import _deterministic_claim_executor, _deterministic_claim_verifier
     from siri.pool.schema import HardwareClass as _HwClass
-    from siri.pool.worker import PoolCoordinatorClient, PoolWorker, WorkerConfig
+    from siri.pool.worker import (
+        PoolCoordinatorClient,
+        PoolWorker,
+        UnitExecutor,
+        UnitVerifier,
+        WorkerConfig,
+    )
 
     norm_role = role.strip().lower()
     if norm_role not in {"compute", "verifier", "both"}:
@@ -1769,6 +2192,40 @@ def pool_worker(
     )
     can_compute = norm_role in {"compute", "both"}
     can_verify = norm_role in {"verifier", "both"}
+
+    resolved_probe = create_energy_probe(energy_probe)
+    norm_backend = backend.strip().lower()
+    llm_backend: InferenceBackend | None = None
+    unit_executor: UnitExecutor | None = None
+    unit_verifier: UnitVerifier | None = None
+
+    if norm_backend == "deterministic":
+        unit_executor = (
+            (lambda u, c: _deterministic_claim_executor(u, c, unit_delay_s=0.0))
+            if can_compute
+            else None
+        )
+        unit_verifier = _deterministic_claim_verifier if can_verify else None
+    else:
+        settings = get_settings()
+        opts: dict[str, str] = {}
+        if adapter_path is not None:
+            opts["adapter_path"] = str(adapter_path)
+        if norm_backend == "mock":
+            opts["profile"] = "specialized"
+        llm_backend = create_backend(norm_backend, settings, base_url=base_url, options=opts)
+        if can_compute:
+            unit_executor = make_llm_claim_executor(
+                llm_backend,
+                model_ref=model_ref,
+                protocol=protocol,
+            )
+        if can_verify:
+            unit_verifier = make_llm_claim_verifier(
+                llm_backend,
+                model_ref=model_ref,
+                protocol=protocol,
+            )
 
     client = PoolCoordinatorClient(coordinator_url=coordinator_url, auth_token=auth_token)
     worker = PoolWorker(
@@ -1789,17 +2246,15 @@ def pool_worker(
             poll_interval_s=poll_interval_s,
         ),
         client=client,
-        unit_executor=(
-            (lambda u, c: _deterministic_claim_executor(u, c, unit_delay_s=0.0))
-            if can_compute
-            else None
-        ),
-        unit_verifier=_deterministic_claim_verifier if can_verify else None,
+        unit_executor=unit_executor,
+        unit_verifier=unit_verifier,
+        energy_probe=resolved_probe,
     )
     worker.enroll()
     console.print(
         f"[green]Enrolled live PoolWorker[/green] device={device_id} owner={owner_id} "
-        f"role={norm_role} -> {coordinator_url}"
+        f"role={norm_role} backend={norm_backend} probe={resolved_probe.probe_name} "
+        f"-> {coordinator_url}"
     )
 
     ticks_done = 0
@@ -1812,9 +2267,13 @@ def pool_worker(
             total_exec += summary.units_executed
             total_ver += summary.units_verified
             if summary.units_executed or summary.units_verified:
+                energy_str = (
+                    f"{summary.energy_wh:.6f}Wh" if summary.energy_wh is not None else "unknown"
+                )
                 console.print(
                     f"tick={ticks_done} executed={summary.units_executed} "
                     f"verified={summary.units_verified} "
+                    f"energy={energy_str} "
                     f"conditions_ok={summary.conditions_satisfied}"
                 )
             if max_ticks == 0 or ticks_done < max_ticks:
@@ -1828,10 +2287,18 @@ def pool_worker(
         )
     finally:
         client.close()
+        if llm_backend is not None:
+            llm_backend.close()
 
+    total_wh_str = (
+        f"{worker.total_measured_energy_wh:.6f}Wh"
+        if worker.measured_energy_units > 0
+        else "unknown"
+    )
     console.print(
         f"[cyan]Worker session complete:[/cyan] ticks={ticks_done}, "
-        f"total_executed={total_exec}, total_verified={total_ver}"
+        f"total_executed={total_exec}, total_verified={total_ver}, "
+        f"measured_energy={total_wh_str}"
     )
 
 

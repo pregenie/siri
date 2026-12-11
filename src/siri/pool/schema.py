@@ -229,6 +229,7 @@ class WorkerTickSummary(BaseModel):
     units_interrupted: int = 0
     bytes_sent: int = 0
     bytes_received: int = 0
+    energy_wh: float | None = None
 
 
 class WorkerWithdrawalReport(BaseModel):

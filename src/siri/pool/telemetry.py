@@ -99,6 +99,7 @@ class PoolJobTelemetry(BaseModel):
     total_bytes_transferred: int = 0
     energy_wh: float | None = None
     energy_per_case_wh: float | Literal["unknown"] = "unknown"
+    energy_probe_sources: list[str] = Field(default_factory=list)
     hosting_cost_usd: float | None = None
     electricity_cost_usd: float | None = None
 
@@ -403,11 +404,38 @@ def compute_job_telemetry(
     )
 
     total_bytes = meas.bytes_sent + meas.bytes_received
+    measured_unit_energies: list[float] = []
+    probe_sources: set[str] = set()
+    for u in export.units:
+        if u.state != "Verified":
+            continue
+        payload_dict = u.accepted_result or u.submitted_result
+        if not isinstance(payload_dict, dict):
+            continue
+        em = payload_dict.get("energy_measurement")
+        if not isinstance(em, dict):
+            continue
+        src = em.get("source_kind")
+        if isinstance(src, str) and src and src != "unknown":
+            probe_sources.add(src)
+        if em.get("measured") is True and isinstance(em.get("energy_wh"), (int, float)):
+            val = float(em["energy_wh"])
+            if val >= 0.0:
+                measured_unit_energies.append(val)
+
+    resolved_energy_wh: float | None = meas.energy_wh
+    if (
+        resolved_energy_wh is None
+        and verified_count > 0
+        and len(measured_unit_energies) == verified_count
+    ):
+        resolved_energy_wh = round(sum(measured_unit_energies), 6)
+
     energy_per_case: float | Literal["unknown"]
-    if meas.energy_wh is None or verified_count <= 0:
+    if resolved_energy_wh is None or verified_count <= 0:
         energy_per_case = "unknown"
     else:
-        energy_per_case = round(meas.energy_wh / verified_count, 6)
+        energy_per_case = round(resolved_energy_wh / verified_count, 6)
 
     limiting_stage, signals = _detect_bottleneck(
         export=export,
@@ -462,8 +490,9 @@ def compute_job_telemetry(
         bytes_sent=meas.bytes_sent,
         bytes_received=meas.bytes_received,
         total_bytes_transferred=total_bytes,
-        energy_wh=meas.energy_wh,
+        energy_wh=resolved_energy_wh,
         energy_per_case_wh=energy_per_case,
+        energy_probe_sources=sorted(probe_sources),
         hosting_cost_usd=meas.hosting_cost_usd,
         electricity_cost_usd=meas.electricity_cost_usd,
         limiting_stage=limiting_stage,
