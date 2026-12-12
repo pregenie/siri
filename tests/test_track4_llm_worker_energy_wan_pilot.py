@@ -457,11 +457,14 @@ def test_cli_pool_pilot_llm_and_wan_pilot_help(tmp_path: Path) -> None:
     assert "backend=mock" in res.stdout
     assert "calibrated_watt_meter(22.0W)" in res.stdout
 
+    import re as _re
+
     help_res = runner.invoke(
         app,
         ["pool", "wan-pilot", "--help"],
         env={"NO_COLOR": "1", "COLUMNS": "160"},
     )
     assert help_res.exit_code == 0
-    assert "--coordinator-url" in help_res.stdout
-    assert "--energy-wh" in help_res.stdout
+    plain_help = _re.sub(r"\x1b\[[0-9;]*m", "", help_res.stdout)
+    assert "--coordinator-url" in plain_help
+    assert "--energy-wh" in plain_help
