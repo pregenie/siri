@@ -28,7 +28,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
-      - run: uv sync --extra dev --extra mlx
+      - run: uv sync --extra dev --extra train-mlx
       - run: uv run pytest -q
       - run: uv run ruff check src tests
       - run: uv run mypy src tests
