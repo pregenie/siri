@@ -405,6 +405,27 @@ class AutonomousResearchDaemon:
         self.last_outcome = outcome
         return outcome
 
+    def sync_matured_outcomes(
+        self,
+        claim_ledger: Any,
+        outcome_loop: Any,
+        *,
+        candidate_operators: Sequence[str] = (
+            "evidence_sensor_selection",
+            "window_policy_search",
+            "calibration_and_threshold",
+        ),
+    ) -> dict[str, Any]:
+        """Pull matured high-loss outcomes from TemporalClaimLedger into OutcomeLearningLoop."""
+        ingested = int(outcome_loop.ingest_matured_outcomes(claim_ledger))
+        rec = outcome_loop.recommend_next_operator(candidate_operators=candidate_operators)
+        return {
+            "newly_ingested_failures": ingested,
+            "recommended_operator": rec.recommended_operator,
+            "expected_transfer_rate": rec.expected_transfer_rate,
+            "rationale": rec.rationale,
+        }
+
     def status_dict(self) -> dict[str, Any]:
         return {
             "running": self._task is not None and not self._task.done(),

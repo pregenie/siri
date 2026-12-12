@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 
 from sqlalchemy.orm import Session, sessionmaker
@@ -19,6 +20,7 @@ from siri.observations.schema import (
     PreCommittedPrediction,
     TrialEvaluation,
 )
+from siri.observations.units import evaluate_conservative_threshold, resolve_unit
 from siri.pool.evidence import as_utc
 from siri.storage.database import create_session_factory
 from siri.storage.models import PhysicalTrialRecord
@@ -197,6 +199,61 @@ class PhysicalTrialController:
         prediction: PreCommittedPrediction,
     ) -> PhysicalTrialRecord:
         """Persist observations and pre-committed prediction BEFORE physical reveal."""
+        # Validate unit, finite threshold, and explicit finite confidence in [0.0, 1.0]
+        resolve_unit(threshold_unit)
+        if not math.isfinite(threshold_value):
+            raise ValueError("threshold_value must be finite.")
+        if not math.isfinite(prediction.confidence) or not (0.0 <= prediction.confidence <= 1.0):
+            raise ValueError(
+                f"Invalid prediction confidence {prediction.confidence!r}; must be in [0, 1]."
+            )
+
+        commit_utc = as_utc(prediction.committed_at)
+        seen_ids: set[str] = set()
+        obs_by_id: dict[str, PhysicalObservation] = {}
+        for obs in observations:
+            if obs.observation_id in seen_ids:
+                raise ValueError(f"Duplicate observation_id '{obs.observation_id}'.")
+            seen_ids.add(obs.observation_id)
+            obs_by_id[obs.observation_id] = obs
+
+            start_utc = as_utc(obs.sample_start)
+            end_utc = as_utc(obs.sample_end)
+            avail_utc = as_utc(obs.available_at)
+            unc = timedelta(seconds=obs.timing_uncertainty_s or 0.0)
+            if start_utc > end_utc:
+                raise ValueError(
+                    f"Chronology error on '{obs.observation_id}': sample_start > sample_end."
+                )
+            if end_utc > avail_utc + unc:
+                raise ValueError(
+                    f"Chronology error on '{obs.observation_id}': sample_end > available_at."
+                )
+            if avail_utc + unc > commit_utc:
+                raise ValueError(
+                    f"Chronology violation on '{obs.observation_id}': observation available_at "
+                    f"({avail_utc.isoformat()}) exceeds prediction committed_at "
+                    f"({commit_utc.isoformat()})."
+                )
+
+        # Reject cyclic provenance in derived_from_ids
+        def _has_cycle(node_id: str, visiting: set[str]) -> bool:
+            if node_id in visiting:
+                return True
+            obs_item = obs_by_id.get(node_id)
+            if obs_item is None:
+                return False
+            visiting.add(node_id)
+            for parent_id in obs_item.derived_from_ids:
+                if _has_cycle(parent_id, visiting):
+                    return True
+            visiting.remove(node_id)
+            return False
+
+        for oid in obs_by_id:
+            if _has_cycle(oid, set()):
+                raise ValueError(f"Cyclic provenance detected involving observation '{oid}'.")
+
         audit = audit_observations(observations)
         with self._session_factory() as session:
             rec = PhysicalTrialRecord(
@@ -208,8 +265,8 @@ class PhysicalTrialController:
                 state="PredictionCommitted",
                 model_id=prediction.model_id,
                 predicted_meets_threshold=prediction.meets_threshold,
-                predicted_confidence=prediction.confidence,
-                committed_at=prediction.committed_at,
+                predicted_confidence=float(prediction.confidence),
+                committed_at=commit_utc,
                 observations_json=[o.model_dump(mode="json") for o in observations],
                 audit_json={
                     "audit": audit.model_dump(),
@@ -253,10 +310,13 @@ class PhysicalTrialController:
                     "contributors."
                 )
 
-            status = evaluate_threshold_outcome(
+            # Defect 3 fix: canonical unit conversion + uncertainty scaling before threshold check
+            status, conv_val, conv_unc = evaluate_conservative_threshold(
                 measured_value=outcome.measured_value,
                 uncertainty=outcome.uncertainty,
-                threshold=rec.threshold_value,
+                measured_unit=outcome.unit,
+                threshold_value=rec.threshold_value,
+                threshold_unit=rec.threshold_unit,
             )
 
             cited = list(rec.audit_json.get("cited_observation_ids", []))
@@ -266,7 +326,15 @@ class PhysicalTrialController:
             audit = ObservationAudit.model_validate(rec.audit_json["audit"])
 
             pred_bool = bool(rec.predicted_meets_threshold)
-            pred_conf = float(rec.predicted_confidence or 0.5)
+            # Defect 2 fix: distinguish None from explicit 0.0 (never `confidence or 0.5`!)
+            if rec.predicted_confidence is None or not math.isfinite(rec.predicted_confidence):
+                raise ValueError(f"Trial '{trial_id}' has missing or non-finite confidence.")
+            pred_conf = float(rec.predicted_confidence)
+            if not (0.0 <= pred_conf <= 1.0):
+                raise ValueError(
+                    f"Trial '{trial_id}' confidence {pred_conf} out of valid range [0, 1]."
+                )
+            p_event = pred_conf if pred_bool else (1.0 - pred_conf)
 
             if status == "unresolved":
                 state: Literal["Verified", "Unresolved"] = "Unresolved"
@@ -276,14 +344,13 @@ class PhysicalTrialController:
                 state = "Verified"
                 actual_met = status == "met"
                 is_correct = pred_bool == actual_met
-                # Brier score for P(meets_threshold) if pred_bool else P(not meets_threshold)
-                y = 1.0 if is_correct else 0.0
-                brier = round((pred_conf - y) ** 2, 6)
+                y_event = 1.0 if actual_met else 0.0
+                brier = round((p_event - y_event) ** 2, 6)
 
             rec.state = state
-            rec.revealed_at = outcome.revealed_at
-            rec.measured_value = outcome.measured_value
-            rec.measured_uncertainty = outcome.uncertainty
+            rec.revealed_at = as_utc(outcome.revealed_at)
+            rec.measured_value = conv_val
+            rec.measured_uncertainty = conv_unc
             rec.outcome_status = status
             rec.brier_score = brier
             session.commit()

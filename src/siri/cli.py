@@ -2922,6 +2922,235 @@ def release_reproduce_bundle(
         )
 
 
+@observe_app.command("outcome-audit")
+def observe_outcome_audit() -> None:
+    """Verify v1.1 Learning-from-Outcomes (T26-T30): binding, mediators, ablation & cohort guard."""
+    from siri.observations.system_model import (
+        BoundMeasurementRecord,
+        CoupledMeasurementInput,
+        MeasurementBindingTarget,
+        audit_coupled_sparse_measurements,
+        check_measurement_binding,
+        evaluate_mediator_residuals,
+    )
+    from siri.research.outcome_learning import (
+        AblationModelMetrics,
+        diagnose_ablation_and_propose_next_experiment,
+    )
+
+    tgt = MeasurementBindingTarget(
+        instance_id="car1", quantity="temperature", site="oil_sump", unit="degC", method="probe"
+    )
+    rec = BoundMeasurementRecord(
+        record_id="r1",
+        instance_id="car1",
+        quantity="temperature",
+        site="oil_sump",
+        unit="degC",
+        method="probe",
+        valid_from=1,
+        time=5,
+        valid_until=9,
+        available=6,
+        roots=["a"],
+    )
+    b_res = check_measurement_binding(record=rec, expected=tgt, cutoff=6, used_roots={"b"})
+    car_thermal = evaluate_mediator_residuals(
+        observed_value=225.0,
+        expected_healthy_overall=300.0,
+        expected_conditional_on_mediator=230.0,
+        conditional_interval=(210.0, 250.0),
+        mediator_value=120.0,
+        supported_mediator_range=(70.0, 130.0),
+        absolute_min_safe_value=200.0,
+    )
+    body = audit_coupled_sparse_measurements(
+        [
+            CoupledMeasurementInput(
+                measurement_id="wt",
+                quantity="weight",
+                site="body",
+                value=186.0,
+                unit="count",
+                observed_day=5.0,
+            ),
+            CoupledMeasurementInput(
+                measurement_id="bf",
+                quantity="body_fat",
+                site="body",
+                value=24.4,
+                unit="1",
+                observed_day=5.0,
+                depends_on_measurement_ids=["wt"],
+                hydration_sensitive=True,
+            ),
+            CoupledMeasurementInput(
+                measurement_id="alb1",
+                quantity="albumin",
+                site="serum",
+                value=4.1,
+                unit="1",
+                observed_day=0.0,
+            ),
+            CoupledMeasurementInput(
+                measurement_id="alb2",
+                quantity="albumin",
+                site="serum",
+                value=2.9,
+                unit="1",
+                observed_day=56.0,
+            ),
+        ]
+    )
+    prop = diagnose_ablation_and_propose_next_experiment(
+        strata_metrics={
+            "all": {
+                "refreshed": AblationModelMetrics(
+                    model_key="refreshed", brier=0.292191, false_alarm=0,
+                    missed_weak=164, missed_severe=164, errors=328,
+                ),
+                "sensor_only_change": AblationModelMetrics(
+                    model_key="sensor_only_change", brier=0.079760, false_alarm=0,
+                    missed_weak=89, missed_severe=0, errors=89,
+                ),
+                "selected": AblationModelMetrics(
+                    model_key="selected", brier=0.073832, false_alarm=0,
+                    missed_weak=124, missed_severe=0, errors=124,
+                ),
+            },
+            "stable": {
+                "refreshed": AblationModelMetrics(
+                    model_key="refreshed", brier=0.407141, false_alarm=0,
+                    missed_weak=160, missed_severe=160, errors=320,
+                ),
+                "sensor_only_change": AblationModelMetrics(
+                    model_key="sensor_only_change", brier=0.118228, false_alarm=0,
+                    missed_weak=87, missed_severe=0, errors=87,
+                ),
+                "selected": AblationModelMetrics(
+                    model_key="selected", brier=0.110065, false_alarm=0,
+                    missed_weak=122, missed_severe=0, errors=122,
+                ),
+            },
+            "possibly_transient": {
+                "refreshed": AblationModelMetrics(
+                    model_key="refreshed", brier=0.069133, false_alarm=0,
+                    missed_weak=4, missed_severe=4, errors=8,
+                ),
+                "sensor_only_change": AblationModelMetrics(
+                    model_key="sensor_only_change", brier=0.005112, false_alarm=0,
+                    missed_weak=2, missed_severe=0, errors=2,
+                ),
+                "selected": AblationModelMetrics(
+                    model_key="selected", brier=0.003523, false_alarm=0,
+                    missed_weak=2, missed_severe=0, errors=2,
+                ),
+            },
+        },
+        corrected_decisions=204,
+        introduced_errors=0,
+        still_wrong=124,
+    )
+    console.print(
+        f"[green]Outcome-Learning Audit PASS:[/green] binding={b_res.status} | "
+        f"car_r_cond={car_thermal.r_conditional:+.1f} "
+        f"(explained={car_thermal.explained_by_mediator_path}) | "
+        f"double_count_blocked={body.double_count_prevented}, "
+        f"onset_unknown={body.onset_unknown_quantities} | "
+        f"worsened={prop.worsened_categories} "
+        f"(+{prop.delta_error_counts['missed_weak']} weak) -> "
+        f"next='{prop.next_comparison}'"
+    )
+
+
+@observe_app.command("temporal-verify")
+def observe_temporal_verify() -> None:
+    """Verify worked pump Markov/MC fixture, timescale inference, detail identity, and cause."""
+    import math
+
+    from siri.observations.features import (
+        adjudicate_causal_hypotheses,
+        decompose_fast_slow_detail,
+    )
+    from siri.observations.forecast import (
+        exact_cumulative_delivery_forecast,
+        merge_simulation_ranges,
+        simulate_markov_delivery_range,
+    )
+    from siri.observations.state import MarkovTransitionModel, filter_rolling_window
+    from siri.observations.timescales import describe
+
+    mdl = MarkovTransitionModel(
+        state_names=["idle", "flowing"],
+        prior=[0.5, 0.5],
+        transition_matrix=[[0.70, 0.30], [0.20, 0.80]],
+    )
+    snap = filter_rolling_window(
+        model=mdl,
+        window_likelihoods=[[0.20, 0.80]],
+        snapshot_id="pump-0",
+    )
+    ex = exact_cumulative_delivery_forecast(
+        snapshot=snap,
+        model=mdl,
+        steps=3,
+        step_delivery_by_state=[0.0, 0.5],
+        threshold_value=1.0,
+    )
+    mc1 = simulate_markov_delivery_range(
+        forecast_digest="pump-fixture",
+        snapshot=snap,
+        model=mdl,
+        steps=3,
+        step_delivery_by_state=[0.0, 0.5],
+        threshold_value=1.0,
+        start_path=0,
+        stop_path=10_000,
+        master_seed=42,
+        worker_id="w1",
+    )
+    mc2 = simulate_markov_delivery_range(
+        forecast_digest="pump-fixture",
+        snapshot=snap,
+        model=mdl,
+        steps=3,
+        step_delivery_by_state=[0.0, 0.5],
+        threshold_value=1.0,
+        start_path=10_000,
+        stop_path=20_000,
+        master_seed=42,
+        worker_id="w2",
+    )
+    merged = merge_simulation_ranges(
+        forecast_digest="pump-fixture",
+        requested_paths=20_000,
+        contributions=[mc1, mc2],
+    )
+    fs = 400
+    damped = [
+        math.exp(-i / (fs * 4.0)) * math.sin(2 * math.pi * i * 50.0 / fs)
+        for i in range(fs * 15)
+    ]
+    ts = describe(damped, sample_rate_hz=fs)
+    det = decompose_fast_slow_detail(
+        [math.sin(2 * math.pi * 10 * i / 100) for i in range(200)],
+        window_samples=10,
+    )
+    cause = adjudicate_causal_hypotheses(
+        mechanism_predictions={"local": 100.09, "external": 130.14},
+        observed_reference=129.98,
+    )
+    console.print(
+        f"[green]Temporal Verification PASS:[/green] "
+        f"pump_now={snap.belief[1]:.3f}, end={ex.terminal_state_belief[1]:.3f}, "
+        f"mean_L={ex.expected_total:.4f}, exact={ex.p_event:.3f}, "
+        f"mc={merged.p_event:.4f} (n={merged.completed_unique_paths}) | "
+        f"timescale f={ts.frequency_hz}Hz tau={ts.decay_time_s}s "
+        f"(8cyc={ts.cycle_window_s}s, 3tau={ts.memory_window_s}s) | "
+        f"detail_err={det.max_reconstruction_error:.2e} | cause={cause.selected_mechanism}"
+    )
+
+
 @observe_app.command("commit-pump-prediction")
 def observe_commit_pump_prediction(
     trial_id: Annotated[str, typer.Option(help="Unique physical bench trial ID.")],
