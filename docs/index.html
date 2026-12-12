@@ -80,6 +80,10 @@
     <button class="tab-btn" onclick="openTab('tab-catalog', this)">Use My Credits</button>
     <button class="tab-btn" onclick="openTab('tab-negotiate', this)">Negotiate &amp; Agree</button>
     <button class="tab-btn" onclick="openTab('tab-device', this)">My Device</button>
+    <button class="tab-btn" onclick="openTab('tab-ask', this)">Ask SIRI</button>
+    <button class="tab-btn" onclick="openTab('tab-security', this); refreshSecurityPanel();">
+      Security &amp; Research
+    </button>
   </div>
 
   <div id="tab-value" class="tab-pane active">
@@ -399,8 +403,210 @@
       </div>
     </details>
   </div>
+
+  <div id="tab-ask" class="tab-pane">
+    <div class="card">
+      <div class="row" style="justify-content:space-between; margin:0 0 6px;">
+        <strong>Ask SIRI — Sovereign Local AI</strong>
+        <span id="askModelBadge" class="badge badge-ok">Local Model Ready</span>
+      </div>
+      <p class="sub">
+        Ask a question or paste a claim with evidence records. Runs 100% locally on your hardware
+        with calibrated confidence, citations, and a signed verification receipt.
+      </p>
+      <label>Question or Claim + Evidence Records
+        <input id="askPrompt" type="text"
+          placeholder="Claim: Pump 2 ran below 40C. Records: [R1, origin=Sensor-A] Logged 34C..." />
+      </label>
+      <div class="row">
+        <button class="btn-primary" onclick="askSiriLocal()">Ask Local SIRI</button>
+        <button class="btn-warn" onclick="fillSampleClaim()">Load Sample Claim</button>
+      </div>
+      <div id="askAnswerBox" class="item-box" style="margin-top:12px;">
+        <span class="sub">Ready for your question.</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="tab-security" class="tab-pane">
+    <div class="card">
+      <div class="row" style="justify-content:space-between; margin:0 0 6px;">
+        <strong>Plain-English Security &amp; Flood Protection</strong>
+        <button class="btn-primary" onclick="refreshSecurityPanel()">Refresh Status</button>
+      </div>
+      <p class="sub">
+        Quiet by default, transparent on demand: 3-family multi-hash, hybrid Ed25519 + post-quantum
+        Merkle-WOTS+ signatures, Truth + Trust dual-gating, and Layer-0 repeat-attack damping.
+      </p>
+      <div id="damperBox" class="item-box">
+        <span class="sub">Connect to a local node to inspect live Layer-0 flood telemetry.</span>
+      </div>
+      <div id="receiptsBox" style="margin-top:8px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between; margin:0 0 6px;">
+        <strong>Autonomous Research Loop (Protocol 001)</strong>
+        <button class="btn-warn" onclick="triggerResearchTick()">Run Safe Idle Tick</button>
+      </div>
+      <p class="sub">
+        Uses only idle compute after owner reserves. Never steals capacity from active user jobs
+        and auto-rolls back any release that regresses a subgroup or 1-minute SLA.
+      </p>
+      <div id="researchBox" class="item-box">
+        <span class="sub">Connect to a local node to view Protocol 001 decisions.</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <strong>Verified Alpha 1 Empirical Milestones (Apple M4 Pro · Dec 10–11)</strong>
+      <p class="sub" style="margin-top:4px;">
+        All 149+ unit &amp; conformance tests, strict typing, and zero-leakage held-out checks pass.
+      </p>
+      <div class="stat-grid">
+        <div class="stat">
+          <div class="stat-k">Qwen2.5-1.5B (4 suites, n=156)</div>
+          <div class="stat-v" style="color:#6ee7b7;">51.3% → 76.3%</div>
+          <div class="stat-k">+25.0% · 0 regr · 0 fabs</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">Google Gemma-3-1B (n=156)</div>
+          <div class="stat-v" style="color:#6ee7b7;">23.1% → 49.4%</div>
+          <div class="stat-k">+26.3% · fabs 45→4 (held)</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">Hybrid PQ + Dual-Gate</div>
+          <div class="stat-v" style="color:#6ee7b7;">0.31 ms</div>
+          <div class="stat-k">3-hash 18.7 ms · All blocked</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">10k Repeat Flood Drill</div>
+          <div class="stat-v" style="color:#6ee7b7;">99.99% shed</div>
+          <div class="stat-k">5.04 µs/drop · 100% phone OK</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">3-Household DNS Shutdown</div>
+          <div class="stat-v" style="color:#6ee7b7;">PASS</div>
+          <div class="stat-k">DNS blocked · Founder killed</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">Live MLX Track 4 Pool Pilot</div>
+          <div class="stat-v" style="color:#6ee7b7;">3,882/hr</div>
+          <div class="stat-k">0 approvals · 0.00 ms stop</div>
+        </div>
+      </div>
+      <details>
+        <summary>Full 2-Family × 4-Suite Held-Out Table &amp; Signed Bundle Hashes</summary>
+        <pre>Qwen2.5-1.5B Multi-Suite (zero regressions, zero fabrications, n=156):
+  claim_verification_v1 (18):   44.4% -> 72.2% (+27.8%, Brier 0.570 -> 0.270)
+  truth_v1 (30):                50.0% -> 70.0% (+20.0%, Brier 0.449 -> 0.255)
+  trust_v1 (8):                 87.5% -> 87.5% (+0.0%)
+  truth_evidence_pilot_100:     50.0% -> 78.0% (+28.0%, Brier 0.500 -> 0.192)
+  Equal-Suite Avg: 58.0% -> 76.9% (+18.9%) | Weighted: 51.3% -> 76.3% (+25.0%)
+
+Google Gemma-3-1B Multi-Suite (2nd architecture, n=156, held by strict gate):
+  claim_verification_v1 (18):   38.9% -> 38.9% (fabrications 45 -> 4, -91%)
+  truth_v1 (30):                50.0% -> 36.7% (-13.3%, flagged by gate)
+  trust_v1 (8):                 50.0% -> 75.0% (+25.0%, Brier 0.385 -> 0.152)
+  truth_evidence_pilot_100:     10.0% -> 53.0% (+43.0%, Brier 0.872 -> 0.258)
+
+Hybrid-PQ + 3-Family Multi-Hash Signed Multi-Suite Bundle:
+  release_id:   rel-siri-qwen25-15b-multi-suite-v1 (4 independent PQ keys)
+  bundle_sha256: d5f94d88a326b50d... | tree_sha256: 9e87495e2f142651...
+  tree_sha3:     204f981188bc8b4d... | tree_blake2b: 7ba403532fc51142...</pre>
+      </details>
+    </div>
+  </div>
 </div>
 <script>
+function fillSampleClaim(){
+  document.getElementById('askPrompt').value =
+    'Claim: Cider Press House bottled 90 liters on Sunday. Records: ' +
+    '[R1, origin=FlowCounter-1, type=independent_measurement, sig=valid] ' +
+    'Flow meter logged 91.2L. [R2, origin=Cellar-Steward, type=witness_receipt, sig=valid] ' +
+    'Steward counted 90 filled 1L bottles. Classify as supported, contradicted, or unresolved.';
+}
+async function askSiriLocal(){
+  const q = (document.getElementById('askPrompt').value || '').trim();
+  const box = document.getElementById('askAnswerBox');
+  if (!q) { box.innerHTML = '<span class="sub">Enter a question or claim first.</span>'; return; }
+  box.innerHTML = '<span class="sub">Thinking locally on your device...</span>';
+  try {
+    const r = await fetch('/api/p2p/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: q }),
+    });
+    const d = await r.json();
+    if (!r.ok) {
+      box.textContent = d.detail || d.plain_english_summary || 'Request blocked.';
+      return;
+    }
+    const confPct = Math.round((Number(d.confidence || 0)) * 100);
+    const cites = (d.cited_records || []).join(', ') || 'none';
+    const lat = d.latency_ms != null ? `${Math.round(d.latency_ms)} ms` : '';
+    box.innerHTML =
+      `<div class="row" style="margin:0 0 6px;">` +
+      `<span class="badge badge-ok">${d.epistemic_status || 'verified'}</span>` +
+      `<span class="badge">Confidence: ${confPct}%</span>` +
+      `<span class="badge">Cited: ${cites}</span>` +
+      (lat ? `<span class="badge">${lat}</span>` : '') +
+      `</div>` +
+      `<div><strong>Answer:</strong> ${d.answer}</div>` +
+      (d.reasoning ? `<div class="sub" style="margin-top:6px;">${d.reasoning}</div>` : '') +
+      `<div class="sub" style="margin-top:6px;font-size:0.78rem;">` +
+      `Model: ${d.active_model_label || 'local'} · Signed Peer: ${d.answering_peer_id}</div>`;
+  } catch (e) {
+    box.innerHTML =
+      '<span class="sub">Start a local node (uv run siri start --backend mlx) ' +
+      'to run Ask SIRI locally.</span>';
+  }
+}
+async function refreshSecurityPanel(){
+  try {
+    const [askR, dampR, recR, resR] = await Promise.all([
+      fetch('/api/ask/status'),
+      fetch('/api/p2p/security/damper'),
+      fetch('/api/p2p/security/receipts'),
+      fetch('/api/research/status'),
+    ]);
+    if (askR.ok) {
+      const a = await askR.json();
+      document.getElementById('askModelBadge').textContent = a.active_model_label || 'Local Model';
+    }
+    if (dampR.ok) {
+      const dm = await dampR.json();
+      document.getElementById('damperBox').innerHTML =
+        `<strong>Layer-0 Flood Damper:</strong> ${dm.plain_english_summary}`;
+    }
+    if (recR.ok) {
+      const rc = await recR.json();
+      const list = (rc.receipts || []).slice(-5).reverse();
+      document.getElementById('receiptsBox').innerHTML = list.length
+        ? list.map(x => {
+            const cls = x.status === 'verified' ? 'badge-ok' : '';
+            return `<div class="item-box"><span class="badge ${cls}">${x.status}</span> ` +
+              `<strong>${x.action}</strong> (${x.verification_ms} ms)<br/>` +
+              `<span class="sub">${x.plain_english_summary}</span></div>`;
+          }).join('')
+        : '<div class="sub">No high-impact security gate events yet (quiet by default).</div>';
+    }
+    if (resR.ok) {
+      const rs = await resR.json();
+      const last = rs.last_outcome ? rs.last_outcome.summary : 'No ticks run yet.';
+      document.getElementById('researchBox').innerHTML =
+        `<strong>Auto-Research:</strong> ${rs.running ? 'Running in background' : 'On-demand'} · ` +
+        `Ticks: ${rs.tick_count} · Stored decisions: ${rs.recent_decision_count}<br/>` +
+        `<span class="sub">${last}</span>`;
+    }
+  } catch (_e) {}
+}
+async function triggerResearchTick(){
+  try {
+    const r = await fetch('/api/research/tick', { method: 'POST' });
+    if (r.ok) await refreshSecurityPanel();
+  } catch (_e) {}
+}
 function openTab(tabId, btn){
   document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));

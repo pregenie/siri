@@ -4121,6 +4121,27 @@ def start_node_ui(
             help="Run Protocol 001 autonomous research loop automatically during idle capacity.",
         ),
     ] = False,
+    backend: Annotated[
+        str,
+        typer.Option(
+            "--backend",
+            help="Local Ask SIRI backend: auto | mlx | mock | ollama | openai-compat.",
+        ),
+    ] = "auto",
+    model_ref: Annotated[
+        str,
+        typer.Option(
+            "--model-ref",
+            help="Local open-weight model reference for Ask SIRI.",
+        ),
+    ] = "mlx-community/Qwen2.5-1.5B-Instruct-4bit",
+    adapter_path: Annotated[
+        Path | None,
+        typer.Option(
+            "--adapter-path",
+            help="Optional trained LoRA adapter dir (auto-uses multi-suite adapter if present).",
+        ),
+    ] = None,
     execute_install: Annotated[bool, typer.Option("--execute-install")] = False,
 ) -> None:
     """Launch the zero-setup local node API & mobile-ready Opt-In Web UI."""
@@ -4156,6 +4177,66 @@ def start_node_ui(
     nostr_kp = NostrKeyPair()
     ch_key = secrets.token_hex(32)
 
+    default_multi_adapter = Path("artifacts/adapters/siri-qwen25-15b-multi-suite-mlx-lora")
+    resolved_adapter = adapter_path
+    if resolved_adapter is None and default_multi_adapter.exists():
+        resolved_adapter = default_multi_adapter
+
+    effective_backend = backend
+    if effective_backend == "auto":
+        effective_backend = "mlx" if resolved_adapter is not None else "mock"
+
+    live_rich_fn = None
+    active_label = "mock-specialized"
+    if effective_backend != "mock":
+        import threading
+
+        from siri.eval.parser import parse_model_response
+        from siri.inference.base import GenerationRequest
+
+        infer_lock = threading.Lock()
+        ctrl_proto = load_protocol(Path("configs/protocols/control.yaml"))
+        claim_proto = load_protocol(Path("configs/protocols/claim_control.yaml"))
+        if effective_backend == "mlx":
+            from siri.inference.mlx import MLXBackend
+
+            ask_be: InferenceBackend = MLXBackend(
+                adapter_path=str(resolved_adapter) if resolved_adapter else None
+            )
+            adapter_tag = f" + {resolved_adapter.name}" if resolved_adapter else ""
+            active_label = f"{model_ref}{adapter_tag} (MLX)"
+        else:
+            ask_be = create_backend(effective_backend, settings=settings)
+            active_label = f"{model_ref} ({effective_backend})"
+
+        def _live_ask_fn(question: str) -> dict[str, object]:
+            sys_p = (
+                claim_proto.system_prompt
+                if ("Claim:" in question and "Records:" in question)
+                else ctrl_proto.system_prompt
+            )
+            with infer_lock:
+                resp = ask_be.generate(
+                    GenerationRequest(
+                        model_ref=model_ref,
+                        system_prompt=sys_p,
+                        user_prompt=question,
+                        temperature=0.0,
+                        max_tokens=384,
+                        json_mode=True,
+                    )
+                )
+            parsed = parse_model_response(resp.raw_text)
+            return {
+                "answer": parsed.answer or resp.raw_text.strip(),
+                "epistemic_status": parsed.epistemic_status or "unknown",
+                "confidence": parsed.confidence,
+                "cited_records": list(parsed.cited_records),
+                "reasoning": parsed.reasoning,
+            }
+
+        live_rich_fn = _live_ask_fn
+
     web_app = create_node_app(
         database_url=db_url,
         execute_install_commands=execute_install,
@@ -4171,6 +4252,8 @@ def start_node_ui(
         artifact_roots=list(publish_artifact) if publish_artifact else None,
         address_book=peer_book,
         experiment_ledger=exp_ledger,
+        live_answer_rich_fn=live_rich_fn,
+        active_model_label=active_label,
         enable_auto_research=auto_research,
     )
     console.print(f"[green]SIRI Zero-Setup Node UI:[/green] http://127.0.0.1:{port}")
