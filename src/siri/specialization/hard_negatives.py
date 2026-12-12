@@ -272,6 +272,19 @@ def build_eight_suite_hard_negative_dataset(
                 leakage_texts.append((f"{suite_name}:{item.id}:{cat}", rejected))
 
         per_suite_counts[suite_name] = suite_pairs
+        # Balance smaller suites in DPO pairs (e.g. trust_v1, truth_v1) so DPO gradients do not
+        # under-represent high-value smaller suites relative to 60-item claim_verification_v1.
+        suite_created_pairs = pairs[-suite_pairs:] if suite_pairs > 0 else []
+        if 0 < suite_pairs < 20:
+            dpo_rep = max(1, min(5, 24 // suite_pairs))
+            for rep_idx in range(1, dpo_rep):
+                for base_pair in suite_created_pairs:
+                    pairs.append(
+                        base_pair.model_copy(
+                            update={"pair_id": f"{base_pair.pair_id}-bal{rep_idx}"}
+                        )
+                    )
+            per_suite_counts[suite_name] = suite_pairs * dpo_rep
         # Split unique source items BEFORE oversampling; oversample ONLY the train partition!
         rng.shuffle(suite_unique_sft)
         val_n = max(1, int(round(len(suite_unique_sft) * 0.15))) if len(suite_unique_sft) > 1 else 0

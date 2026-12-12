@@ -14,7 +14,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from siri.pool.schema import AcceleratorKind, PoolDeviceView
+from siri.pool.schema import AcceleratorKind, DataClass, PoolDeviceView
 
 TrainingTopologyMode = Literal[
     "waiting_for_capacity",
@@ -53,6 +53,9 @@ class TrainingJobCapabilitySpec(BaseModel):
     min_tok_s: float | None = Field(default=None, gt=0.0)
     require_cached_model: bool = False
     preferred_site_id: str | None = None
+    data_class: DataClass = "public"
+    required_site_id: str | None = None
+    required_organization_id: str | None = None
     local_train_minutes: float = Field(default=10.0, gt=0.0)
     checkpoint_save_seconds: float = Field(default=0.25, gt=0.0)
     verification_overhead_seconds: float = Field(default=15.0, ge=0.0)
@@ -158,6 +161,21 @@ def estimate_device_efficiency(
     )
     if device.status != "enrolled" or not device.available:
         ineligible_reason = "device_unavailable"
+    elif job.data_class not in dp.allowed_data_classes:
+        ineligible_reason = f"data_class_not_allowed:{job.data_class}"
+    elif job.required_site_id is not None and dp.site_id != job.required_site_id:
+        ineligible_reason = f"outside_required_site:{dp.site_id}!={job.required_site_id}"
+    elif (
+        job.required_organization_id is not None
+        and dp.organization_id != job.required_organization_id
+    ):
+        ineligible_reason = (
+            f"outside_required_org:{dp.organization_id}!={job.required_organization_id}"
+        )
+    elif job.data_class == "site_private" and (
+        job.required_site_id is None and job.required_organization_id is None
+    ):
+        ineligible_reason = "site_private_requires_explicit_site_or_org_boundary"
     elif eff_mem < job.required_memory_gb:
         ineligible_reason = f"memory_gb<{job.required_memory_gb}"
     elif job.required_accelerators and dp.accelerator_kind not in job.required_accelerators:

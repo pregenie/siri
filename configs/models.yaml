@@ -1,4 +1,62 @@
 models:
+  - model_id: qwen25-1.5b-control
+    family: qwen2.5
+    base_model: mlx-community/Qwen2.5-1.5B-Instruct-4bit
+    role: control
+    specialization_mode: control
+    attributes: []
+    hardware_tier: accessibility_baseline
+    maturity_status: control
+    license: Apache-2.0
+    redistribution_terms: Permitted (Apache-2.0 open weights & derivative adapters with attribution).
+    source_url: https://huggingface.co/mlx-community/Qwen2.5-1.5B-Instruct-4bit
+    training_recipe: Unmodified 4-bit quantized MLX base control.
+    description: Unmodified Qwen2.5-1.5B-Instruct-4bit experimental control for consumer Apple Silicon & edge laptops.
+
+  - model_id: siri-qwen25-15b-multi-suite-mlx-lora
+    family: qwen2.5
+    base_model: mlx-community/Qwen2.5-1.5B-Instruct-4bit
+    parent_model_id: qwen25-1.5b-control
+    role: candidate
+    specialization_mode: joint
+    attributes: [truth, trust]
+    hardware_tier: accessibility_baseline
+    maturity_status: verified_candidate
+    license: Apache-2.0
+    redistribution_terms: Permitted (Apache-2.0 SIRI LoRA adapter; base weights Apache-2.0).
+    source_url: https://github.com/pregenie/siri/releases/tag/v0.1.0-alpha1-replay
+    training_recipe: configs/training/mlx_lora_qwen25_15b_multi_suite.yaml (prompt-masked MLX LoRA, 180 iters, 12 layers, rank 8, zero-leakage 4-suite SFT).
+    description: Verified zero-regression 4-suite (n=156) MLX LoRA (+25.0 pp weighted 51.3% -> 76.3%, 0 regressions, 0 fabrications).
+
+  - model_id: siri-qwen25-15b-rlvr-dpo-lora
+    family: qwen2.5
+    base_model: mlx-community/Qwen2.5-1.5B-Instruct-4bit
+    parent_model_id: siri-qwen25-15b-multi-suite-mlx-lora
+    role: candidate
+    specialization_mode: joint
+    attributes: [truth, trust]
+    hardware_tier: accessibility_baseline
+    maturity_status: experimental
+    license: Apache-2.0
+    redistribution_terms: Permitted (Apache-2.0 SIRI RLVR/DPO LoRA adapter; base weights Apache-2.0).
+    source_url: https://github.com/pregenie/siri/releases/tag/v0.1.0-alpha1-replay
+    training_recipe: siri specialize dpo-train over balanced 8-suite deterministic epistemic verifier pairs (beta=0.15, sft_anchor=0.35).
+    description: Pure Apple-Silicon MLX RLVR/DPO post-trained LoRA over Qwen2.5-1.5B Multi-Suite.
+
+  - model_id: gemma3-1b-control
+    family: gemma3
+    base_model: mlx-community/gemma-3-1b-it-4bit
+    role: control
+    specialization_mode: control
+    attributes: []
+    hardware_tier: accessibility_baseline
+    maturity_status: control
+    license: Gemma Terms of Use
+    redistribution_terms: Subject to Google Gemma Terms of Use (notice & prohibited-use restrictions required on redistribution).
+    source_url: https://huggingface.co/mlx-community/gemma-3-1b-it-4bit
+    training_recipe: Unmodified 4-bit quantized Google Gemma 3 1B experimental control.
+    description: Second independent open-weight model family control (Google Gemma 3 1B 4-bit).
+
   - model_id: gemma4-e2b-control
     family: gemma4
     base_model: gemma4:e2b
@@ -7,6 +65,10 @@ models:
     attributes: []
     hardware_tier: accessibility_baseline
     maturity_status: control
+    license: Gemma Terms of Use
+    redistribution_terms: Subject to Google Gemma Terms of Use.
+    source_url: https://huggingface.co/mlx-community/gemma-4-e2b-it-4bit
+    training_recipe: Unmodified experimental control.
     description: Unmodified Gemma 4 E2B experimental control (accessibility baseline for ordinary consumer devices).
 
   - model_id: gemma4-e2b-truth-proto
@@ -18,6 +80,10 @@ models:
     attributes: [truth]
     hardware_tier: accessibility_baseline
     maturity_status: proposed
+    license: Apache-2.0 (protocol) / Gemma Terms of Use (base)
+    redistribution_terms: Protocol Apache-2.0; base weights under Gemma Terms of Use.
+    source_url: configs/protocols/truth_v1.yaml
+    training_recipe: Prompt-only epistemic discipline protocol over Gemma 4 E2B.
     description: Gemma 4 E2B with SIRI truth_v1 epistemic discipline protocol (independent specialization).
 
   - model_id: gemma4-e2b-truth-lora-v1
@@ -29,6 +95,10 @@ models:
     attributes: [truth]
     hardware_tier: accessibility_baseline
     maturity_status: proposed
+    license: Apache-2.0 (adapter) / Gemma Terms of Use (base)
+    redistribution_terms: Adapter Apache-2.0; base weights under Gemma Terms of Use.
+    source_url: configs/training/mlx_lora_gemma4_e2b.yaml
+    training_recipe: configs/training/mlx_lora_gemma4_e2b.yaml
     description: Gemma 4 E2B specialized via LoRA for factual reliability, calibration, and uncertainty recognition.
 
   - model_id: gemma4-e2b-trust-proto
@@ -40,6 +110,10 @@ models:
     attributes: [trust]
     hardware_tier: accessibility_baseline
     maturity_status: proposed
+    license: Apache-2.0 (protocol) / Gemma Terms of Use (base)
+    redistribution_terms: Protocol Apache-2.0; base weights under Gemma Terms of Use.
+    source_url: configs/protocols/trust_v1.yaml
+    training_recipe: Prompt-only Attribute 2 Trust protocol.
     description: Gemma 4 E2B with SIRI trust_v1 protocol (Attribute 2 independent specialization).
 
   - model_id: gemma4-e2b-econ-proto
@@ -51,6 +125,10 @@ models:
     attributes: [economics]
     hardware_tier: accessibility_baseline
     maturity_status: proposed
+    license: Apache-2.0 (protocol) / Gemma Terms of Use (base)
+    redistribution_terms: Protocol Apache-2.0; base weights under Gemma Terms of Use.
+    source_url: configs/protocols/economics_v1.yaml
+    training_recipe: Prompt-only Attribute 5 economics protocol.
     description: Gemma 4 E2B with SIRI economics_v1 protocol (Attribute 5 unit economics & regional planning).
 
   - model_id: gemma4-e2b-truth-trust-joint
@@ -62,6 +140,10 @@ models:
     attributes: [truth, trust]
     hardware_tier: accessibility_baseline
     maturity_status: proposed
+    license: Apache-2.0 (adapter) / Gemma Terms of Use (base)
+    redistribution_terms: Adapter Apache-2.0; base weights under Gemma Terms of Use.
+    source_url: configs/models.yaml
+    training_recipe: Joint Truth + Trust multi-attribute specialization.
     description: Gemma 4 E2B jointly specialized on Truth and Trust for cross-attribute synergy evaluation.
 
   - model_id: gemma4-12b-control
@@ -72,6 +154,10 @@ models:
     attributes: []
     hardware_tier: community_research
     maturity_status: control
+    license: Gemma Terms of Use
+    redistribution_terms: Subject to Google Gemma Terms of Use.
+    source_url: https://ai.google.dev/gemma
+    training_recipe: Unmodified experimental control.
     description: Unmodified Gemma 4 12B experimental control (community research candidate).
 
   - model_id: qwen4-35b-a3b-control
@@ -82,4 +168,8 @@ models:
     attributes: []
     hardware_tier: advanced_reference
     maturity_status: control
+    license: Apache-2.0
+    redistribution_terms: Permitted (Apache-2.0 open weights with attribution).
+    source_url: https://huggingface.co/Qwen
+    training_recipe: Unmodified experimental control.
     description: Unmodified Qwen4-35B-A3B experimental control (advanced reference model).

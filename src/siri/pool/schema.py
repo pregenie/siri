@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 HardwareClass = Literal["phone", "old_pc", "laptop", "gpu_workstation", "server"]
 AcceleratorKind = Literal["none", "apple_silicon", "cuda", "rocm"]
+DataClass = Literal["public", "site_private"]
 DeviceStatus = Literal["enrolled", "paused", "withdrawn"]
 EvidenceVerdict = Literal["approved", "invalid", "policy_violation"]
 
@@ -35,6 +36,10 @@ UnitState = Literal[
 ]
 
 
+def _default_allowed_data_classes() -> list[DataClass]:
+    return ["public"]
+
+
 class StandingPolicy(BaseModel):
     """Owner-approved standing participation terms covering successive eligible jobs."""
 
@@ -48,6 +53,10 @@ class StandingPolicy(BaseModel):
     max_stop_delay_ms: float = Field(default=5000.0, gt=0.0)
     allow_verification_role: bool = True
     site_id: str = "default-site"
+    organization_id: str | None = None
+    allowed_data_classes: list[DataClass] = Field(
+        default_factory=_default_allowed_data_classes
+    )
     accelerator_kind: AcceleratorKind = "none"
     measured_tok_s: float | None = Field(default=None, gt=0.0)
     upload_mbps: float | None = Field(default=None, gt=0.0)

@@ -353,3 +353,90 @@ def test_byzantine_safe_diloco_merge_and_release_controller_gate(tmp_path: Path)
     )
     evo = rel.auto_evolve_on_proof(release_id="rel-diloco-1", proof_sha256=merged.merged_sha256)
     assert evo.current_version == "diloco-merged-v1"
+
+
+def test_site_private_organization_boundary_and_model_license_provenance(tmp_path: Path) -> None:
+    """Sensitive site_private jobs MUST NEVER dispatch to external/public GPUs outside boundary."""
+    import yaml
+
+    sched = PoolScheduler(database_url=f"sqlite:///{tmp_path / 'org_boundary.db'}")
+    # Enroll a fast EXTERNAL public GPU (must NOT receive site_private corp jobs!)
+    sched.enroll_device(
+        device_id="ext-public-gpu",
+        owner_id="external-owner",
+        hardware_class="gpu_workstation",
+        available=True,
+        offered_memory_gb=48.0,
+        policy=StandingPolicy(
+            allowed_workload_classes=["corp_private_eval"],
+            max_memory_gb=48.0,
+            require_verified_evidence=False,
+            site_id="external-site",
+            organization_id="external-org",
+            allowed_data_classes=["public"],
+            accelerator_kind="cuda",
+            measured_tok_s=150.0,
+        ),
+    )
+    priv_spec = TrainingJobCapabilitySpec(
+        required_memory_gb=12.0,
+        required_accelerators=["apple_silicon", "cuda"],
+        data_class="site_private",
+        required_organization_id="acme-coop",
+        required_site_id="acme-hq",
+        is_training_unit=False,
+    )
+    sched.submit_job(
+        job_id="job-private-1",
+        requester_id="acme-admin",
+        origin_device_id="acme-phone",
+        workload_class="corp_private_eval",
+        workload_version="v1",
+        goal="Private site evaluation",
+        completion_condition="Verified inside acme-hq boundary",
+        required_independent_evidence=0,
+        units=[
+            UnitSpec(
+                unit_id="u-priv-1",
+                required_memory_gb=12.0,
+                payload={"capability_requirements": priv_spec.model_dump()},
+            )
+        ],
+    )
+    sched.tick()
+    st = sched.get_job_status("job-private-1")
+    assert st.state == "WaitingForCapacity"
+    assert st.unmet_requirement is not None
+    assert "authorized_site_boundary" in st.unmet_requirement
+
+    # Enroll an authorized in-boundary device inside acme-coop / acme-hq -> dispatched immediately!
+    sched.enroll_device(
+        device_id="acme-mac-1",
+        owner_id="acme-it",
+        hardware_class="laptop",
+        available=True,
+        offered_memory_gb=24.0,
+        policy=StandingPolicy(
+            allowed_workload_classes=["corp_private_eval"],
+            max_memory_gb=24.0,
+            require_verified_evidence=False,
+            site_id="acme-hq",
+            organization_id="acme-coop",
+            allowed_data_classes=["public", "site_private"],
+            accelerator_kind="apple_silicon",
+            measured_tok_s=85.0,
+        ),
+    )
+    sched.tick()
+    u = sched.list_units("job-private-1")[0]
+    assert u.state == "Leased"
+    assert u.leased_device_id == "acme-mac-1"
+
+    # Verify every model in configs/models.yaml records explicit license & redistribution terms
+    reg = yaml.safe_load(Path("configs/models.yaml").read_text(encoding="utf-8"))
+    assert len(reg["models"]) >= 10
+    for entry in reg["models"]:
+        assert entry.get("license"), f"Missing license on {entry['model_id']}"
+        assert entry.get("redistribution_terms"), f"Missing redistribution on {entry['model_id']}"
+        assert entry.get("source_url"), f"Missing source_url on {entry['model_id']}"
+        assert entry.get("training_recipe"), f"Missing training_recipe on {entry['model_id']}"

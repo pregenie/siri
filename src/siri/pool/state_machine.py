@@ -642,10 +642,19 @@ class PoolScheduler:
                                 cap_reqs.append(raw_cr)
                     if cap_reqs:
                         accels = cap_reqs[0].get("required_accelerators") or ["any"]
-                        unmet = (
-                            f"compatible_training_worker(accel={'|'.join(accels)},"
-                            f"memory_gb>={max_mem})"
-                        )
+                        dclass = cap_reqs[0].get("data_class", "public")
+                        req_org = cap_reqs[0].get("required_organization_id")
+                        req_site = cap_reqs[0].get("required_site_id")
+                        if dclass == "site_private":
+                            unmet = (
+                                f"authorized_site_boundary(org={req_org},site={req_site},"
+                                f"accel={'|'.join(accels)},memory_gb>={max_mem})"
+                            )
+                        else:
+                            unmet = (
+                                f"compatible_training_worker(accel={'|'.join(accels)},"
+                                f"memory_gb>={max_mem})"
+                            )
                     else:
                         unmet = f"compatible_compute_worker(memory_gb>={max_mem})"
                 elif any(u.state == "Disputed" for u in leaf_units):

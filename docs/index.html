@@ -463,9 +463,12 @@
     </div>
 
     <div class="card">
-      <strong>Verified Alpha 1 Empirical Milestones (Apple M4 Pro · Dec 10–11)</strong>
+      <strong>Verified Alpha 1 Empirical Milestones (Apple M4 Pro · Dec 10–12)</strong>
       <p class="sub" style="margin-top:4px;">
-        All 149+ unit &amp; conformance tests, strict typing, and zero-leakage held-out checks pass.
+        168/168 pytest, ruff, mypy --strict (Dual Linux + Apple Silicon CI green). Verifiable
+        adapter + 156-item raw predictions replay published at
+        <a href="https://github.com/pregenie/siri/releases/tag/v0.1.0-alpha1-replay"
+           target="_blank" style="color:#6ee7b7;">v0.1.0-alpha1-replay</a>.
       </p>
       <div class="stat-grid">
         <div class="stat">
@@ -474,9 +477,19 @@
           <div class="stat-k">+25.0% · 0 regr · 0 fabs</div>
         </div>
         <div class="stat">
+          <div class="stat-k">Matched Adapter Recursion</div>
+          <div class="stat-v" style="color:#6ee7b7;">66.7% → 75.0%</div>
+          <div class="stat-k">M2 beat M0 (+8.3 pp, 0 fabs)</div>
+        </div>
+        <div class="stat">
           <div class="stat-k">Google Gemma-3-1B (n=156)</div>
           <div class="stat-v" style="color:#6ee7b7;">23.1% → 49.4%</div>
           <div class="stat-k">+26.3% · fabs 45→4 (held)</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">Capability Router Evolution</div>
+          <div class="stat-v" style="color:#6ee7b7;">34.3% → 0.0%</div>
+          <div class="stat-k">Oracle gap · 0 violations</div>
         </div>
         <div class="stat">
           <div class="stat-k">Hybrid PQ + Dual-Gate</div>
