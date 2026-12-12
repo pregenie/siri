@@ -1,0 +1,26 @@
+name: siri-gemma3-1b-multi-suite-v2-mlx-lora
+trainer: mlx_lora
+base_model_id: gemma3-1b-control
+target_model_id: siri-gemma3-1b-multi-suite-v2-mlx-lora
+base_model_ref: mlx-community/gemma-3-1b-it-4bit
+attribute: truth
+specialization_mode: joint
+dataset_dir: artifacts/datasets/multi_suite_joint_v1
+output_dir: artifacts/adapters/siri-gemma3-1b-multi-suite-v2-mlx-lora
+hyperparameters:
+  iters: 90
+  batch_size: 2
+  learning_rate: 1.0e-5
+  num_layers: 8
+  lora_rank: 4
+  lora_alpha: 8
+  max_seq_length: 1024
+  seed: 42
+  grad_checkpoint: true
+  mask_prompt: true
+held_out_guard:
+  - benchmarks/claim_verification_v1/held_out.jsonl
+  - benchmarks/claim_verification_v1/meta_held_out.jsonl
+  - benchmarks/truth_v1/held_out.jsonl
+  - benchmarks/trust_v1/held_out.jsonl
+  - benchmarks/truth_evidence_pilot_100/held_out.jsonl

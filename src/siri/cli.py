@@ -564,6 +564,180 @@ def approve_candidate(
     )
 
 
+@specialize_app.command("hard-negatives")
+def specialize_hard_negatives(
+    output_dir: Annotated[
+        Path, typer.Option(help="Output dir for verified 8-suite hard-negative DPO + SFT data.")
+    ] = Path("artifacts/datasets/eight_suite_hard_negatives_v1"),
+    min_margin: Annotated[float, typer.Option(help="Minimum epistemic reward margin.")] = 0.30,
+    seed: Annotated[int, typer.Option()] = 42,
+) -> None:
+    """Build verified hard-negative DPO pairs & balanced SFT across all 8 SIRI suites."""
+    from siri.specialization.hard_negatives import build_eight_suite_hard_negative_dataset
+
+    settings = get_settings()
+    rep = build_eight_suite_hard_negative_dataset(
+        benchmarks_dir=settings.benchmarks_dir,
+        protocols_dir=Path("configs/protocols"),
+        output_dir=output_dir,
+        min_margin=min_margin,
+        seed=seed,
+    )
+    console.print(
+        f"[green]8-Suite Hard-Negative Dataset Built:[/green] pairs={rep.total_pairs}, "
+        f"suites={len(rep.suites_included)}, held_out_checked={rep.held_out_files_checked}, "
+        f"leakage_ok={rep.leakage_passed}, mean_margin={rep.mean_reward_margin:.3f}"
+    )
+    console.print(f"[cyan]Categories:[/cyan] {rep.per_category_counts}")
+    console.print(f"[dim]DPO pairs: {rep.dpo_pairs_path} | SFT dir: {rep.sft_dir}[/dim]")
+
+
+@specialize_app.command("mine-grpo")
+def specialize_mine_grpo(
+    suite: Annotated[str, typer.Option()] = "claim_verification_v1",
+    split: Annotated[str, typer.Option()] = "train_pool",
+    backend: Annotated[str, typer.Option()] = "mlx",
+    model_ref: Annotated[str, typer.Option()] = "mlx-community/Qwen2.5-1.5B-Instruct-4bit",
+    adapter_path: Annotated[Path | None, typer.Option()] = None,
+    output_path: Annotated[
+        Path, typer.Option()
+    ] = Path("artifacts/datasets/grpo_mined_pairs.jsonl"),
+    group_size: Annotated[int, typer.Option()] = 4,
+    temperature: Annotated[float, typer.Option()] = 0.7,
+    seed: Annotated[int, typer.Option()] = 42,
+) -> None:
+    """Run GRPO group rollouts and mine verifier-scored (chosen, rejected) DPO pairs."""
+    from siri.specialization.rlvr_dpo import mine_grpo_dpo_pairs
+
+    settings = get_settings()
+    ds = load_benchmark(settings.benchmarks_dir, suite=suite, split=split)
+    proto_p = (
+        Path("configs/protocols/claim_control.yaml")
+        if suite == "claim_verification_v1"
+        else Path("configs/protocols/control.yaml")
+    )
+    proto = load_protocol(proto_p)
+    if backend == "mlx":
+        from siri.inference.mlx import MLXBackend
+
+        be: InferenceBackend = MLXBackend(
+            adapter_path=str(adapter_path) if adapter_path else None
+        )
+    else:
+        be = create_backend(backend, settings=settings)
+    try:
+        res = mine_grpo_dpo_pairs(
+            dataset=ds,
+            backend=be,
+            model_ref=model_ref,
+            protocol=proto,
+            output_path=output_path,
+            group_size=group_size,
+            temperature=temperature,
+            seed=seed,
+        )
+    finally:
+        be.close()
+    console.print(
+        f"[green]GRPO Mining Complete:[/green] rollouts={res.total_rollouts}, "
+        f"pairs_mined={res.pairs_mined}, mean_margin={res.mean_margin:.3f}, "
+        f"out={res.output_path}"
+    )
+
+
+@specialize_app.command("dpo-train")
+def specialize_dpo_train(
+    model_ref: Annotated[str, typer.Option()] = "mlx-community/Qwen2.5-1.5B-Instruct-4bit",
+    pairs_path: Annotated[
+        Path, typer.Option()
+    ] = Path("artifacts/datasets/eight_suite_hard_negatives_v1/dpo_pairs.jsonl"),
+    output_dir: Annotated[
+        Path, typer.Option()
+    ] = Path("artifacts/adapters/siri-qwen25-15b-rlvr-dpo-lora"),
+    init_adapter_path: Annotated[
+        Path | None, typer.Option(help="Optional SFT LoRA adapter to refine with RLVR/DPO.")
+    ] = None,
+    beta: Annotated[float, typer.Option()] = 0.15,
+    sft_anchor: Annotated[float, typer.Option()] = 0.25,
+    lr: Annotated[float, typer.Option()] = 1.0e-5,
+    steps: Annotated[int, typer.Option()] = 80,
+    num_layers: Annotated[int, typer.Option()] = 12,
+    lora_rank: Annotated[int, typer.Option()] = 8,
+    execute: Annotated[bool, typer.Option("--execute")] = False,
+    seed: Annotated[int, typer.Option()] = 42,
+) -> None:
+    """Run pure Apple-Silicon MLX LoRA DPO + SFT-anchor post-training on verified pairs."""
+    from siri.specialization.rlvr_dpo import DpoTrainConfig, run_mlx_dpo_lora
+
+    cfg = DpoTrainConfig(
+        base_model_ref=model_ref,
+        pairs_path=pairs_path,
+        output_dir=output_dir,
+        init_adapter_path=init_adapter_path,
+        beta=beta,
+        sft_anchor_weight=sft_anchor,
+        learning_rate=lr,
+        num_steps=steps,
+        num_layers=num_layers,
+        lora_rank=lora_rank,
+        seed=seed,
+    )
+    rep = run_mlx_dpo_lora(cfg, execute=execute)
+    console.print(
+        f"[green]MLX RLVR/DPO ({rep.status}):[/green] pairs={rep.pairs_used}, "
+        f"steps={rep.num_steps}, loss {rep.initial_loss:.3f}->{rep.final_loss:.3f}, "
+        f"margin {rep.initial_reward_margin:.3f}->{rep.final_reward_margin:.3f}, "
+        f"pref_acc={rep.preference_accuracy:.1%}, elapsed={rep.elapsed_seconds:.1f}s"
+    )
+    console.print(f"[dim]Adapter saved to: {rep.output_dir}[/dim]")
+
+
+@specialize_app.command("distill-teacher")
+def specialize_distill_teacher(
+    backend: Annotated[
+        str, typer.Option(help="Teacher backend: mlx | ollama | openai-compat | mock.")
+    ] = "mlx",
+    teacher_model_ref: Annotated[
+        str,
+        typer.Option(
+            help="Local 7B-14B teacher ref (e.g. mlx-community/Qwen2.5-7B-Instruct-4bit)."
+        ),
+    ] = "mlx-community/Qwen2.5-7B-Instruct-4bit",
+    output_dir: Annotated[
+        Path, typer.Option()
+    ] = Path("artifacts/datasets/teacher_7b_to_edge_v1"),
+    attempts: Annotated[int, typer.Option()] = 2,
+    min_reward: Annotated[float, typer.Option()] = 0.70,
+    base_url: Annotated[str | None, typer.Option()] = None,
+    seed: Annotated[int, typer.Option()] = 42,
+) -> None:
+    """Distill a local 7B-14B teacher through SIRI's epistemic verifiers into edge SFT + DPO."""
+    from siri.specialization.teacher_distill import run_teacher_to_edge_distillation
+
+    settings = get_settings()
+    be = create_backend(backend, settings=settings, base_url=base_url)
+    try:
+        rep = run_teacher_to_edge_distillation(
+            teacher_backend=be,
+            teacher_model_ref=teacher_model_ref,
+            output_dir=output_dir,
+            benchmarks_dir=settings.benchmarks_dir,
+            protocols_dir=Path("configs/protocols"),
+            attempts_per_item=attempts,
+            min_teacher_reward=min_reward,
+            seed=seed,
+        )
+    finally:
+        be.close()
+    console.print(
+        f"[green]Teacher-to-Edge Distillation Complete:[/green] teacher={rep.teacher_model_ref}, "
+        f"accepted_sft={rep.teacher_accepted_sft}/{rep.total_items_queried}, "
+        f"rejected_to_dpo={rep.teacher_rejected_to_dpo}, "
+        f"fabs_blocked={rep.teacher_fabrications_blocked}, leakage_ok={rep.leakage_passed}"
+    )
+    console.print(f"[dim]Edge SFT: {rep.sft_dir} | Teacher DPO: {rep.dpo_pairs_path}[/dim]")
+
+
 @specialize_app.command("multi-suite-dataset")
 def specialize_multi_suite_dataset(
     output_dir: Annotated[

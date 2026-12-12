@@ -769,6 +769,10 @@ _OPT_IN_HTML = """<!doctype html>
 
     <div class="card">
       <h1 style="font-size:1.05rem;">Non-Custodial Backup &amp; Device Recovery Kit</h1>
+      <p class="sub">
+        Your private signing key stays strictly on this device (never uploaded or synced to any
+        server). Export a passphrase-encrypted kit below to recover cleanly if this device is lost.
+      </p>
       <label>Recovery Passphrase (min 8 chars)
         <input id="recPass" type="text" placeholder="Enter strong passphrase..." />
       </label>

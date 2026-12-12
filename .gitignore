@@ -15,6 +15,9 @@ data/*.db
 data/*.db-journal
 data/*.db-wal
 data/*.db-shm
+data/*.key
+data/peers_*.json
+data/experiments_*.json
 artifacts/
 
 # OS

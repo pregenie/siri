@@ -14,11 +14,12 @@
 
 **12-Week Alpha 1 Goal (Dec 7, 2026 – Mar 6, 2027):** Ship a zero-custody, DNS-free, spam-resistant, proof-gated sovereign AI network on consumer hardware — verified through an independently reproduced Cycle 1 → Cycle 2 model release.
 
-**Verified Codebase State (Dec 11, 2026 · Commit `d5a2f8e`):**
+**Verified Codebase State (Dec 11, 2026):**
 - **18 archived specifications** + `CHARTER.md` + `TOWN_ECONOMY_FIELD_GUIDE.md`
-- **14 typed Python 3.12 subsystems** · **119 source modules** · **8 benchmark suites**
-- **149/149 pytest tests passing (100%)** across **45 test suites**
-- **`ruff check src tests` clean** · **`mypy src tests` clean across 164/164 files**
+- **14 typed Python 3.12 subsystems** · **120+ source modules** · **8 benchmark suites**
+- **151/151 pytest tests passing (100%)** across **46 test suites**
+- **`ruff check src tests` clean** · **`mypy src tests` clean across 165/165 files**
+- **Live Deployments:** Static 6-tab PWA at [`https://pregenie.github.io/siri/`](https://pregenie.github.io/siri/) (**My Value**, **Use My Credits**, **Negotiate & Agree**, **My Device**, **Ask SIRI**, **Security & Research**) + live stateless zero-trust relay at `https://siri-relay-production.up.railway.app/relay/health`
 
 | Track | Status | Completion |
 |---|---|---:|
@@ -67,7 +68,9 @@ Running `siri eval cross-suite` and `siri eval cross-model-summary` across **156
 | **Qwen2.5-1.5B · Joint Multi-Suite LoRA** (`siri-qwen25-15b-multi-suite-mlx-lora`) | 156 | 58.0% → **76.9% (+18.9 pp)** | 51.3% → **76.3% (+25.0 pp)** | 0.388 → **0.221** | **0 → 0** | **PASS (0 of 4 regressed)** |
 | **Google Gemma-3-1B · Joint Multi-Suite LoRA** (`siri-gemma3-1b-multi-suite-mlx-lora`) | 156 | 37.2% → **50.9% (+13.7 pp)** | 23.1% → **49.4% (+26.3 pp)** | 0.572 → **0.292** | **45 → 5** *(claim fabs 45→4, −89%)* | **HELD (honest gate)** (`truth_v1` −13.3 pp, 1 pilot fab) |
 
-- **Per-suite breakdown (`siri-qwen25-15b-multi-suite-mlx-lora`, PASS):** `claim_verification_v1` **44.4% → 72.2% (+27.8 pp)**, `truth_v1` **50.0% → 70.0% (+20.0 pp)**, `trust_v1` **87.5% → 87.5% (+0.0 pp)**, `truth_evidence_pilot_100` **50.0% → 78.0% (+28.0 pp)**.
+- **Per-suite breakdown (`siri-qwen25-15b-multi-suite-mlx-lora`, PASS):** `claim_verification_v1` **44.4% → 72.2% (+27.8 pp)**, `truth_v1` **50.0% → 70.0% (+20.0 pp)**, `trust_v1` **87.5% → 87.5% (+0.0 pp)**, `truth_evidence_pilot_100` **50.0% → 78.0% (+28.0 pp)**. Signed as a 4-key Hybrid-PQ + 3-family multi-hash release bundle (`rel-siri-qwen25-15b-multi-suite-v1`, `bundle_sha256=d5f94d88a326b50d…`, `pq_and_3hash_all_ok=True`) and auto-served locally via `uv run siri start` in the **Ask SIRI** tab.
+- **Gemma-3-1B Capacity-Floor Ablation:** Gentler v2 tuning (`90` iters, `lr=1e-5`, 8 layers) under-trained (`23.7%` weighted vs v1 `49.4%`), confirming 1B parameters sits near the multi-suite capacity floor while 1.5B (`Qwen2.5-1.5B`) cleanly clears the zero-regression gate.
+- **Live MLX Track 4 Pool Pilot (`truth_evidence_pilot_100`, 20 claims, 1 & 2 workers on M4 Pro):** **3,716 → 3,882 verified claims/hr**, `3/3` jobs completed (with turnover), `0` per-job approvals, `0` capacity-only failures, `0.00 ms` stop delay, honest AC-power energy probe (`unknown`, zero fabrication).
 - **Cycle 1 Signed Release Bundle (`rel-claim-verifier-mlx-lora-v1`, `proof=2ab58b761ff0`):** 44.4% → **77.8%** held-out accuracy (+33.3 pp, 1/12 unsupported accepted, 0 fabrications), signed by 4 independent Ed25519 keypairs with `reproduction_envelope: null` awaiting an independent second owner’s co-signature.
 - **Cycle 2 M2 & Matched-Checkpoint Protocol 001 Recursion:** Bare `siri-m2-researcher-mlx-lora` hit **83.3%** on both `held_out` and `meta_held_out` (0 unsupported accepted on `meta_held_out`). With deterministic GEPA fallback disabled, matched-checkpoint recursion honestly recorded `end_user_model_improved: true` (**58.3% → 83.3%**) and `inconclusive` researcher delta (`+0.0000`, both 83.3%).
 
