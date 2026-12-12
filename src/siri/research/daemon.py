@@ -138,7 +138,11 @@ class AutonomousResearchDaemon:
         for dev in active_avail:
             # 4-hour daily spare horizon per available enrolled slot (after reserves -> 1.5h)
             slots = float(max(1, dev.max_concurrent_units)) * 4.0
-            if dev.hardware_class in {"apple_silicon", "desktop_gpu"}:
+            has_accel = (
+                dev.policy.accelerator_kind != "none"
+                or dev.hardware_class == "gpu_workstation"
+            )
+            if has_accel:
                 accel_hours += slots
             else:
                 cpu_hours += slots

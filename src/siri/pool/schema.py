@@ -7,6 +7,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 HardwareClass = Literal["phone", "old_pc", "laptop", "gpu_workstation", "server"]
+AcceleratorKind = Literal["none", "apple_silicon", "cuda", "rocm"]
 DeviceStatus = Literal["enrolled", "paused", "withdrawn"]
 EvidenceVerdict = Literal["approved", "invalid", "policy_violation"]
 
@@ -46,6 +47,13 @@ class StandingPolicy(BaseModel):
     min_independent_evidence: int = Field(default=1, ge=0)
     max_stop_delay_ms: float = Field(default=5000.0, gt=0.0)
     allow_verification_role: bool = True
+    site_id: str = "default-site"
+    accelerator_kind: AcceleratorKind = "none"
+    measured_tok_s: float | None = Field(default=None, gt=0.0)
+    upload_mbps: float | None = Field(default=None, gt=0.0)
+    cached_model_refs: list[str] = Field(default_factory=list)
+    disk_quota_gb: float | None = Field(default=None, gt=0.0)
+    interruption_hazard_per_hr: float = Field(default=0.25, ge=0.0)
 
 
 class UnitSpec(BaseModel):

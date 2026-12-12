@@ -49,6 +49,26 @@ class PoolScheduler:
         self.database_url = database_url
         self.lease_ttl_seconds = lease_ttl_seconds
         self._session_factory: sessionmaker[Session] = create_session_factory(database_url)
+        from siri.pool.capability_router import RoutingPolicyParams
+
+        self.routing_policy: RoutingPolicyParams = RoutingPolicyParams()
+        self._previous_routing_policy: RoutingPolicyParams | None = None
+
+    def update_routing_policy(self, new_policy: Any) -> None:
+        """Promote a proof-gated RoutingPolicyParams while retaining instant local rollback."""
+        from siri.pool.capability_router import RoutingPolicyParams
+
+        validated = RoutingPolicyParams.model_validate(new_policy)
+        self._previous_routing_policy = self.routing_policy
+        self.routing_policy = validated
+
+    def rollback_routing_policy(self) -> bool:
+        """One-step local rollback to the prior accepted RoutingPolicyParams."""
+        if self._previous_routing_policy is None:
+            return False
+        self.routing_policy = self._previous_routing_policy
+        self._previous_routing_policy = None
+        return True
 
     def _log(
         self,
@@ -493,14 +513,45 @@ class PoolScheduler:
                 key=lambda pair: (-pair[1].priority, as_utc(pair[1].created_at), pair[1].unit_id)
             )
 
+            from siri.pool.capability_router import (
+                TrainingJobCapabilitySpec,
+                estimate_device_efficiency,
+            )
+
             eligible_devices = [
                 d for d in devices if d.status == "enrolled" and d.available
             ]
             eligible_devices.sort(key=lambda d: (d.offered_memory_gb, d.device_id))
+            device_views = {d.device_id: self._device_to_view(d) for d in eligible_devices}
 
             for job, unit in ready_units:
                 approved_cnt, has_conflict = evidence_by_job[job.job_id]
-                for dev in eligible_devices:
+                raw_cap = (
+                    unit.payload_json.get("capability_requirements")
+                    if isinstance(unit.payload_json, dict)
+                    else None
+                )
+                cap_spec = (
+                    TrainingJobCapabilitySpec.model_validate(raw_cap)
+                    if isinstance(raw_cap, dict)
+                    else None
+                )
+
+                candidate_order = eligible_devices
+                if cap_spec is not None:
+                    scored: list[tuple[float, str, PoolDeviceRecord]] = []
+                    for dev in eligible_devices:
+                        est = estimate_device_efficiency(
+                            device_views[dev.device_id],
+                            cap_spec,
+                            self.routing_policy,
+                        )
+                        if est.eligible:
+                            scored.append((-est.effective_throughput_score, dev.device_id, dev))
+                    scored.sort(key=lambda t: (t[0], t[1]))
+                    candidate_order = [t[2] for t in scored]
+
+                for dev in candidate_order:
                     pol = StandingPolicy.model_validate(dev.policy_json)
                     used = active_leases.get(dev.device_id, 0)
                     if used >= dev.max_concurrent_units:
@@ -537,6 +588,7 @@ class PoolScheduler:
                         details={
                             "attempt": unit.attempt,
                             "lease_generation": unit.lease_generation,
+                            "routing_policy_version": self.routing_policy.policy_version,
                         },
                         now=ts,
                     )
@@ -580,8 +632,22 @@ class PoolScheduler:
                     )
                 elif any(u.state == "Ready" for u in leaf_units):
                     new_state = "WaitingForCapacity"
-                    max_mem = max(u.required_memory_gb for u in leaf_units if u.state == "Ready")
-                    unmet = f"compatible_compute_worker(memory_gb>={max_mem})"
+                    ready_leafs = [u for u in leaf_units if u.state == "Ready"]
+                    max_mem = max(u.required_memory_gb for u in ready_leafs)
+                    cap_reqs: list[dict[str, Any]] = []
+                    for u in ready_leafs:
+                        if isinstance(u.payload_json, dict):
+                            raw_cr = u.payload_json.get("capability_requirements")
+                            if isinstance(raw_cr, dict):
+                                cap_reqs.append(raw_cr)
+                    if cap_reqs:
+                        accels = cap_reqs[0].get("required_accelerators") or ["any"]
+                        unmet = (
+                            f"compatible_training_worker(accel={'|'.join(accels)},"
+                            f"memory_gb>={max_mem})"
+                        )
+                    else:
+                        unmet = f"compatible_compute_worker(memory_gb>={max_mem})"
                 elif any(u.state == "Disputed" for u in leaf_units):
                     new_state = "HeldForEvidence"
                     unmet = "disputed_verification_result"
@@ -711,7 +777,12 @@ class PoolScheduler:
             unit.lease_expires_at = None
             unit.updated_at = ts
 
-            if unit.splittable and split_payloads and len(split_payloads) > 1:
+            is_training = bool(
+                isinstance(unit.payload_json, dict)
+                and isinstance(unit.payload_json.get("capability_requirements"), dict)
+                and unit.payload_json["capability_requirements"].get("is_training_unit", False)
+            )
+            if unit.splittable and not is_training and split_payloads and len(split_payloads) > 1:
                 unit.state = "Split"
                 sub_mem = max(1.0, round(observed_required_memory_gb / len(split_payloads), 2))
                 for idx, sub_payload in enumerate(split_payloads):
