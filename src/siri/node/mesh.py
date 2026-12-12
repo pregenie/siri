@@ -527,7 +527,86 @@ class LivePeerAnswer(BaseModel):
     within_one_minute_sla: bool
     route_used: str
     attempted_routes: list[str] = Field(default_factory=list)
+    backend_name: str = "unknown"
+    model_ref: str = "unknown"
+    adapter_sha256: str | None = None
+    is_simulated: bool = False
     signed_envelope: SignedEnvelope
+
+
+class ServiceSlaSummary(BaseModel):
+    """Observed 60-second service latency & admission telemetry (p50/p95/p99 + misses)."""
+
+    total_requests: int
+    admitted_requests: int
+    admission_rate: float
+    completed_on_time: int
+    deadline_misses: int
+    p50_ms: float
+    p95_ms: float
+    p99_ms: float
+    min_required_tok_s: float
+
+
+def min_required_tokens_per_second(
+    *,
+    output_budget_tokens: int = 384,
+    non_generation_overhead_s: float = 12.0,
+    deadline_seconds: float = 60.0,
+) -> float:
+    """Compute minimum generation speed required to finish within the 60-second deadline."""
+    gen_window = max(1.0, deadline_seconds - non_generation_overhead_s)
+    return round(output_budget_tokens / gen_window, 2)
+
+
+def admit_worker_for_sla(
+    *,
+    measured_slow_tok_s: float,
+    queue_delay_s: float = 0.0,
+    output_budget_tokens: int = 384,
+    non_generation_overhead_s: float = 12.0,
+    deadline_seconds: float = 60.0,
+) -> tuple[bool, float]:
+    """Check whether a worker can finish within the 60s deadline (requires >=8 tok/s at 384/12s)."""
+    if measured_slow_tok_s <= 0.0:
+        return False, float("inf")
+    est_total_s = queue_delay_s + non_generation_overhead_s + (
+        output_budget_tokens / measured_slow_tok_s
+    )
+    return (est_total_s <= deadline_seconds), round(est_total_s, 2)
+
+
+def summarize_service_sla(
+    *,
+    latencies_ms: Sequence[float],
+    admitted_requests: int,
+    total_requests: int,
+    deadline_seconds: float = 60.0,
+) -> ServiceSlaSummary:
+    """Compute p50, p95, p99, admission rate, and deadline misses over observed requests."""
+    sorted_lat = sorted(latencies_ms)
+    n = len(sorted_lat)
+
+    def _pct(q: float) -> float:
+        if n == 0:
+            return 0.0
+        idx = min(n - 1, max(0, int(round(q * (n - 1)))))
+        return round(sorted_lat[idx], 2)
+
+    deadline_ms = deadline_seconds * 1000.0
+    on_time = sum(1 for x in sorted_lat if x <= deadline_ms)
+    misses = max(0, total_requests - on_time)
+    return ServiceSlaSummary(
+        total_requests=total_requests,
+        admitted_requests=admitted_requests,
+        admission_rate=round(admitted_requests / max(1, total_requests), 4),
+        completed_on_time=on_time,
+        deadline_misses=misses,
+        p50_ms=_pct(0.50),
+        p95_ms=_pct(0.95),
+        p99_ms=_pct(0.99),
+        min_required_tok_s=min_required_tokens_per_second(deadline_seconds=deadline_seconds),
+    )
 
 
 def ask_surviving_peers(
@@ -539,12 +618,17 @@ def ask_surviving_peers(
     sla_seconds: float = 60.0,
     client_factory: Callable[[str], SyncHttpClient] | None = None,
 ) -> LivePeerAnswer:
-    """Query surviving household peers/relays over literal IPs with <60s SLA & Ed25519 check."""
+    """Query surviving peers under ONE shared end-to-end deadline with Ed25519 verification."""
     started = time.perf_counter()
+    deadline_mono = started + sla_seconds
     attempted: list[str] = []
     errors: dict[str, str] = {}
 
     for raw_ep in candidate_endpoints:
+        remaining = deadline_mono - time.perf_counter()
+        if remaining <= 0.05:
+            errors["deadline"] = "shared_end_to_end_deadline_exhausted"
+            break
         ep = raw_ep.rstrip("/")
         if not ep:
             continue
@@ -553,10 +637,11 @@ def ask_surviving_peers(
             continue
         attempted.append(ep)
         owned = client_factory is None
+        per_attempt_timeout = max(0.1, min(15.0, remaining))
         client: SyncHttpClient = (
             client_factory(ep)
             if client_factory is not None
-            else httpx.Client(base_url=ep, timeout=min(15.0, sla_seconds))
+            else httpx.Client(base_url=ep, timeout=per_attempt_timeout)
         )
         try:
             resp = client.post("/api/p2p/ask", json={"question": question})
@@ -577,6 +662,19 @@ def ask_surviving_peers(
                 continue
 
             elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
+            backend_name = str(data.get("backend_name") or "unknown")
+            model_ref = str(
+                data.get("model_ref") or data.get("active_model_label") or "unknown"
+            )
+            adapter_sha = (
+                str(data["adapter_sha256"]) if data.get("adapter_sha256") else None
+            )
+            is_sim = bool(
+                data.get(
+                    "is_simulated",
+                    backend_name.lower() in {"mock", "deterministic"},
+                )
+            )
             return LivePeerAnswer(
                 question_id=str(data["question_id"]),
                 answering_peer_id=ans_peer_id,
@@ -588,6 +686,10 @@ def ask_surviving_peers(
                 within_one_minute_sla=(elapsed_ms <= sla_seconds * 1000.0),
                 route_used=ep,
                 attempted_routes=attempted,
+                backend_name=backend_name,
+                model_ref=model_ref,
+                adapter_sha256=adapter_sha,
+                is_simulated=is_sim,
                 signed_envelope=env,
             )
         except Exception as exc:

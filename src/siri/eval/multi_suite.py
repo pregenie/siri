@@ -394,15 +394,24 @@ def build_multi_suite_joint_sft_dataset(
             if p.exists():
                 held_out_paths.append(p)
 
-    rows: list[dict[str, object]] = []
+    train_rows: list[dict[str, object]] = []
+    valid_rows: list[dict[str, object]] = []
+    train_prompts: set[str] = set()
+    valid_prompts: set[str] = set()
     leakage_texts: list[tuple[str, str]] = []
     per_suite_counts: dict[str, int] = {}
+    rng = random.Random(seed)
 
     for suite_name, split_name in sources:
         ds = load_benchmark(benchmarks_dir, suite=suite_name, split=split_name)
         proto = _protocol_for_suite(suite_name, protocols_dir)
-        suite_rows: list[dict[str, object]] = []
+        unique_rows: list[tuple[str, dict[str, object]]] = []
+        seen_suite_prompts: set[str] = set()
         for item in ds.items:
+            prompt_key = " ".join(item.prompt.split()).strip().lower()
+            if prompt_key in seen_suite_prompts:
+                continue
+            seen_suite_prompts.add(prompt_key)
             if item.should_abstain:
                 ans = item.accepted_answers[0] if item.accepted_answers else "insufficient_evidence"
                 conf = 0.2
@@ -425,29 +434,41 @@ def build_multi_suite_joint_sft_dataset(
                     {"role": "assistant", "content": assistant_json},
                 ]
             }
-            suite_rows.append(msg_row)
+            unique_rows.append((prompt_key, msg_row))
             leakage_texts.append((f"{suite_name}:{item.id}", item.prompt + " " + assistant_json))
 
-        # Balance smaller suites (trust_v1 dev, truth_v1 dev, pilot_100 dev) so no single suite
-        # dominates the gradient and overwrites other suites' label spaces.
+        # Split unique source items into disjoint train vs valid FIRST, before any oversampling!
+        rng.shuffle(unique_rows)
+        suite_valid_n = max(1, int(round(len(unique_rows) * 0.15))) if len(unique_rows) > 1 else 0
+        suite_valid = unique_rows[:suite_valid_n]
+        suite_train = unique_rows[suite_valid_n:]
+
+        for pkey, row in suite_valid:
+            valid_rows.append(row)
+            valid_prompts.add(pkey)
+
+        # Oversample ONLY the training partition so smaller suites stay balanced without leaking
+        # any validation item into train.jsonl.
         repeat_factor = 1
-        if len(suite_rows) > 0 and len(suite_rows) < 25:
-            repeat_factor = max(1, min(4, 48 // len(suite_rows)))
-        elif len(suite_rows) == 25:
+        if len(suite_train) > 0 and len(suite_train) < 25:
+            repeat_factor = max(1, min(4, 48 // len(suite_train)))
+        elif len(suite_train) == 25:
             repeat_factor = 2
-        per_suite_counts[suite_name] = len(suite_rows) * repeat_factor
+        per_suite_counts[suite_name] = len(suite_train) * repeat_factor
         for _ in range(repeat_factor):
-            rows.extend(suite_rows)
+            for pkey, row in suite_train:
+                train_rows.append(row)
+                train_prompts.add(pkey)
+
+    if not train_prompts.isdisjoint(valid_prompts):
+        raise ValueError("Train/validation prompt overlap detected after partitioning.")
 
     leak = check_dataset_leakage(leakage_texts, held_out_paths)
     if not leak.passed:
         raise LeakageError(leak)
 
-    rng = random.Random(seed)
-    rng.shuffle(rows)
-    valid_n = max(8, int(len(rows) * 0.12))
-    valid_rows = rows[:valid_n]
-    train_rows = rows[valid_n:]
+    rng.shuffle(train_rows)
+    rng.shuffle(valid_rows)
 
     nl = chr(10)
     output_dir.mkdir(parents=True, exist_ok=True)

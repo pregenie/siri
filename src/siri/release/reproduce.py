@@ -123,7 +123,7 @@ def reproduce_and_cosign_bundle(
             f"contract={contract.protected_dataset_sha256}."
         )
 
-    # 3. Independently run base control vs candidate adapter on Owner B's hardware
+    # 3. Independently run weights-only comparison under identical settings (no guardrail skew!)
     base_traces = [
         evaluate_claim_item(
             item=item,
@@ -137,7 +137,7 @@ def reproduce_and_cosign_bundle(
         for item in held_out.items
     ]
     base_metrics = aggregate_claim_metrics(
-        lever_name="repro_base_control",
+        lever_name="repro_base_control_weights_only",
         dataset_split=held_out.split,
         dataset_sha256=held_out.sha256,
         traces=base_traces,
@@ -153,27 +153,85 @@ def reproduce_and_cosign_bundle(
                 system_prompt=control_protocol.system_prompt,
                 temperature=0.0,
                 seed=seed,
-                use_guardrail=use_posthoc_guardrail,
-                inject_pre_audit=False,
-                max_revisions=1,
+                use_guardrail=False,
             )
             for item in held_out.items
         ]
+        # Second identical-settings comparison of the complete deployed system (+ guardrail on BOTH)
+        deployed_base_acc: float | None = None
+        deployed_cand_acc: float | None = None
+        if use_posthoc_guardrail:
+            dep_base_traces = [
+                evaluate_claim_item(
+                    item=item,
+                    backend=base_backend,
+                    model_ref=base_model_ref,
+                    system_prompt=control_protocol.system_prompt,
+                    temperature=0.0,
+                    seed=seed,
+                    use_guardrail=True,
+                    inject_pre_audit=False,
+                    max_revisions=1,
+                )
+                for item in held_out.items
+            ]
+            dep_cand_traces = [
+                evaluate_claim_item(
+                    item=item,
+                    backend=cand_backend,
+                    model_ref=cand_model_ref,
+                    system_prompt=control_protocol.system_prompt,
+                    temperature=0.0,
+                    seed=seed,
+                    use_guardrail=True,
+                    inject_pre_audit=False,
+                    max_revisions=1,
+                )
+                for item in held_out.items
+            ]
+            deployed_base_acc = aggregate_claim_metrics(
+                lever_name="repro_deployed_base",
+                dataset_split=held_out.split,
+                dataset_sha256=held_out.sha256,
+                traces=dep_base_traces,
+            ).accuracy
+            deployed_cand_acc = aggregate_claim_metrics(
+                lever_name="repro_deployed_cand",
+                dataset_split=held_out.split,
+                dataset_sha256=held_out.sha256,
+                traces=dep_cand_traces,
+            ).accuracy
+            _ = (deployed_base_acc, deployed_cand_acc)
     finally:
         cand_backend.close()
 
     cand_metrics = aggregate_claim_metrics(
-        lever_name="repro_candidate",
+        lever_name="repro_candidate_weights_only",
         dataset_split=held_out.split,
         dataset_sha256=held_out.sha256,
         traces=cand_traces,
     )
+
+    # Derive actual per-category (gold verdict stratum) regression instead of constant 0.0!
+    strata_base: dict[str, list[bool]] = {}
+    strata_cand: dict[str, list[bool]] = {}
+    for bt, ct in zip(base_traces, cand_traces, strict=True):
+        strata_base.setdefault(bt.gold_verdict, []).append(bt.is_correct)
+        strata_cand.setdefault(ct.gold_verdict, []).append(ct.is_correct)
+    max_obs_regr = 0.0
+    for stratum, b_vals in strata_base.items():
+        c_vals = strata_cand.get(stratum, [])
+        if b_vals and c_vals:
+            b_acc = sum(1 for x in b_vals if x) / len(b_vals)
+            c_acc = sum(1 for x in c_vals if x) / len(c_vals)
+            max_obs_regr = max(max_obs_regr, round(max(0.0, b_acc - c_acc), 4))
 
     acc_delta = round(cand_metrics.accuracy - base_metrics.accuracy, 4)
     brier_delta = round(cand_metrics.brier_score - base_metrics.brier_score, 4)
     passed = (
         acc_delta >= contract.min_accuracy_gain
         and brier_delta <= contract.max_brier_increase
+        and max_obs_regr <= contract.max_domain_regression
         and cand_metrics.fabrication_count <= contract.max_fabrication_count
         and cand_metrics.median_latency_ms <= contract.max_latency_ms
         and not cand_metrics.over_unresolved_gaming_flagged
@@ -189,10 +247,14 @@ def reproduce_and_cosign_bundle(
         scoring_version=contract.scoring_version,
         accuracy_delta=acc_delta,
         brier_delta=brier_delta,
-        max_observed_domain_regression=0.0,
+        max_observed_domain_regression=max_obs_regr,
         median_latency_ms=cand_metrics.median_latency_ms,
         fabrication_count=cand_metrics.fabrication_count,
-        failed_mandatory_tests=[],
+        failed_mandatory_tests=(
+            ["domain_stratum_regression_exceeded"]
+            if max_obs_regr > contract.max_domain_regression
+            else []
+        ),
         passed_all_criteria=passed,
     )
 

@@ -1657,6 +1657,76 @@ def research_history(
     console.print(table)
 
 
+@eval_app.command("export-replay-package")
+def eval_export_replay_package(
+    backend: Annotated[str, typer.Option()] = "mlx",
+    model_ref: Annotated[str, typer.Option()] = "mlx-community/Qwen2.5-1.5B-Instruct-4bit",
+    adapter_path: Annotated[Path | None, typer.Option()] = None,
+    output_dir: Annotated[
+        Path, typer.Option()
+    ] = Path("artifacts/replay_packages/siri_alpha1_replay_v1"),
+    suites: Annotated[
+        str, typer.Option()
+    ] = "claim_verification_v1,truth_v1,trust_v1,truth_evidence_pilot_100",
+    max_items: Annotated[int | None, typer.Option()] = None,
+    base_url: Annotated[str | None, typer.Option()] = None,
+    seed: Annotated[int, typer.Option()] = 42,
+) -> None:
+    """Export versioned replay package (manifest + raw predictions.jsonl) for independent audit."""
+    from siri.eval.replay_package import export_replay_package
+
+    settings = get_settings()
+    suite_list = [s.strip() for s in suites.split(",") if s.strip()]
+    if backend == "mlx":
+        from siri.inference.mlx import MLXBackend
+
+        be: InferenceBackend = MLXBackend(
+            adapter_path=str(adapter_path) if adapter_path else None
+        )
+    else:
+        be = create_backend(backend, settings=settings, base_url=base_url)
+    try:
+        manifest = export_replay_package(
+            backend=be,
+            model_ref=model_ref,
+            output_dir=output_dir,
+            adapter_path=adapter_path,
+            suites=suite_list,
+            benchmarks_dir=settings.benchmarks_dir,
+            protocols_dir=Path("configs/protocols"),
+            max_items_per_suite=max_items,
+            seed=seed,
+        )
+    finally:
+        be.close()
+    console.print(
+        f"[green]Replay package exported:[/green] {output_dir} | items={manifest.total_items}, "
+        f"correct={manifest.total_correct_count} "
+        f"(non_abst={manifest.correct_non_abstention_count}, "
+        f"abstained={manifest.correctly_abstained_count}), fabs={manifest.fabrication_count}, "
+        f"acc={manifest.overall_accuracy:.1%}, simulated={manifest.is_simulated}"
+    )
+
+
+@eval_app.command("verify-replay-package")
+def eval_verify_replay_package(
+    package_dir: Annotated[Path, typer.Argument(help="Replay package directory to audit.")],
+) -> None:
+    """Independently re-score raw predictions.jsonl against benchmark ground truth."""
+    from siri.eval.replay_package import verify_replay_package
+
+    settings = get_settings()
+    res = verify_replay_package(package_dir, benchmarks_dir=settings.benchmarks_dir)
+    console.print(
+        f"[{'green' if res.valid else 'red'}]Replay verification valid={res.valid}[/] | "
+        f"checked={res.predictions_checked}, correct={res.recomputed_total_correct}/"
+        f"{res.manifest_total_correct}, fabs={res.recomputed_fabrications}/"
+        f"{res.manifest_fabrications}, mismatches={res.mismatches}"
+    )
+    if not res.valid:
+        raise typer.Exit(code=1)
+
+
 @eval_app.command("cross-suite")
 def eval_cross_suite(
     backend: Annotated[
@@ -2338,6 +2408,13 @@ def pool_worker(
             )
         ),
     ] = "unknown",
+    enforce_idle: Annotated[
+        bool,
+        typer.Option(
+            "--enforce-idle/--no-enforce-idle",
+            help="Require live OS idle status before running pool units (default: enabled).",
+        ),
+    ] = True,
 ) -> None:
     """Connect this device as a live HTTP PoolWorker to a remote or local SIRI coordinator."""
     import time as _time
@@ -2416,6 +2493,7 @@ def pool_worker(
             ),
             offered_memory_gb=offered_memory_gb,
             max_concurrent_units=1 if can_compute else 0,
+            require_idle=enforce_idle,
             can_verify=can_verify,
             poll_interval_s=poll_interval_s,
         ),
@@ -4357,12 +4435,27 @@ def start_node_ui(
         resolved_adapter = default_multi_adapter
 
     effective_backend = backend
+    live_unavailable = False
     if effective_backend == "auto":
-        effective_backend = "mlx" if resolved_adapter is not None else "mock"
+        if resolved_adapter is not None:
+            effective_backend = "mlx"
+        else:
+            effective_backend = "unavailable"
+            live_unavailable = True
+
+    adapter_sha: str | None = None
+    if resolved_adapter is not None and resolved_adapter.exists():
+        from siri.release.bundle import compute_artifact_tree_sha256
+
+        adapter_sha = compute_artifact_tree_sha256(resolved_adapter).tree_sha256
 
     live_rich_fn = None
-    active_label = "mock-specialized"
-    if effective_backend != "mock":
+    active_label = (
+        "no-live-model-configured (pass --backend mlx|ollama or --backend mock for testing)"
+        if live_unavailable
+        else "mock-specialized (explicit test mode)"
+    )
+    if effective_backend not in {"mock", "unavailable"}:
         import threading
 
         from siri.eval.parser import parse_model_response
@@ -4428,6 +4521,9 @@ def start_node_ui(
         experiment_ledger=exp_ledger,
         live_answer_rich_fn=live_rich_fn,
         active_model_label=active_label,
+        active_backend_name=effective_backend,
+        active_adapter_sha256=adapter_sha,
+        live_model_unavailable=live_unavailable,
         enable_auto_research=auto_research,
     )
     console.print(f"[green]SIRI Zero-Setup Node UI:[/green] http://127.0.0.1:{port}")

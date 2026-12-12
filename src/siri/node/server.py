@@ -1894,6 +1894,9 @@ def create_node_app(
     live_answer_fn: Callable[[str], tuple[str, str, float]] | None = None,
     live_answer_rich_fn: Callable[[str], dict[str, Any]] | None = None,
     active_model_label: str = "local-sovereign-model",
+    active_backend_name: str = "mock",
+    active_adapter_sha256: str | None = None,
+    live_model_unavailable: bool = False,
     rate_guard: Any | None = None,
     enable_auto_research: bool = False,
     research_poll_interval_s: float = 30.0,
@@ -2365,9 +2368,17 @@ def create_node_app(
 
     @app.get("/api/ask/status")
     def api_ask_status() -> dict[str, Any]:
+        is_sim = active_backend_name.lower() in {"mock", "deterministic"}
         return {
             "active_model_label": active_model_label,
-            "live_model_wired": (live_answer_rich_fn is not None or live_answer_fn is not None),
+            "backend_name": active_backend_name,
+            "adapter_sha256": active_adapter_sha256,
+            "is_simulated": is_sim,
+            "live_model_unavailable": live_model_unavailable,
+            "live_model_wired": (
+                not live_model_unavailable
+                and (live_answer_rich_fn is not None or live_answer_fn is not None)
+            ),
             "peer_id": self_peer_record.peer_id,
         }
 
@@ -2375,6 +2386,14 @@ def create_node_app(
     def api_p2p_ask(payload: dict[str, Any]) -> dict[str, Any]:
         import time as _time
 
+        if live_model_unavailable:
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "No live local model is configured on this node. Start with "
+                    "`--backend mlx` or `--backend ollama` (or `--backend mock` for tests)."
+                ),
+            )
         question = str(payload.get("question", "")).strip()
         if not question:
             raise HTTPException(status_code=400, detail="question must be non-empty.")
@@ -2416,6 +2435,7 @@ def create_node_app(
             reasoning = parsed.reasoning
 
         latency_ms = round((_time.perf_counter() - t_start) * 1000.0, 2)
+        is_sim = active_backend_name.lower() in {"mock", "deterministic"}
         ans_peer_id = derive_peer_id(node_kp.public_key_hex)
         signed = node_kp.sign_payload(
             {
@@ -2426,6 +2446,10 @@ def create_node_app(
                 "epistemic_status": ep_status,
                 "confidence": conf,
                 "cited_records": cited_records,
+                "backend_name": active_backend_name,
+                "model_ref": active_model_label,
+                "adapter_sha256": active_adapter_sha256,
+                "is_simulated": is_sim,
             }
         )
         return {
@@ -2437,6 +2461,10 @@ def create_node_app(
             "cited_records": cited_records,
             "reasoning": reasoning,
             "active_model_label": active_model_label,
+            "backend_name": active_backend_name,
+            "model_ref": active_model_label,
+            "adapter_sha256": active_adapter_sha256,
+            "is_simulated": is_sim,
             "latency_ms": latency_ms,
             "signed_envelope": signed.model_dump(mode="json"),
         }

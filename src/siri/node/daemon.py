@@ -215,24 +215,108 @@ def validate_service_manifest(manifest: BackgroundServiceManifest) -> tuple[bool
     return ok, "valid_pwa_service_worker" if ok else "invalid_service_worker"
 
 
-def probe_live_host_conditions() -> DeviceConditionSnapshot:
-    """Measure current host AC power, Wi-Fi/online, idle, and RAM availability safely."""
-    hw = collect_hardware_profile()
-    ram_gb = float(hw.get("memory_gb") or 8.0)
-    plugged_in = True
-    if platform.system().lower() == "darwin":
+def _probe_user_idle_seconds() -> float | None:
+    """Read real OS user idle seconds (macOS IOHIDSystem / Linux xprintidle); None if unreadable."""
+    sys_name = platform.system().lower()
+    if sys_name == "darwin":
+        try:
+            out = subprocess.check_output(
+                ["ioreg", "-c", "IOHIDSystem"],
+                text=True,
+                stderr=subprocess.DEVNULL,
+                timeout=2,
+            )
+            for line in out.splitlines():
+                if "HIDIdleTime" in line and "=" in line:
+                    raw = line.split("=")[-1].strip()
+                    if raw.isdigit():
+                        return int(raw) / 1_000_000_000.0
+        except (subprocess.SubprocessError, FileNotFoundError, ValueError):
+            return None
+    if sys_name == "linux":
+        try:
+            out = subprocess.check_output(
+                ["xprintidle"], text=True, stderr=subprocess.DEVNULL, timeout=2
+            ).strip()
+            if out.isdigit():
+                return int(out) / 1000.0
+        except (subprocess.SubprocessError, FileNotFoundError, ValueError):
+            return None
+    return None
+
+
+def _probe_ac_power() -> bool | None:
+    """Read real AC power state across macOS and Linux; return None if unreadable."""
+    sys_name = platform.system().lower()
+    if sys_name == "darwin":
         try:
             out = subprocess.check_output(
                 ["pmset", "-g", "batt"], text=True, stderr=subprocess.DEVNULL, timeout=2
             )
-            plugged_in = ("AC Power" in out) or ("Battery Power" not in out)
+            if "AC Power" in out:
+                return True
+            if "Battery Power" in out:
+                return False
         except (subprocess.SubprocessError, FileNotFoundError):
-            plugged_in = True
+            return None
+    if sys_name == "linux":
+        try:
+            ps_root = Path("/sys/class/power_supply")
+            if ps_root.exists():
+                for entry in ps_root.iterdir():
+                    online = entry / "online"
+                    ptype = entry / "type"
+                    if (
+                        online.exists()
+                        and ptype.exists()
+                        and ptype.read_text(encoding="utf-8").strip().lower() == "mains"
+                    ):
+                        return online.read_text(encoding="utf-8").strip() == "1"
+        except OSError:
+            return None
+    return None
+
+
+def _probe_network_up() -> bool | None:
+    """Check whether a non-loopback network interface is active; None if unreadable."""
+    sys_name = platform.system().lower()
+    if sys_name == "linux":
+        try:
+            net_root = Path("/sys/class/net")
+            if net_root.exists():
+                for iface in net_root.iterdir():
+                    if iface.name == "lo":
+                        continue
+                    state_f = iface / "operstate"
+                    if state_f.exists() and state_f.read_text(encoding="utf-8").strip() == "up":
+                        return True
+                return False
+        except OSError:
+            return None
+    if sys_name == "darwin":
+        try:
+            out = subprocess.check_output(
+                ["ifconfig"], text=True, stderr=subprocess.DEVNULL, timeout=2
+            )
+            return "status: active" in out
+        except (subprocess.SubprocessError, FileNotFoundError):
+            return None
+    return None
+
+
+def probe_live_host_conditions(min_idle_seconds: float = 300.0) -> DeviceConditionSnapshot:
+    """Measure real host AC power, network, idle, and available RAM; fail-safe unavailable."""
+    hw = collect_hardware_profile()
+    # Use REAL available RAM (never total installed RAM!); 0.0 if unreadable (fail-safe)
+    avail_ram_gb = float(hw.get("available_memory_gb") or 0.0)
+    idle_s = _probe_user_idle_seconds()
+    ac_power = _probe_ac_power()
+    net_up = _probe_network_up()
     return DeviceConditionSnapshot(
-        is_idle=True,
-        is_plugged_in=plugged_in,
-        is_on_wifi=True,
-        available_ram_gb=ram_gb,
+        is_idle=(idle_s is not None and idle_s >= min_idle_seconds),
+        is_plugged_in=(ac_power is True),
+        is_on_wifi=(net_up is True),
+        available_ram_gb=avail_ram_gb,
     )
 
 

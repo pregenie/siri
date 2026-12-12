@@ -1,0 +1,34 @@
+name: SIRI CI (Portable Linux + Apple Silicon)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  portable-linux:
+    name: Portable Linux (pytest + ruff + mypy --strict)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --extra dev
+      - run: uv run pytest -q
+      - run: uv run ruff check src tests
+      - run: uv run mypy src tests
+
+  apple-silicon-mlx:
+    name: Apple Silicon MLX (pytest + ruff + mypy --strict)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --extra dev --extra mlx
+      - run: uv run pytest -q
+      - run: uv run ruff check src tests
+      - run: uv run mypy src tests

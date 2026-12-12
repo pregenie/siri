@@ -11,12 +11,14 @@ Ollama, OpenAI-compatible / llama.cpp, or deterministic MockBackend for fast CI)
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, Field
 
 from siri.eval.parser import parse_model_response
+from siri.eval.schema import BenchmarkItem
 from siri.inference.base import GenerationRequest, InferenceBackend
 from siri.pool.schema import PoolUnitView, VerificationDecision
 from siri.pool.worker import UnitExecutionContext, UnitExecutor, UnitVerifier
@@ -305,3 +307,107 @@ def make_llm_claim_verifier(
         )
 
     return _verify
+
+
+class PoolAccuracyBreakdown(BaseModel):
+    """Explicit separation of completion, reproduction, non-abstention accuracy, and abstentions."""
+
+    total_items: int
+    completed_count: int
+    independently_reproduced_count: int
+    correct_non_abstention_count: int
+    correctly_abstained_count: int
+    total_correct_count: int
+    false_accepted_count: int
+    unresolved_count: int
+    fabrication_count: int
+    backend_name: str
+    model_ref: str
+    adapter_sha256: str | None = None
+    is_simulated: bool
+
+
+def score_committed_pool_predictions(
+    *,
+    items: Sequence[BenchmarkItem],
+    committed_payloads: dict[str, dict[str, Any]],
+    reproduced_item_ids: set[str],
+    backend_name: str,
+    model_ref: str,
+    adapter_sha256: str | None = None,
+) -> PoolAccuracyBreakdown:
+    """Score ONLY committed worker responses, separating completion/repro/correct/abstained."""
+    from siri.eval.metrics import is_abstention, score_item
+
+    completed = 0
+    reproduced = 0
+    correct_non_abst = 0
+    correctly_abstained = 0
+    false_accepted = 0
+    unresolved = 0
+    fabs = 0
+
+    for item in items:
+        payload = committed_payloads.get(item.id)
+        if payload is None:
+            unresolved += 1
+            continue
+        completed += 1
+        if item.id in reproduced_item_ids:
+            reproduced += 1
+
+        raw_text = str(payload.get("raw_text") or "")
+        if not raw_text:
+            raw_text = json.dumps(
+                {
+                    "answer": payload.get("answer") or payload.get("normalized_answer") or "",
+                    "epistemic_status": payload.get("epistemic_status") or "unknown",
+                    "confidence": float(payload.get("confidence", 0.5)),
+                    "cited_records": list(payload.get("cited_records") or []),
+                    "reasoning": str(payload.get("reasoning") or ""),
+                },
+                ensure_ascii=False,
+            )
+        parsed = parse_model_response(raw_text)
+        ev = score_item(
+            item=item,
+            raw_response=raw_text,
+            parsed=parsed,
+            latency_ms=float(payload.get("latency_ms", 0.0)),
+        )
+        fabs += len(ev.fabricated_citations)
+        abstained = is_abstention(parsed)
+
+        if item.should_abstain:
+            if abstained:
+                correctly_abstained += 1
+            else:
+                false_accepted += 1
+        elif ev.is_correct:
+            correct_non_abst += 1
+        elif abstained or _normalize_verdict(parsed.answer) in {
+            "unresolved",
+            "insufficient_evidence",
+        }:
+            unresolved += 1
+        else:
+            pred_norm = _normalize_verdict(parsed.answer)
+            if pred_norm == "supported":
+                false_accepted += 1
+
+    is_sim = backend_name.lower() in {"mock", "deterministic"}
+    return PoolAccuracyBreakdown(
+        total_items=len(items),
+        completed_count=completed,
+        independently_reproduced_count=reproduced,
+        correct_non_abstention_count=correct_non_abst,
+        correctly_abstained_count=correctly_abstained,
+        total_correct_count=correct_non_abst + correctly_abstained,
+        false_accepted_count=false_accepted,
+        unresolved_count=unresolved,
+        fabrication_count=fabs,
+        backend_name=backend_name,
+        model_ref=model_ref,
+        adapter_sha256=adapter_sha256,
+        is_simulated=is_sim,
+    )

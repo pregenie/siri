@@ -323,18 +323,23 @@ def test_fixture_3_oom_adaptation_splitting_and_verifier_absence(tmp_path: Path)
     assert len(children) == 2
 
     # Complete all 3 leaf units (normal-unit + 2 split parts) with NO independent verifier online
+    t_run = t0 + timedelta(seconds=20)
     for _ in range(3):
-        sched.tick(now=t0 + timedelta(seconds=20))
+        sched.tick(now=t_run)
         for u in sched.list_units("job-oom"):
             if u.state == "Leased" and u.leased_device_id == "small-pc":
                 sched.start_unit(
-                    unit_id=u.unit_id, device_id="small-pc", lease_generation=u.lease_generation
+                    unit_id=u.unit_id,
+                    device_id="small-pc",
+                    lease_generation=u.lease_generation,
+                    now=t_run,
                 )
                 sched.submit_result(
                     unit_id=u.unit_id,
                     device_id="small-pc",
                     lease_generation=u.lease_generation,
                     result_payload={"ok": True},
+                    now=t_run,
                 )
 
     snap_no_ver = sched.get_job_status("job-oom")

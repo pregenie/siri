@@ -112,7 +112,31 @@ def test_autonomous_research_daemon_idle_gating_halfway_stop_and_auto_rollback(
     )
     rel.auto_evolve_on_proof(release_id="rel-auto-1", proof_sha256="proof-1")
 
-    # 1. Idle pool tick allocates & stops early on decisive negative, returning unused hours
+    # 1. Empty pool without enrolled devices leaves research pending (no fake spend/gain!)
+    empty_daemon = AutonomousResearchDaemon(
+        database_url=db_url,
+        pool_scheduler=pool,
+        release_controller=rel,
+    )
+    t0 = empty_daemon.run_tick()
+    assert t0.pending_no_capacity is True
+    assert t0.decisions_allocated == 0
+
+    # Enroll an active available device so idle pool allocation uses real capacity
+    from siri.pool.schema import StandingPolicy
+
+    pool.enroll_device(
+        device_id="dev-auto-1",
+        owner_id="owner-a",
+        hardware_class="laptop",
+        available=True,
+        offered_memory_gb=8.0,
+        policy=StandingPolicy(
+            policy_version="p1", allowed_workload_classes=["public_truth_eval"]
+        ),
+    )
+
+    # 1b. Idle pool tick with real runner allocates & stops early on decisive negative
     daemon = AutonomousResearchDaemon(
         database_url=db_url,
         pool_scheduler=pool,
@@ -175,9 +199,10 @@ def test_autonomous_research_daemon_idle_gating_halfway_stop_and_auto_rollback(
         st = client.get("/api/research/status").json()
         assert st["running"] is True
         tick = client.post("/api/research/tick").json()
-        assert tick["decisions_allocated"] >= 1
+        assert tick["pending_no_capacity"] is True
+        assert tick["decisions_allocated"] == 0
         decs = client.get("/api/research/decisions").json()
-        assert decs["decision_count"] >= 1
+        assert decs["decision_count"] == 0
         assert json.dumps(decs)
 
 

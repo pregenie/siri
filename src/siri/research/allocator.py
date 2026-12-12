@@ -33,24 +33,37 @@ _TIER_RANK = {
 def rank_problem_queue(proposals: Sequence[ProblemProposal]) -> list[ProblemProposal]:
     """Rank autonomous research proposals strictly by Protocol 001 Section 1 priority order."""
 
-    def _sort_key(p: ProblemProposal) -> tuple[int, int, float, int, str]:
+    def _sort_key(p: ProblemProposal) -> tuple[int, int, float, float, int, str]:
         tier = _TIER_RANK[p.priority_tier]
         # Waiting proposals yield idle capacity until unblocked
         waiting_penalty = 1 if p.awaiting_external_observation else 0
         if p.priority_tier == "4_probe_blind_spot":
-            # Weight toward low historical coverage & high expected impact
-            metric = -float(p.historical_coverage_count) - (
-                0.01 * p.expected_return_per_hour
+            # Protocol 001: least-observed blind spot first (ascending coverage),
+            # breaking ties by higher expected return per scarce hour.
+            return (
+                tier,
+                waiting_penalty,
+                float(p.historical_coverage_count),
+                -p.expected_return_per_hour,
+                -p.downstream_cycles_affected,
+                p.problem_id,
             )
-            return (tier, waiting_penalty, metric, -p.downstream_cycles_affected, p.problem_id)
         if p.priority_tier == "2_enable_decision":
             # Smallest missing diagnostic that unblocks the most downstream decisions
             score = -float(len(p.blocked_decisions)) / max(0.01, p.estimated_next_increment_hours)
-            return (tier, waiting_penalty, score, -p.downstream_cycles_affected, p.problem_id)
+            return (
+                tier,
+                waiting_penalty,
+                score,
+                -p.expected_return_per_hour,
+                -p.downstream_cycles_affected,
+                p.problem_id,
+            )
         return (
             tier,
             waiting_penalty,
             -p.expected_return_per_hour,
+            float(p.historical_coverage_count),
             -p.downstream_cycles_affected,
             p.problem_id,
         )

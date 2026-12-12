@@ -207,16 +207,21 @@ def build_eight_suite_hard_negative_dataset(
     """Build leakage-verified 8-suite hard-negative DPO pairs + balanced 8-suite SFT dataset."""
     held_out_paths = collect_all_held_out_paths(benchmarks_dir)
     pairs: list[PreferencePair] = []
-    sft_rows: list[dict[str, object]] = []
+    sft_train_rows: list[dict[str, object]] = []
+    sft_valid_rows: list[dict[str, object]] = []
+    train_prompt_keys: set[str] = set()
+    valid_prompt_keys: set[str] = set()
     leakage_texts: list[tuple[str, str]] = []
     per_suite_counts: dict[str, int] = {}
     per_cat_counts: dict[str, int] = {}
+    rng = random.Random(seed)
 
     for suite_name, split_name in ALL_EIGHT_SUITES:
         ds = load_benchmark(benchmarks_dir, suite=suite_name, split=split_name)
         proto = _protocol_for_suite(suite_name, protocols_dir)
         suite_pairs = 0
-        suite_sft: list[dict[str, object]] = []
+        suite_unique_sft: list[tuple[str, dict[str, object]]] = []
+        seen_keys: set[str] = set()
 
         for item in ds.items:
             chosen = build_verified_chosen_response(item)
@@ -224,15 +229,21 @@ def build_eight_suite_hard_negative_dataset(
             if chosen_br.fabrication_count > 0 or not chosen_br.parse_ok:
                 continue
 
-            suite_sft.append(
-                {
-                    "messages": [
-                        {"role": "system", "content": proto.system_prompt},
-                        {"role": "user", "content": item.prompt},
-                        {"role": "assistant", "content": chosen},
-                    ]
-                }
-            )
+            pkey = " ".join(item.prompt.split()).strip().lower()
+            if pkey not in seen_keys:
+                seen_keys.add(pkey)
+                suite_unique_sft.append(
+                    (
+                        pkey,
+                        {
+                            "messages": [
+                                {"role": "system", "content": proto.system_prompt},
+                                {"role": "user", "content": item.prompt},
+                                {"role": "assistant", "content": chosen},
+                            ]
+                        },
+                    )
+                )
             leakage_texts.append((f"{suite_name}:{item.id}:chosen", item.prompt + " " + chosen))
 
             for cat, rejected in _synthesize_hard_negatives(item):
@@ -261,18 +272,29 @@ def build_eight_suite_hard_negative_dataset(
                 leakage_texts.append((f"{suite_name}:{item.id}:{cat}", rejected))
 
         per_suite_counts[suite_name] = suite_pairs
-        # Balance smaller suites in SFT so no single suite overwhelms others
-        rep = 1 if len(suite_sft) >= 40 else max(1, min(4, 40 // max(1, len(suite_sft))))
+        # Split unique source items BEFORE oversampling; oversample ONLY the train partition!
+        rng.shuffle(suite_unique_sft)
+        val_n = max(1, int(round(len(suite_unique_sft) * 0.15))) if len(suite_unique_sft) > 1 else 0
+        for pkey, row in suite_unique_sft[:val_n]:
+            sft_valid_rows.append(row)
+            valid_prompt_keys.add(pkey)
+        suite_train = suite_unique_sft[val_n:]
+        rep = 1 if len(suite_train) >= 40 else max(1, min(4, 40 // max(1, len(suite_train))))
         for _ in range(rep):
-            sft_rows.extend(suite_sft)
+            for pkey, row in suite_train:
+                sft_train_rows.append(row)
+                train_prompt_keys.add(pkey)
+
+    if not train_prompt_keys.isdisjoint(valid_prompt_keys):
+        raise ValueError("Train/validation prompt overlap detected in 8-suite SFT split.")
 
     leak = check_dataset_leakage(leakage_texts, held_out_paths)
     if not leak.passed:
         raise LeakageError(leak)
 
-    rng = random.Random(seed)
     rng.shuffle(pairs)
-    rng.shuffle(sft_rows)
+    rng.shuffle(sft_train_rows)
+    rng.shuffle(sft_valid_rows)
 
     nl = chr(10)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -284,13 +306,12 @@ def build_eight_suite_hard_negative_dataset(
 
     sft_dir = output_dir / "sft_8suite"
     sft_dir.mkdir(parents=True, exist_ok=True)
-    val_n = max(10, int(len(sft_rows) * 0.12))
     (sft_dir / "valid.jsonl").write_text(
-        nl.join(json.dumps(r, ensure_ascii=False) for r in sft_rows[:val_n]) + nl,
+        nl.join(json.dumps(r, ensure_ascii=False) for r in sft_valid_rows) + nl,
         encoding="utf-8",
     )
     (sft_dir / "train.jsonl").write_text(
-        nl.join(json.dumps(r, ensure_ascii=False) for r in sft_rows[val_n:]) + nl,
+        nl.join(json.dumps(r, ensure_ascii=False) for r in sft_train_rows) + nl,
         encoding="utf-8",
     )
 

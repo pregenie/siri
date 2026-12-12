@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
+
+from pydantic import BaseModel
 
 from siri.eval.dataset import BenchmarkDataset
 from siri.inference.base import GenerationRequest, InferenceBackend
@@ -413,3 +416,178 @@ def run_matched_checkpoint_recursive_experiment(
         )
 
     return result
+
+
+class AdapterArmOutcome(BaseModel):
+    """Auditable outcome of one researcher arm producing and evaluating a new candidate adapter."""
+
+    arm_name: str
+    researcher_model_ref: str
+    selected_item_ids: list[str]
+    produced_adapter_id: str
+    produced_adapter_sha256: str
+    budget_calls_used: int
+    held_out_accuracy: float
+    held_out_brier: float
+    held_out_fabrications: int
+    max_stratum_regression: float
+    passed_regression_gate: bool
+
+
+class MatchedAdapterRecursiveResult(BaseModel):
+    """Priority 4 matched adapter-producing comparison: M0 vs M1/M2 building real adapters."""
+
+    suite: str
+    target_checkpoint_ref: str
+    held_out_sha256: str
+    baseline_accuracy: float
+    parent_adapter_arm: AdapterArmOutcome
+    challenger_adapter_arm: AdapterArmOutcome
+    challenger_accuracy_delta: float
+    challenger_brier_delta: float
+    verdict: Literal["challenger_advanced", "inconclusive", "parent_retained"]
+    verdict_reason: str
+
+
+def run_matched_adapter_recursive_experiment(
+    *,
+    parent_researcher_ref: str,
+    challenger_researcher_ref: str,
+    target_checkpoint_backend: InferenceBackend,
+    target_checkpoint_ref: str,
+    permitted_train_pool: BenchmarkDataset,
+    hidden_held_out: BenchmarkDataset,
+    control_protocol: ProtocolSpec,
+    adapter_builder: Callable[
+        [str, list[str], int], tuple[str, str, InferenceBackend, str, int]
+    ],
+    max_selected_items: int = 24,
+    max_stratum_regression_limit: float = 0.05,
+    min_advance_gain: float = 0.03,
+    seed: int = 42,
+) -> MatchedAdapterRecursiveResult:
+    """Compare parent vs challenger researchers building new adapters from identical checkpoint.
+
+    Both arms receive the identical target checkpoint, permitted train_pool, and selection cap.
+    `adapter_builder(arm_name, selected_item_ids, seed)` returns
+    `(adapter_id, adapter_sha256, eval_backend, eval_model_ref, calls_used)`.
+    Both produced adapters are scored identically (same prompt, temperature=0, no guardrail skew)
+    on `hidden_held_out`, checking per-stratum regressions and zero fabrications before advancing.
+    """
+    if "held_out" in permitted_train_pool.split:
+        raise ValueError("Refusing to expose held_out split as permitted_train_pool.")
+
+    base_traces = [
+        evaluate_claim_item(
+            item=item,
+            backend=target_checkpoint_backend,
+            model_ref=target_checkpoint_ref,
+            system_prompt=control_protocol.system_prompt,
+            temperature=0.0,
+            seed=seed,
+            use_guardrail=False,
+        )
+        for item in hidden_held_out.items
+    ]
+    base_metrics = aggregate_claim_metrics(
+        lever_name="target_checkpoint_baseline",
+        dataset_split=hidden_held_out.split,
+        dataset_sha256=hidden_held_out.sha256,
+        traces=base_traces,
+    )
+    base_by_stratum: dict[str, list[bool]] = {}
+    for tr in base_traces:
+        base_by_stratum.setdefault(tr.gold_verdict, []).append(tr.is_correct)
+
+    selected_ids = [item.id for item in permitted_train_pool.items[:max_selected_items]]
+
+    def _run_arm(arm_name: str, researcher_ref: str, arm_seed: int) -> AdapterArmOutcome:
+        adapter_id, adapter_sha, eval_be, eval_ref, calls_used = adapter_builder(
+            arm_name, list(selected_ids), arm_seed
+        )
+        traces = [
+            evaluate_claim_item(
+                item=item,
+                backend=eval_be,
+                model_ref=eval_ref,
+                system_prompt=control_protocol.system_prompt,
+                temperature=0.0,
+                seed=seed,
+                use_guardrail=False,
+            )
+            for item in hidden_held_out.items
+        ]
+        m = aggregate_claim_metrics(
+            lever_name=arm_name,
+            dataset_split=hidden_held_out.split,
+            dataset_sha256=hidden_held_out.sha256,
+            traces=traces,
+        )
+        cand_by_stratum: dict[str, list[bool]] = {}
+        for tr in traces:
+            cand_by_stratum.setdefault(tr.gold_verdict, []).append(tr.is_correct)
+        max_regr = 0.0
+        for st, b_vals in base_by_stratum.items():
+            c_vals = cand_by_stratum.get(st, [])
+            if b_vals and c_vals:
+                b_acc = sum(1 for x in b_vals if x) / len(b_vals)
+                c_acc = sum(1 for x in c_vals if x) / len(c_vals)
+                max_regr = max(max_regr, round(max(0.0, b_acc - c_acc), 4))
+        gate_ok = (max_regr <= max_stratum_regression_limit) and (m.fabrication_count == 0)
+        return AdapterArmOutcome(
+            arm_name=arm_name,
+            researcher_model_ref=researcher_ref,
+            selected_item_ids=list(selected_ids),
+            produced_adapter_id=adapter_id,
+            produced_adapter_sha256=adapter_sha,
+            budget_calls_used=calls_used,
+            held_out_accuracy=m.accuracy,
+            held_out_brier=m.brier_score,
+            held_out_fabrications=m.fabrication_count,
+            max_stratum_regression=max_regr,
+            passed_regression_gate=gate_ok,
+        )
+
+    parent_arm = _run_arm("parent_adapter_arm", parent_researcher_ref, seed)
+    challenger_arm = _run_arm("challenger_adapter_arm", challenger_researcher_ref, seed + 100)
+
+    acc_delta = round(challenger_arm.held_out_accuracy - parent_arm.held_out_accuracy, 4)
+    brier_delta = round(challenger_arm.held_out_brier - parent_arm.held_out_brier, 4)
+
+    if (
+        challenger_arm.passed_regression_gate
+        and acc_delta >= min_advance_gain
+    ):
+        verdict: Literal["challenger_advanced", "inconclusive", "parent_retained"] = (
+            "challenger_advanced"
+        )
+        reason = (
+            f"Challenger adapter '{challenger_arm.produced_adapter_id}' outperformed parent "
+            f"adapter by {acc_delta:+.4f} on hidden held_out with 0 fabrications and "
+            f"max_stratum_regression={challenger_arm.max_stratum_regression:.4f}."
+        )
+    elif not challenger_arm.passed_regression_gate or acc_delta <= -min_advance_gain:
+        verdict = "parent_retained"
+        reason = (
+            f"Parent retained: challenger gate={challenger_arm.passed_regression_gate}, "
+            f"acc_delta={acc_delta:+.4f}, max_regr={challenger_arm.max_stratum_regression:.4f}."
+        )
+    else:
+        verdict = "inconclusive"
+        reason = (
+            f"Adapter comparison inconclusive within threshold {min_advance_gain} "
+            f"(acc_delta={acc_delta:+.4f}, brier_delta={brier_delta:+.4f})."
+        )
+
+    return MatchedAdapterRecursiveResult(
+        suite=hidden_held_out.name,
+        target_checkpoint_ref=target_checkpoint_ref,
+        held_out_sha256=hidden_held_out.sha256,
+        baseline_accuracy=base_metrics.accuracy,
+        parent_adapter_arm=parent_arm,
+        challenger_adapter_arm=challenger_arm,
+        challenger_accuracy_delta=acc_delta,
+        challenger_brier_delta=brier_delta,
+        verdict=verdict,
+        verdict_reason=reason,
+    )

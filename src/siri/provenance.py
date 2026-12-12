@@ -76,6 +76,44 @@ def _detect_memory_bytes() -> int | None:
     return None
 
 
+def _detect_available_memory_bytes() -> int | None:
+    """Detect real currently available/reclaimable RAM (distinct from total installed RAM)."""
+    system = platform.system()
+    if system == "Linux":
+        try:
+            with Path("/proc/meminfo").open("r", encoding="utf-8") as handle:
+                for line in handle:
+                    if line.startswith("MemAvailable:"):
+                        return int(line.split()[1]) * 1024
+        except (OSError, ValueError):
+            return None
+    if system == "Darwin":
+        try:
+            page_size = int(
+                subprocess.check_output(
+                    ["sysctl", "-n", "hw.pagesize"],
+                    stderr=subprocess.DEVNULL,
+                    text=True,
+                ).strip()
+            )
+            vm_out = subprocess.check_output(
+                ["vm_stat"], stderr=subprocess.DEVNULL, text=True, timeout=2
+            )
+            avail_pages = 0
+            for line in vm_out.splitlines():
+                if any(
+                    line.startswith(k)
+                    for k in ("Pages free:", "Pages inactive:", "Pages speculative:")
+                ):
+                    val_str = line.split(":", 1)[1].strip().rstrip(".")
+                    if val_str.isdigit():
+                        avail_pages += int(val_str)
+            return avail_pages * page_size if avail_pages > 0 else None
+        except (subprocess.SubprocessError, ValueError, FileNotFoundError):
+            return None
+    return None
+
+
 def _detect_cpu_brand() -> str:
     """Best-effort CPU model name."""
     if platform.system() == "Darwin":
@@ -93,8 +131,9 @@ def _detect_cpu_brand() -> str:
 
 
 def collect_hardware_profile() -> dict[str, Any]:
-    """Capture host hardware and runtime metadata for efficiency benchmarking."""
+    """Capture host hardware and runtime metadata (installed AND available RAM separately)."""
     mem_bytes = _detect_memory_bytes()
+    avail_bytes = _detect_available_memory_bytes()
     return {
         "os": platform.system(),
         "os_release": platform.release(),
@@ -102,5 +141,6 @@ def collect_hardware_profile() -> dict[str, Any]:
         "cpu": _detect_cpu_brand(),
         "cpu_count": os.cpu_count(),
         "memory_gb": round(mem_bytes / (1024**3), 2) if mem_bytes else None,
+        "available_memory_gb": round(avail_bytes / (1024**3), 2) if avail_bytes else None,
         "python_version": platform.python_version(),
     }
