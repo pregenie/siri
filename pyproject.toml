@@ -13,6 +13,7 @@ dependencies = [
     "cryptography>=44.0.0",
     "fastapi>=0.115.0",
     "httpx>=0.28.0",
+    "numpy>=1.26.0",
     "pydantic>=2.10.0",
     "pydantic-settings>=2.7.0",
     "pyyaml>=6.0.2",
@@ -65,7 +66,7 @@ warn_unused_ignores = true
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["mlx", "mlx.*", "mlx_lm", "mlx_lm.*"]
+module = ["mlx", "mlx.*", "mlx_lm", "mlx_lm.*", "safetensors", "safetensors.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

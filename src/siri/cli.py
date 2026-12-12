@@ -564,6 +564,76 @@ def approve_candidate(
     )
 
 
+@specialize_app.command("compress-lora")
+def specialize_compress_lora(
+    adapter_path: Annotated[
+        Path, typer.Option(help="Source MLX LoRA adapter directory to compress.")
+    ] = Path("artifacts/adapters/siri-qwen25-15b-multi-suite-mlx-lora"),
+    output_dir: Annotated[
+        Path, typer.Option(help="Output directory for compressed adapter.")
+    ] = Path("artifacts/adapters/siri-qwen25-15b-multi-suite-rank4"),
+    target_rank: Annotated[int, typer.Option(help="Target LoRA rank after exact thin-SVD.")] = 4,
+) -> None:
+    """Run Level-1 exact thin-SVD spectral rank compression on a real MLX LoRA adapter."""
+    from siri.specialization.compression import compress_mlx_lora_adapter_svd
+
+    rep = compress_mlx_lora_adapter_svd(
+        source_adapter_dir=adapter_path,
+        output_adapter_dir=output_dir,
+        target_rank=target_rank,
+    )
+    console.print(
+        f"[green]Level-1 Spectral SVD LoRA Compressed:[/green] "
+        f"rank {rep.original_rank} -> {rep.target_rank} across {rep.layers_compressed} layers | "
+        f"size {rep.original_bytes / (1024 * 1024):.2f} MB -> "
+        f"{rep.compressed_bytes / (1024 * 1024):.2f} MB (-{rep.size_reduction_pct:.1f}%) | "
+        f"retained_energy={rep.mean_retained_energy_pct:.2f}% | "
+        f"intrinsic_rank_95%={rep.mean_intrinsic_rank_95pct:.2f}"
+    )
+
+
+@specialize_app.command("kl-distill")
+def specialize_kl_distill(
+    student_model_ref: Annotated[
+        str, typer.Option()
+    ] = "mlx-community/Qwen2.5-1.5B-Instruct-4bit",
+    logits_path: Annotated[
+        Path, typer.Option()
+    ] = Path("artifacts/datasets/teacher_soft_logits_v1.jsonl"),
+    output_dir: Annotated[
+        Path, typer.Option()
+    ] = Path("artifacts/adapters/siri-student-kl-lora"),
+    init_adapter_path: Annotated[Path | None, typer.Option()] = None,
+    kl_weight: Annotated[float, typer.Option()] = 0.5,
+    temperature: Annotated[float, typer.Option()] = 2.0,
+    steps: Annotated[int, typer.Option()] = 80,
+    execute: Annotated[bool, typer.Option("--execute")] = False,
+    seed: Annotated[int, typer.Option()] = 42,
+) -> None:
+    """Train a compact edge LoRA student via Level-3 hybrid CE + Top-K soft-logit D_KL."""
+    from siri.specialization.logit_kl import LogitKlTrainConfig, run_mlx_logit_kl_distillation
+
+    rep = run_mlx_logit_kl_distillation(
+        LogitKlTrainConfig(
+            student_model_ref=student_model_ref,
+            logits_path=logits_path,
+            output_dir=output_dir,
+            init_adapter_path=init_adapter_path,
+            kl_weight=kl_weight,
+            temperature=temperature,
+            num_steps=steps,
+            seed=seed,
+        ),
+        execute=execute,
+    )
+    console.print(
+        f"[green]Level-3 Top-K Soft-Logit KL ({rep.status}):[/green] "
+        f"examples={rep.examples_used}, steps={rep.num_steps}, "
+        f"total_loss {rep.initial_total_loss:.3f}->{rep.final_total_loss:.3f}, "
+        f"kl_loss {rep.initial_kl_loss:.3f}->{rep.final_kl_loss:.3f}"
+    )
+
+
 @specialize_app.command("hard-negatives")
 def specialize_hard_negatives(
     output_dir: Annotated[
@@ -1655,6 +1725,59 @@ def research_history(
             f"{d.measured_gain:.3f}" if d.measured_gain is not None else "-",
         )
     console.print(table)
+
+
+@eval_app.command("symbolic-cascade")
+def eval_symbolic_cascade(
+    suite: Annotated[str, typer.Option()] = "claim_verification_v1",
+    split: Annotated[str, typer.Option()] = "held_out",
+    backend: Annotated[str, typer.Option()] = "mlx",
+    model_ref: Annotated[str, typer.Option()] = "mlx-community/Qwen2.5-1.5B-Instruct-4bit",
+    adapter_path: Annotated[Path | None, typer.Option()] = None,
+    max_items: Annotated[int | None, typer.Option()] = None,
+    seed: Annotated[int, typer.Option()] = 42,
+) -> None:
+    """Benchmark Neural-Only vs Level-4 Symbolic Fast-Path + Neural Escalation Cascade."""
+    from siri.specialization.symbolic_cascade import benchmark_symbolic_neural_cascade
+
+    settings = get_settings()
+    proto_p = (
+        Path("configs/protocols/claim_control.yaml")
+        if suite == "claim_verification_v1"
+        else Path("configs/protocols/control.yaml")
+    )
+    proto = load_protocol(proto_p)
+    if backend == "mlx":
+        from siri.inference.mlx import MLXBackend
+
+        be: InferenceBackend = MLXBackend(
+            adapter_path=str(adapter_path) if adapter_path else None
+        )
+    else:
+        be = create_backend(backend, settings=settings)
+    try:
+        rep = benchmark_symbolic_neural_cascade(
+            benchmarks_dir=settings.benchmarks_dir,
+            suite=suite,
+            split=split,
+            neural_backend=be,
+            neural_model_ref=model_ref,
+            protocol=proto,
+            max_items=max_items,
+            seed=seed,
+        )
+    finally:
+        be.close()
+    console.print(
+        f"[green]Level-4 Symbolic+Neural Cascade ({suite}/{split}, n={rep.total_items}):[/green] "
+        f"symbolic_coverage={rep.symbolic_coverage_pct:.1f}% "
+        f"(sym_acc={rep.symbolic_accuracy:.1%}) | "
+        f"neural_only={rep.neural_only_accuracy:.1%} -> cascade={rep.cascade_accuracy:.1%} "
+        f"({rep.accuracy_delta:+.1%}) | fabs {rep.neural_only_fabrications}->"
+        f"{rep.cascade_fabrications} | latency {rep.neural_only_mean_latency_ms:.1f}ms -> "
+        f"{rep.cascade_mean_latency_ms:.1f}ms ({rep.latency_speedup_x:.2f}x faster)"
+    )
+    console.print(f"[cyan]Rules fired:[/cyan] {rep.rules_fired}")
 
 
 @eval_app.command("export-replay-package")
