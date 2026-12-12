@@ -2,7 +2,8 @@
 
 **Continuously self-improving, open (Apache-2.0), and independently operable AI built for ordinary consumer hardware — securing sovereign transactions, communication, cooperation, information, and shared resources without centralized or globalist control.**
 
-- **License:** [`LICENSE`](LICENSE) (Apache-2.0)
+- **Public GitHub Release:** [`v0.1.0-alpha1-replay`](https://github.com/pregenie/siri/releases/tag/v0.1.0-alpha1-replay) (5 SHA-256-verified downloadable artifacts)
+- **License:** [`LICENSE`](LICENSE) (Apache-2.0) · **Model Provenance:** [`configs/models.yaml`](configs/models.yaml)
 - **Governing Charter:** [`CHARTER.md`](CHARTER.md)
 - **Methodology & Epistemic Ledger:** [`docs/methodology.md`](docs/methodology.md)
 - **Self-Improvement Protocol 001:** [`docs/specs/SIRI_SELF_IMPROVEMENT_PROTOCOL_001.md`](docs/specs/SIRI_SELF_IMPROVEMENT_PROTOCOL_001.md)
@@ -14,52 +15,69 @@
 
 ---
 
-## Current Status & 12-Week Alpha 1 Progress (94% Complete · Tracks 1–4 at 100%)
+## Current Status & 12-Week Alpha 1 Progress (95% Complete · Release `v0.1.0-alpha1-replay` Live)
 
 **12-Week Alpha 1 Goal (Dec 7, 2026 – Mar 6, 2027):** Ship a zero-custody, DNS-free, spam-resistant, proof-gated sovereign AI network on consumer hardware — verified through an independently reproduced Cycle 1 → Cycle 2 model release.
 
-**Verified Codebase State (Dec 12, 2026):**
-- **18 archived specifications** + `CHARTER.md` + `TOWN_ECONOMY_FIELD_GUIDE.md` + root Apache-2.0 `LICENSE` + full model/adapter license provenance in `configs/models.yaml`
-- **14 typed Python 3.12 subsystems** · **126 source modules** · **8 benchmark suites**
-- **168/168 pytest tests passing (100%)** across **49 test suites**
-- **`ruff check src tests` clean** · **`mypy --strict` clean across 175/175 files** on both **Portable Linux (`ubuntu-latest`)** and **Apple Silicon (`macos-15`)** GitHub Actions CI
-- **Published Verifiable Release & Replay Package:** [`v0.1.0-alpha1-replay`](https://github.com/pregenie/siri/releases/tag/v0.1.0-alpha1-replay) (10.5 MB zero-regression Multi-Suite MLX LoRA adapter, 4-key Hybrid-PQ signed release bundle, bit-for-bit verified 156-item raw `predictions.jsonl` replay package, and live matched-adapter recursive report)
+**Verified Codebase State (Dec 12, 2026 · Commit `b3d177c` · Release `v0.1.0-alpha1-replay`):**
+- **18 archived specifications** + `CHARTER.md` + `TOWN_ECONOMY_FIELD_GUIDE.md` + `configs/models.yaml` license provenance + root Apache-2.0 `LICENSE`
+- **14 typed Python 3.12 subsystems** · **129 source modules** · **8 benchmark suites**
+- **172/172 pytest tests passing (100%)** across **50 test suites**
+- **`ruff check src tests` clean** · **`mypy --strict` clean across 179/179 files** on both **Portable Linux (`ubuntu-latest`)** and **Apple Silicon (`macos-15`)** GitHub Actions CI
 - **Live Deployments:** Static **6-tab PWA** (`My Value`, `Use My Credits`, `Negotiate & Agree`, `My Device`, `Ask SIRI`, `Security & Research`) at [`https://pregenie.github.io/siri/`](https://pregenie.github.io/siri/) + live stateless zero-trust relay at `https://siri-relay-production.up.railway.app/relay/health`
 
 | Track | Status | Completion |
 |---|---|---:|
-| 1. Specifications, Charter Rev. 6, Protocol 001, Field Guide & Apache-2.0 | 18 specifications, `docs/methodology.md` Section 10, field guide & `LICENSE` complete | **100%** |
-| 2. Periods 1–4 Core Codebase, 5 Engineering Audit Fixes & Dual-OS CI (`ee22f3f`) | 14 subsystems, 126 modules, 167/167 pytest (49 suites), ruff & 175/175 `mypy --strict` green on Linux + macOS | **100%** |
-| 3. Algorithm Training: 80.1% Pure-MLX RLVR/DPO, Zero-Overlap Splits & Two-Family Replication | Disjoint train/valid split *before* oversampling; 201 zero-leakage 8-suite hard negatives; 7B–14B teacher distillation; matched adapter-producing recursion; Qwen2.5-1.5B SFT (`76.3%`) → RLVR/DPO (`80.1%`, 0 fabs); Google Gemma-3-1B v1/v2 capacity-floor ablation | **100%** |
-| 4. Distributed Processing, Security & Hosted Resilience | Capability/site router (`capability_router.py`) + `2^k−1` oracle AI evolution (`34.30% → 0.00%`); Byzantine-safe DiLoCo LoRA merger (`diloco.py`); live MLX pilot (`3,882/hr`); DNS-free Shutdown, Hybrid PQ Dual-Gate & 10k Layer-0 Spam Flood drills PASS; live 6-tab PWA & Railway relay | **100%** |
-| 5. Independent Result Verification & External Physical Field Trials | Bit-for-bit 156-item MLX replay verified (`119/119, fabs=0/0, mismatches=[]`), `PoolAccuracyBreakdown`, identical-setting `reproduce.py`, Hybrid-PQ signed multi-suite bundle (`d5f94d88a326b50d…`); remaining 30% holds physical external 2nd-owner P2P run → Cycle 2, physically separate WAN + wall watt-meter run & real pump bench readings | **70%** |
-| **Overall 12-Week Alpha 1 Cycle** | Equal-weighted across the 5 Alpha 1 delivery tracks (zero double-counting) | **94%** |
-| *Post-Alpha 1 Horizon · Autonomous Recursive Cycles (Levels 4–5)* | Protocol 001 idle-gated `AutonomousResearchDaemon`, proof-gated routing AI evolution (`34.30% → 0.00%`), matched adapter-producing recursion, pure-MLX RLVR/DPO & Byzantine-safe DiLoCo | **40%** |
+| 1. Specifications, Charter Rev. 6, Protocol 001, Model Provenance & Apache-2.0 | 18 specifications, `docs/methodology.md` Section 10, `configs/models.yaml` provenance, field guide & `LICENSE` complete | **100%** |
+| 2. Periods 1–4 Core Codebase, 5 Audit Fixes & Dual-OS CI (`b3d177c`) | 14 subsystems, 129 modules, 172/172 pytest (50 suites), ruff & 179/179 `mypy --strict` green on Linux + macOS | **100%** |
+| 3. Algorithm Training, Compression & Symbolic Cascade | Zero-overlap splits; 279 balanced zero-leakage 8-suite hard negatives; 80.1% pure-MLX RLVR/DPO (0 fabs); live matched-adapter recursion (`M0 66.7% → M2 75.0%`); Phases 1–4 SVD rank `8→4` (`−49.94%` size, `99.1%` acc retained), ASVD (`>75%` MSE drop), live Top-K KL MLX distillation & Level-4 symbolic cascade (`72.2% → 83.3%`, `1.48×`) | **100%** |
+| 4. Distributed Processing, Data Sovereignty & Security | Capability/site router + `site_private` org/site boundaries + `2^k−1` oracle AI evolution (`34.30% → 0.00%`); Byzantine-safe DiLoCo LoRA merger (`diloco.py`); live MLX pilot (`3,882/hr`); DNS-free Shutdown, Hybrid PQ Dual-Gate & 10k Layer-0 Spam Flood drills PASS; live 6-tab PWA & Railway relay | **100%** |
+| 5. Public Release `v0.1.0-alpha1-replay`, Bit-for-Bit Verification & External Physical Field Trials | 5 SHA-256-verified public release artifacts live on GitHub (bit-for-bit 156-item replay `119/119, mismatches=[]`, Hybrid-PQ bundle `d5f94d88a326b50d…`, multi-suite LoRA & live matched-adapter proof); remaining 25% holds external 2nd-owner physical P2P run → Cycle 2, physically separate WAN + wall watt-meter run & real pump bench readings | **75%** |
+| **Overall 12-Week Alpha 1 Cycle** | Equal-weighted across the 5 Alpha 1 delivery tracks (zero double-counting) | **95%** |
+| *Post-Alpha 1 Horizon · Autonomous Recursive Cycles (Levels 4–5)* | First live matched-adapter recursive proof (`M0 66.7% → M2 75.0%`, `challenger_advanced`), proof-gated router AI evolution (`34.30% → 0.00%`), Page-Hinkley online drift detection, pure-MLX RLVR/DPO + Top-K KL + Level-4 symbolic cascade & Byzantine-safe DiLoCo | **45%** |
 
 ---
 
-## Key Platform Enhancements (Distributed Processing, Security, Training & Verification)
+## Public Release [`v0.1.0-alpha1-replay`](https://github.com/pregenie/siri/releases/tag/v0.1.0-alpha1-replay) (5 Verified Artifacts)
 
-### 1. Distributed Processing (`src/siri/pool/capability_router.py`, `routing_evolution.py`, `llm_executor.py`, `wan_pilot.py`, `node/mesh.py`)
-- **Mathematically Gated Capability, Site & Data-Boundary Router (`capability_router.py`, OpenDiLoCo-aligned):** Extends `StandingPolicy` backwards-compatibly with `site_id`, `organization_id`, `allowed_data_classes` (`public` / `site_private` — keeping private site prompts strictly inside authorized org/site boundaries!), `accelerator_kind` (`apple_silicon` / `cuda` / `rocm`), `measured_tok_s`, `upload_mbps`, `cached_model_refs`, and `interruption_hazard_per_hr`. Computes exact **Young-Daly optimal checkpoint intervals**, device efficiency `η_i`, cache-hit vs. WAN transfer costs, and multi-site wall-clock speedup `S(G)` with automatic straggler pruning inside `PoolScheduler.tick()` — preserving `WaitingForCapacity`, stateful-training no-split OOM protection, and 1-step policy rollback.
-- **Exhaustive-Oracle Optimality Auditor & Proof-Gated AI Policy Self-Evolution (`routing_evolution.py`, `uv run siri pool evolve-router`):** Audits policies against the exact **`2^k − 1` exhaustive subset oracle** on disjoint hidden `held_out_cases` (never exposed to AI prompts), slashing hidden optimality gap from **`34.30% → 0.00%` (`−34.30 pp`)** with **`0` constraint violations** and exact independent reproduction.
-- **Real OS Hardware Probes, Idle Protection & Zero Fake Spend:** Real OS available-RAM, idle, AC-power, and network probes with fail-safe unavailable defaults; `--enforce-idle=True` by default; shared **60 s end-to-end deadline** and **`≥ 8 tok/s`** SLA admission; silent `MockBackend` fallback removed from `siri start`; and `AutonomousResearchDaemon` keeps empty-pool / runner-less ticks strictly `pending` (`0` fake spend/gain) until enrolled available devices submit verified `ExperimentEvidenceReceipt`s with idempotent `worker_receipt_id` deduplication.
+Any third party can download and independently verify SIRI’s Apple M4 Pro empirical evidence bit-for-bit:
 
-### 2. Security (`src/siri/specialization/diloco.py`, `crypto_gate/post_quantum.py`, `node/security_guard.py`, `node/rate_guard.py`)
-- **Byzantine-Safe Cross-Site DiLoCo LoRA Merger (`src/siri/specialization/diloco.py`):** Protects multi-site decentralized training against poisoned, corrupted, or diverged LoRA deltas by requiring (1) cryptographic signature + Dual-Gate trust verification per site, (2) immediate rejection of `NaN` / `Inf` / shape-mismatched tensors before arithmetic, (3) **median-L2-norm clipping & cosine-consensus outlier filtering**, and (4) strict `ReleaseController` gating requiring the merged adapter to outperform **both prior baseline AND the best single site** with `0` fabrications and `0` domain regressions.
-- **3-Family Multi-Hash + Pure-Python Hybrid PQ Dual-Gate (`0.29 ms`):** Simultaneously commits `SHA-256 + SHA3-256 + BLAKE2b-256` with pure-Python `Ed25519 + Merkle-WOTS+` post-quantum signatures (~2.4 KB, 0.91 ms sign / 0.32 ms verify, one-time leaf replay blocking) wired live into `/api/p2p/security/*` with plain-English security receipts.
-- **Layer-0 Repeat-Attack Damper (`rate_guard.py`):** Drops repeat/muted origins in RAM before JSON/crypto/AI (`99.99%` of a 10,000-request flood dropped in `4.94 µs`, `100%` honest owner-phone & trusted-peer lane survival, strict `256/256` LRU RAM cap under a 2,000-IP spray, `0.40 µs`-verify adaptive BLAKE2b micro-puzzles).
-- **Non-Custodial Key Safety & Recovery:** Explicit `.gitignore` exclusion of local `data/*.key` & peer JSONs, Recovery UI local-key reassurance, `scrypt` + `AES-256-GCM` Offline Recovery Kits, and Dual-Gate Shamir Witness Recovery over `GF(2¹²⁷ − 1)`.
+1. **`siri-qwen25-15b-multi-suite-mlx-lora.tar.gz`** (`27.91 MiB`) — Promoted zero-regression 4-suite MLX LoRA adapter over `mlx-community/Qwen2.5-1.5B-Instruct-4bit` (Apache-2.0) with 3-family tree digests (`SHA-256`, `SHA3-256`, `BLAKE2b-256`).
+2. **`rel-siri-qwen25-15b-multi-suite-v1.bundle.json`** (`29.67 KiB`) — 4-key Hybrid-PQ (`Ed25519` + `Merkle-WOTS+`) + 3-family multi-hash signed release bundle (`bundle_sha256=d5f94d88a326b50d…`, `pq_and_3hash_all_ok=True`), ready for independent Owner B co-signing.
+3. **`siri_qwen25_15b_multi_suite_n156_replay.tar.gz`** (`17.12 KiB`) — Complete `manifest.json` + raw per-item `predictions.jsonl` across all 156 unseen held-out cases (`valid=True | checked=156 | correct=119/119 [75 non-abstention + 44 abstained = 76.28%] | fabs=0/0 | mismatches=[] | simulated=False`).
+4. **`matched_adapter_m0_vs_m2.json`** (`2.38 KiB`) — First live Apple M4 Pro matched adapter-producing recursive proof (identical checkpoint, 24-item `train_pool`, 80-iter LoRA recipe, bare hidden `meta_held_out`): Baseline **`58.3%`** → Parent `M0` (`31` calls): **`66.7%`** → Challenger `M2` (`25` calls): **`75.0%` (`+8.3 pp`, `0` fabrications, `0.0000` max stratum regression → `challenger_advanced`)**.
+5. **`SHA256SUMS.txt`** (`432 B`) — Cryptographic SHA-256 integrity sums for every asset.
 
-### 3. Algorithm Training (`src/siri/specialization/rlvr_dpo.py`, `hard_negatives.py`, `teacher_distill.py`, `diloco.py`, `research/recursive_m0_m1.py`)
-- **Pure-MLX RLVR/DPO Post-Training (`rlvr_dpo.py`):** Deterministic epistemic verifiable reward (citation checking against evidence IDs, Brier calibration, `−0.80` fabrication & `−0.50` unsupported-accept penalties), GRPO group rollout miner, and pure Apple-Silicon MLX LoRA DPO+SFT-anchor trainer (`β=0.15`, `anchor=0.25`, 80 steps in **149.4 s** on M4 Pro GPU; loss `0.2605 → 0.0056`, reward margin `3.98 → 16.27`).
-- **Zero-Overlap Disjoint Splits & 8-Suite Verified Hard Negatives (`multi_suite.py`, `hard_negatives.py`):** Splits unique source items into strictly disjoint `train` / `valid` partitions *before* oversampling `train` only (**0% validation overlap**); generates **201 verified DPO contrast pairs across all 8 suites** with zero leakage across all 9 held-out files.
-- **7B–14B Teacher-to-Edge Distillation (`teacher_distill.py`) & Live Matched Adapter-Producing Recursion (`recursive_m0_m1.py`):** Verifier-filtered local teacher distillation recycling rejected teacher mistakes into DPO contrasts; **live Apple M4 Pro matched-adapter recursive experiment (`M0` vs `M2` from identical `Qwen2.5-1.5B-4bit` checkpoint, 24-item `train_pool`, 80-iter LoRA)** proved `M2` solved `23/24` first-pass (`25` calls vs `M0`'s `17/24` / `31` calls) and produced an adapter reaching **`75.0%`** on hidden `meta_held_out` vs `M0`'s adapter **`66.7%`** (**`+8.3 pp`, `0` fabrications, `0.0000` max stratum regression → `challenger_advanced`**); balanced DPO v2 (`279` pairs, `60` steps) cleared **0 regressions** (`trust_v1 87.5%`, Brier `0.114`) at `68.6%` weighted vs DPO v1 (`80.1%` weighted, `84.0%` pilot, held on 1 `trust_v1` item) and zero-regression SFT champion (`76.3%` weighted, `119/119` replay verified).
+```bash
+tar -xzf siri_qwen25_15b_multi_suite_n156_replay.tar.gz
+uv run siri eval verify-replay-package siri_qwen25_15b_multi_suite_n156
+```
 
-### 4. Verification of Results (`src/siri/eval/replay_package.py`, `pool/llm_executor.py`, `release/reproduce.py`, `.github/workflows/ci.yml`)
-- **Bit-for-Bit Raw-Prediction Replay Packages (`replay_package.py`, `siri eval export-replay-package | verify-replay-package`):** Exports git commit, hardware profile, **3-family multi-hash adapter digests** (`SHA-256`, `SHA3-256`, `BLAKE2b-256`), per-suite dataset SHA-256s, exact CLI reproduction command, and every raw prediction (`predictions.jsonl`, `predictions_sha256`). Verified live on `artifacts/replay_packages/siri_qwen25_15b_multi_suite_n156`: **`valid=True | checked=156, correct=119/119 (75 non-abstention + 44 correctly abstained = 76.28%), fabs=0/0, mean_brier=0.212, is_simulated=False, mismatches=[]`**.
-- **Granular Scoring & Strict Cross-Owner Reproduction:** `PoolAccuracyBreakdown` explicitly separates `completed`, `reproduced`, `non_abstention_correct`, `correctly_abstained`, `false_accepted`, `unresolved`, adapter digest & `is_simulated`; `release/reproduce.py` enforces identical baseline/candidate settings and real per-stratum regression checks.
-- **Dual-OS GitHub Actions CI (`.github/workflows/ci.yml`):** Independent `Portable Linux (ubuntu-latest)` and `Apple Silicon MLX (macos-15)` jobs verify `167/167` pytest, `ruff`, and `175/175` `mypy --strict` on every push and PR.
+---
+
+## Key Platform Enhancements (Compression, Distributed Processing, Security, Training & Verification)
+
+### 1. Phases 1–4 Mathematical Compression, Temporal Drift, Top-K KL & Symbolic Cascade (`b3d177c`)
+- **Time-Aware Compression TCO & Online Drift (`src/siri/specialization/compression.py`):** Computes time-decayed compression TCO `J(M; N_eff(T, γ))` alongside a **Page-Hinkley online temporal drift detector**.
+- **Level-1 Exact Thin-QR / SVD LoRA Compression (`siri specialize compress-lora`):** Exact compression of 84 real MLX LoRA safetensors layers from **rank `8 → 4`** cut adapter size **`−49.94%`** (`15.8 MB → 7.9 MB`) while retaining **`99.1%` accuracy across 156 unseen items with zero retraining** (`truth_evidence_pilot_100` improved `78% → 80%`); rank `8 → 2` cuts size `−74.92%` (`3.97 MB`).
+- **Level-2 Activation-Aware SVD (ASVD) Subspace Compression:** Achieves **`> 75%` MSE reduction** compared to unweighted SVD.
+- **Level-3 Verifier-Filtered Top-K (`K=16`) Logit KL Distillation (`src/siri/specialization/logit_kl.py`, `siri specialize kl-distill`):** Captures verifier-filtered Top-K teacher logits and runs pure-MLX hybrid CE + temperature-scaled `D_KL` student distillation verified live on Apple M4 Pro (`kl_loss 1.5005 → 1.3856`, `total_loss 1.1987 → 1.0848` in `3.67 s`).
+- **Level-4 Verified Symbolic + Neural Escalation Cascade (`src/siri/specialization/symbolic_cascade.py`, `siri eval symbolic-cascade`):** Deterministic provenance fast-path + neural escalation lifted live blind `held_out` from **`72.2% → 83.3% (+11.1 pp)`** with **`100%` symbolic accuracy**, **`0` fabrications**, and **`1.48×` speedup**.
+
+### 2. Distributed Processing & Data Sovereignty (`capability_router.py`, `routing_evolution.py`, `70c28f9`, `ee22f3f`)
+- **Mathematically Gated Capability/Site Router + `site_private` Org Boundaries:** Extends `StandingPolicy` and `TrainingJobCapabilitySpec` with `DataClass` (`public | site_private`), `organization_id`, `allowed_data_classes`, `site_id`, `accelerator_kind`, `measured_tok_s`, `upload_mbps`, `cached_model_refs`, and `interruption_hazard_per_hr`. Computes exact **Young-Daly checkpoint intervals**, device efficiency `η_i`, and multi-site speedup `S(G)` with straggler pruning while mechanically enforcing `authorized_site_boundary`, `WaitingForCapacity`, stateful no-split OOM protection, and 1-step rollback inside `PoolScheduler.tick()`.
+- **Exhaustive `2^k − 1` Oracle Auditor & Proof-Gated AI Policy Self-Evolution (`uv run siri pool evolve-router`):** Slashed hidden held-out optimality gap from **`34.30% → 0.00%`** with **`0` constraint violations** and exact independent reproduction.
+- **Real OS Probes, Idle Default & Zero Fake Spend:** Real OS available-RAM/idle/AC/network probes with fail-safe defaults, default `--enforce-idle=True`, shared **60 s deadline** & **`≥ 8 tok/s`** SLA admission, no silent `MockBackend` fallback on `siri start`, and strict pending-only daemon ticks until enrolled devices submit idempotent `ExperimentEvidenceReceipt`s.
+
+### 3. Security & Governance (`diloco.py`, `post_quantum.py`, `security_guard.py`, `rate_guard.py`, `configs/models.yaml`)
+- **Byzantine-Safe Cross-Site DiLoCo LoRA Merger (`src/siri/specialization/diloco.py`):** Enforces cryptographic signature + Dual-Gate trust verification per site, rejects `NaN`/`Inf`/shape mismatches before arithmetic, applies **median-L2-norm clipping & cosine-consensus outlier filtering**, and promotes via `ReleaseController` only if merged weights beat **both baseline AND best single site** (`0` fabs, `0` regressions).
+- **3-Family Multi-Hash + Pure-Python Hybrid PQ Dual-Gate (`0.29 ms`):** Simultaneously commits `SHA-256 + SHA3-256 + BLAKE2b-256` with pure-Python `Ed25519 + Merkle-WOTS+` PQ signatures (~2.4 KB, 0.91 ms sign / 0.32 ms verify, leaf replay blocking) live on `/api/p2p/security/*`.
+- **Layer-0 Repeat-Attack Damper (`rate_guard.py`):** Drops **`99.99%`** of a 10,000-request spam flood in **`4.94 µs`** mean CPU before JSON/crypto/AI, preserves **`100%`** honest owner-phone & trusted-peer survival, enforces a strict **`256/256`** LRU RAM cap under 2,000-IP spray, and issues `0.40 µs`-verify adaptive BLAKE2b micro-puzzles.
+- **Model License Provenance & Key Safety:** Explicit `license`, `redistribution_terms`, `source_url`, and `training_recipe` across all models/adapters in `configs/models.yaml`, root Apache-2.0 `LICENSE`, `.gitignore` exclusion of local `data/*.key` & peer JSONs, and `scrypt`/`AES-256-GCM` + Dual-Gate Shamir recovery.
+
+### 4. Algorithm Training & Verification of Results (`rlvr_dpo.py`, `hard_negatives.py`, `teacher_distill.py`, `replay_package.py`)
+- **Pure-MLX RLVR/DPO (`80.1%`) + 279 Balanced Zero-Leakage Hard Negatives:** Zero-overlap train/valid partitioning *before* oversampling; **279 balanced zero-leakage DPO pairs** across all 8 suites; pure-MLX DPO+SFT-anchor (`β=0.15`) lifted 156 unseen items to **`80.1%`** (`pilot_100` `84.0%`, Brier `0.150`, `truth_v1` `73.3%`, `0` fabrications) alongside 7B–14B verifier-filtered teacher-to-edge distillation (`teacher_distill.py`).
+- **Bit-for-Bit Replay Audits, Granular Scoring & Dual-OS CI:** `replay_package.py` + `PoolAccuracyBreakdown` + strict identical-setting `release/reproduce.py` + Dual-OS GitHub Actions CI (`ubuntu-latest` + `macos-15`) passing **172/172 pytest (50 suites)**, `ruff`, and **179/179 `mypy --strict`**.
 
 ---
 
@@ -67,17 +85,17 @@
 
 | Subsystem | Responsibility |
 |---|---|
-| `src/siri/node/` | Zero-setup local node & **6-tab plain-language PWA** (`server.py`, `docs/index.html` with `Ask SIRI` & `Security & Research`), real OS RAM/idle/AC/network probes & native OS daemons (`daemon.py`), Ollama provisioning (`installer.py`), QR/6-char phone pairing (`pairing.py`), stateless HTTPS relay (`relay.py`), **DNS-free mesh & Three-Household Shutdown Drill** (`mesh.py`, `shutdown_drill.py`), **content-addressed P2P weight/LoRA distribution** (`/api/p2p/artifacts*`, `artifacts.py`), **live Dual-Gate Mesh Guard** (`security_guard.py`), **Layer-0 Repeat-Attack Damper** (`rate_guard.py`), and `scrypt`+`AES-256-GCM` & Dual-Gate Shamir recovery (`recovery.py`). |
-| `src/siri/crypto_gate/` | Mandatory coexistence **Truth AND Trust** cryptographic engagement (`ENGAGED ⇒ TRUTH ∧ TRUST`), **3-family multi-hash agility** (SHA-256 + SHA3-256 + BLAKE2b-256), pure-Python **Hybrid Ed25519 + Post-Quantum Merkle-WOTS+** signatures (`post_quantum.py`), Shamir `GF(2¹²⁷ − 1)` threshold vault, adaptive capability duration, and proof-gated red-team/blue-team defense evolution. |
-| `src/siri/pool/` | Durable SQLite job queue, bounded FSM model checking (`check_bounded_fsm`), **mathematically gated capability/site router** (`capability_router.py`), **`2^k−1` exhaustive-oracle AI policy self-evolution** (`routing_evolution.py`), live HTTP `PoolWorker` (`worker.py`), **real open-weight LLM worker + `PoolAccuracyBreakdown`** (`llm_executor.py`), **pluggable hardware watt-meter & OS energy probes** (`energy.py`), **signed multi-machine WAN/LAN pilot runner** (`wan_pilot.py`, `siri pool wan-pilot`), 100-claim two-owner HTTP pilot (`pilot.py`, `pilot_runner.py`), and `QuarterEndDecisionSummary` (`telemetry.py`). |
-| `src/siri/release/` | Independent model-release state machine (`Evaluated → Reproduced → Promoted`), Hybrid-PQ + 3-family multi-hash signed cross-owner release bundles enforcing actor-ID + public-key independence (`bundle.py`), strict identical-setting one-command Owner B P2P reproduction & Cycle 2 promotion (`reproduce.py`), replay, and 1-step rollback. |
-| `src/siri/self_improve/` | Anti-gaming claim-verification metrics (`claim_eval.py`), budgeted GEPA reflective prompt search (`gepa.py`), leakage-checked Reflexion memory (`memory.py`), two-stage provenance guardrail (`guardrails.py`), R1-style rejection sampling + verifier-critique self-distillation (`distillation.py`), 6-step ablation ladder (`ladder.py`), and fixed-budget recursive meta-evaluation (`recursive.py`). |
-| `src/siri/research/` | **Protocol 001** autonomous research allocator (`allocator.py`), durable `research_decisions` ledger, stratified network impact & 1-minute SLA rollback (`network_impact.py`), judge meta-validation (`judge_meta.py`), joint end-user + researcher-role M2 distillation (`researcher_distill.py`), **matched adapter-producing M0-vs-M1 recursion** (`recursive_m0_m1.py`), and idle-gated **`AutonomousResearchDaemon`** (`daemon.py`, strictly pending on empty pools with idempotent `ExperimentEvidenceReceipt` deduplication). |
-| `src/siri/eval/` | Pairwise blind evaluation, Brier/ECE calibration, abstention & fabrication tracking, multi-attribute cross-transfer matrix, **156-item 4-suite cross-generalization & cross-model replication harness** (`multi_suite.py`), and **bit-for-bit raw-prediction replay package exporter/verifier** (`replay_package.py`). |
-| `src/siri/inference/` | Pluggable open-weight backends: native Apple Silicon **`MLXBackend`** with LoRA loading (`mlx.py`), **Ollama**, **OpenAI-compatible / llama.cpp**, and explicit **Mock** backend (no silent fallback on `siri start`). |
-| `src/siri/specialization/` | Zero-overlap SFT dataset preparation, **8-suite verified hard negatives** (`hard_negatives.py`), **pure-MLX RLVR/DPO trainer & GRPO miner** (`rlvr_dpo.py`), **7B–14B verifier-filtered teacher-to-edge distillation** (`teacher_distill.py`), **Byzantine-safe cross-site DiLoCo LoRA merger** (`diloco.py`), prompt-masked MLX LoRA & PyTorch QLoRA runners (`trainer.py`, `peft_runner.py`), and `--resume-adapter-file` checkpoint continuation. |
-| `src/siri/exchange/` | Non-custodial **SIRI Credits** & **Savings Accounts** earned automatically from verified Work Units, published physical-redemption catalog & guided negotiation FSM (`catalog.py`), blockchain-free `SignedCommitmentStore`, 4-tier `ExposureTierPolicy`, `ProvenExclusionRegistry`, 100%-backed `BilateralClearingChannel`, ~1 KB Merkle proofs, 0%-interest Shapley settlement, and DB-level UI conformance verifier (`ui_conformance.py`). |
-| `src/siri/observations/` | Cross-scale physical observation protocols, two-step pre-committed irrigation-pump bench trials (`commit-pump-prediction` / `reveal-pump-outcome`) with threshold-spanning uncertainty enforcement. |
+| `src/siri/node/` | Zero-setup local node & **6-tab plain-language PWA** (`server.py`, `docs/index.html`), real OS probes & native OS daemons (`daemon.py`), Ollama provisioning (`installer.py`), QR/6-char phone pairing (`pairing.py`), stateless HTTPS relay (`relay.py`), **DNS-free mesh & Three-Household Shutdown Drill** (`mesh.py`, `shutdown_drill.py`), **content-addressed P2P weight/LoRA distribution** (`artifacts.py`), **live Dual-Gate Mesh Guard** (`security_guard.py`), **Layer-0 Repeat-Attack Damper** (`rate_guard.py`), and `scrypt`+`AES-256-GCM` & Dual-Gate Shamir recovery (`recovery.py`). |
+| `src/siri/crypto_gate/` | Mandatory coexistence **Truth AND Trust** engagement (`ENGAGED ⇒ TRUTH ∧ TRUST`), **3-family multi-hash agility**, pure-Python **Hybrid Ed25519 + Post-Quantum Merkle-WOTS+** signatures (`post_quantum.py`), Shamir `GF(2¹²⁷ − 1)` threshold vault, adaptive capability duration, and proof-gated defense evolution. |
+| `src/siri/pool/` | Durable SQLite job queue, bounded FSM model checking, **mathematically gated capability/site router + `site_private` boundaries** (`capability_router.py`), **`2^k−1` exhaustive-oracle AI policy self-evolution** (`routing_evolution.py`), live HTTP `PoolWorker` (`worker.py`), **real open-weight LLM worker + `PoolAccuracyBreakdown`** (`llm_executor.py`), **hardware watt-meter probes** (`energy.py`), **signed WAN pilot runner** (`wan_pilot.py`), 100-claim two-owner HTTP pilot (`pilot.py`, `pilot_runner.py`), and `QuarterEndDecisionSummary` (`telemetry.py`). |
+| `src/siri/release/` | Independent model-release state machine (`Evaluated → Reproduced → Promoted`), Hybrid-PQ + 3-family multi-hash signed cross-owner bundles (`bundle.py`), strict identical-setting one-command Owner B P2P reproduction & Cycle 2 promotion (`reproduce.py`), replay, and 1-step rollback. |
+| `src/siri/self_improve/` | Anti-gaming claim metrics (`claim_eval.py`), budgeted GEPA (`gepa.py`), leakage-checked Reflexion memory (`memory.py`), two-stage provenance guardrail (`guardrails.py`), rejection sampling + critique self-distillation (`distillation.py`), 6-step ablation ladder (`ladder.py`), and fixed-budget recursive meta-evaluation (`recursive.py`). |
+| `src/siri/research/` | **Protocol 001** autonomous research allocator (`allocator.py`), durable `research_decisions` ledger, stratified network impact & 1-minute SLA rollback (`network_impact.py`), judge meta-validation (`judge_meta.py`), joint M2 distillation (`researcher_distill.py`), **matched adapter-producing M0-vs-M2 recursion** (`recursive_m0_m1.py`), and idle-gated **`AutonomousResearchDaemon`** (`daemon.py`). |
+| `src/siri/eval/` | Pairwise blind evaluation, Brier/ECE calibration, abstention & fabrication tracking, multi-attribute cross-transfer matrix, **156-item 4-suite cross-generalization & cross-model replication harness** (`multi_suite.py`), and **bit-for-bit raw-prediction replay exporter/verifier** (`replay_package.py`). |
+| `src/siri/inference/` | Pluggable open-weight backends: native Apple Silicon **`MLXBackend`** (`mlx.py`), **Ollama**, **OpenAI-compatible / llama.cpp**, and explicit **Mock** backend. |
+| `src/siri/specialization/` | Zero-overlap SFT dataset builder, **279-pair 8-suite hard negatives** (`hard_negatives.py`), **pure-MLX RLVR/DPO & GRPO miner** (`rlvr_dpo.py`), **7B–14B teacher-to-edge distillation** (`teacher_distill.py`), **Byzantine-safe DiLoCo merger** (`diloco.py`), **time-aware TCO, Page-Hinkley drift & exact SVD/ASVD compression** (`compression.py`), **Top-K KL MLX distillation** (`logit_kl.py`), **Level-4 symbolic cascade** (`symbolic_cascade.py`), MLX/PEFT training runners, and `--resume-adapter-file` resumption. |
+| `src/siri/exchange/` | Non-custodial **SIRI Credits** & **Savings Accounts**, published physical-redemption catalog & guided negotiation FSM (`catalog.py`), blockchain-free `SignedCommitmentStore`, 4-tier `ExposureTierPolicy`, `ProvenExclusionRegistry`, 100%-backed `BilateralClearingChannel`, ~1 KB Merkle proofs, 0%-interest Shapley settlement, and DB-level UI conformance verifier (`ui_conformance.py`). |
+| `src/siri/observations/` | Cross-scale physical observation protocols and two-step pre-committed irrigation-pump bench trials (`commit-pump-prediction` / `reveal-pump-outcome`). |
 | `src/siri/economics/` | Community invention unit-economics break-even comparison, EVSI + Monte Carlo uncertainty modeling, and regional capacity planning. |
 | `src/siri/dev_agents/` | 8-role state-machine software engineering lifecycle and verification harness. |
 | `src/siri/storage/` | SQLAlchemy 2.0 ORM models and persistence layer supporting local SQLite (`data/siri.db`) and PostgreSQL (`DATABASE_URL`). |
@@ -88,28 +106,30 @@
 
 ## Measured Empirical Results (Apple M4 Pro · Dec 10–12, 2026)
 
-### 1. 156-Item 4-Suite Progression: Overfitting Caught → Joint SFT (76.3%) → Pure-MLX RLVR/DPO (80.1%)
+### 1. 156-Item 4-Suite Progression, SVD Compression & Level-4 Symbolic Cascade
 
-| Model Family & Training Stage | Items | `claim_v1` (18) | `truth_v1` (30) | `trust_v1` (8) | `pilot_100` (100) | Item-Weighted (156) | Fabrications | Gate Verdict |
+| Model Family & Stage | Items | `claim_v1` (18) | `truth_v1` (30) | `trust_v1` (8) | `pilot_100` (100) | Item-Weighted (156) | Fabrications | Verdict |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
 | **Qwen2.5-1.5B · Base Control** | 156 | 44.4% | 50.0% | 87.5% | 50.0% | 51.3% | 0 | Baseline |
 | **Qwen2.5-1.5B · Single-Suite M2** *(overfit caught)* | 156 | 83.3% | 53.3% | 37.5% | 19.0% | 34.0% (−17.3 pp) | 0 | **BLOCKED** |
-| **Qwen2.5-1.5B · Joint Multi-Suite SFT** *(bit-for-bit verified `119/119`)* | 156 | 72.2% | 70.0% | 87.5% | 78.0% | **76.3% (+25.0 pp)** | **0** | **PASS (0 reg)** |
-| **Qwen2.5-1.5B · SFT + Pure-MLX RLVR/DPO** (`siri-qwen25-15b-rlvr-dpo-lora`) | 156 | **72.2%** | **73.3%** | **87.5%** | **84.0%** *(Brier 0.150)* | **80.1% (+28.8 pp)** | **0** | **PASS (0 reg)** |
-| **Google Gemma-3-1B · Multi-Suite v1** (`v2` under-trained at `23.7%`) | 156 | 38.9% | 36.7% | 75.0% | 53.0% | **49.4% (+26.3 pp)** | **45→5** *(claim 45→4)* | **HELD** *(1B floor)* |
+| **Qwen2.5-1.5B · Joint Multi-Suite SFT** *(Release `v0.1.0`)* | 156 | 72.2% | 70.0% | 87.5% | 78.0% | **76.3% (+25.0 pp)** | **0** | **PASS (119/119)** |
+| **Qwen2.5-1.5B · Exact SVD Rank 8→4** *(−49.94% size, 0 retrain)* | 156 | — | — | — | **80.0%** | **99.1% retained** | **0** | **PASS** |
+| **Qwen2.5-1.5B · SFT + Pure-MLX RLVR/DPO** | 156 | **72.2%** | **73.3%** | **87.5%** | **84.0%** *(Brier 0.150)* | **80.1% (+28.8 pp)** | **0** | **PASS (0 reg)** |
+| **Google Gemma-3-1B · Multi-Suite v1** (`v2` `23.7%`) | 156 | 38.9% | 36.7% | 75.0% | 53.0% | **49.4% (+26.3 pp)** | **45→5** *(claim 45→4)* | **HELD** *(1B floor)* |
 
-- **Hybrid-PQ + 3-Family Multi-Hash Signed Multi-Suite Bundle (`rel-siri-qwen25-15b-multi-suite-v1`, `d5f94d88a326b50d…`, `pq_and_3hash_all_ok=True`):** Signed by 4 independent hybrid `Ed25519 + Merkle-WOTS+` keys with `reproduction_envelope: null` awaiting an independent second owner’s co-signature.
+- **Level-4 Symbolic Cascade (`siri eval symbolic-cascade`):** Live blind `held_out` **`72.2% → 83.3% (+11.1 pp)`**, **`100%` symbolic accuracy**, **`0` fabrications**, **`1.48×` speedup**.
+- **Matched-Adapter Recursive Proof (`matched_adapter_m0_vs_m2.json`):** Baseline **`58.3%`** → Parent `M0` (`31` calls) **`66.7%`** → Challenger `M2` (`25` calls) **`75.0%` (`+8.3 pp`, `0` fabs, `0.0000` max regression → `challenger_advanced`)**.
 
 ### 2. Verified Distributed Routing, Security, Replay & Scaling Drills
 
 | Drill / Verification | Command | Verified Result |
 |---|---|---|
-| **Bit-for-Bit 156-Item Raw-Prediction Replay Audit** | `uv run siri eval verify-replay-package artifacts/replay_packages/siri_qwen25_15b_multi_suite_n156` | **`valid=True`** — `checked=156`, `correct=119/119` (`75` non-abstention + `44` correctly abstained = `76.28%`), `fabs=0/0`, `mean_brier=0.212`, `is_simulated=False`, `mismatches=[]`. |
-| **Exhaustive-Oracle Distributed Router AI Self-Evolution** | `uv run siri pool evolve-router` | **PROMOTED** — Hidden held-out gap vs. exact `2^k − 1` subset oracle slashed **`34.30% → 0.00%`** (`−34.30 pp`), **`0` constraint violations**, exact independent reproduction match (`True`). |
-| **Live MLX Track 4 Two-Owner HTTP Pilot (20 Claims)** | `uv run siri pool pilot --backend mlx` | **PASS (3/3 jobs with turnover)** — **3,716 → 3,882 verified claims/hr** (`1.04×` on shared M4 Pro GPU), **0** approvals, **0** capacity failures, **0.004 ms** max stop delay, honest AC `unknown` energy. |
-| **Three-Household DNS-Blocked Shutdown Drill** | `uv run siri node shutdown-drill` | **PASS** — Public DNS hard-blocked, Founder killed step 60/120, Household-D joined via survivor (`peers=4`), phone failed over over literal IP in **1.7 ms**, Household-C resumed `step 60 → 120` via `--resume-adapter-file` & adopted `cycle2-lora-v2`. |
-| **3-Family Multi-Hash + Hybrid PQ + Live Dual-Gate Audit** | `uv run siri crypto security-audit` | **ALL ATTACKS DEFEATED** — Full PQ + 3-hash + Truth + Trust + Shamir `GF(2¹²⁷ − 1)` evaluation in **0.29 ms**; blocks stolen hybrid keys, tampered PQ proofs, WOTS+ leaf replays & Shamir bypasses. |
-| **Layer-0 Spam / Repeat-Attack Flood Drill (10k Requests)** | `uv run siri crypto flood-drill` | **PASS** — **9,999 / 10,000 (99.99%)** dropped at Layer 0 in **4.94 µs** mean CPU, **100%** owner-phone & trusted-peer survival, strict **256/256** RAM cap under 2,000-IP spray. |
+| **Bit-for-Bit 156-Item Raw-Prediction Replay Audit** | `uv run siri eval verify-replay-package artifacts/replay_packages/siri_qwen25_15b_multi_suite_n156` | **`valid=True`** — `checked=156`, `correct=119/119` (`75` non-abstention + `44` abstained = `76.28%`), `fabs=0/0`, `mean_brier=0.212`, `is_simulated=False`, `mismatches=[]`. |
+| **Exhaustive-Oracle Distributed Router AI Evolution** | `uv run siri pool evolve-router` | **PROMOTED** — Hidden gap vs. `2^k − 1` subset oracle slashed **`34.30% → 0.00%`**, **`0` constraint violations**, exact reproduction (`True`). |
+| **Live MLX Track 4 Two-Owner HTTP Pilot (20 Claims)** | `uv run siri pool pilot --backend mlx` | **PASS (3/3 jobs with turnover)** — **3,716 → 3,882 verified claims/hr**, **0** approvals, **0** capacity failures, **0.004 ms** max stop delay, honest AC `unknown` energy. |
+| **Three-Household DNS-Blocked Shutdown Drill** | `uv run siri node shutdown-drill` | **PASS** — Public DNS hard-blocked, Founder killed step 60/120, Household-D joined via survivor (`peers=4`), **1.7 ms** literal-IP failover, resumed `step 60 → 120` & adopted `cycle2-lora-v2`. |
+| **3-Family Multi-Hash + Hybrid PQ + Live Dual-Gate Audit** | `uv run siri crypto security-audit` | **ALL ATTACKS DEFEATED** — Full PQ + 3-hash + Truth + Trust + Shamir `GF(2¹²⁷ − 1)` evaluation in **0.29 ms**. |
+| **Layer-0 Spam / Repeat-Attack Flood Drill (10k Requests)** | `uv run siri crypto flood-drill` | **PASS** — **9,999 / 10,000 (99.99%)** dropped at Layer 0 in **4.94 µs**, **100%** honest survival, strict **256/256** RAM cap under 2,000-IP spray. |
 | **Two-Owner 100-Claim HTTP Scaling Pilot (400 Units)** | `uv run siri pool pilot` | **PASS (4/4 jobs)** — **1.37×** (2w) & **1.43×** (4w) fixed-workload scaling, **0.003 ms** stop delay, **0** approvals, **0** capacity failures. |
 
 ---
@@ -125,45 +145,43 @@ uv run pytest && uv run ruff check src tests && uv run mypy src tests
 ```
 
 Optional extras:
-- Apple Silicon MLX LoRA & RLVR/DPO training: `uv sync --extra dev --extra train-mlx`
-- CUDA / PyTorch QLoRA training: `uv sync --extra dev --extra train-torch`
-- PostgreSQL driver (local Postgres or Railway): `uv sync --extra dev --extra postgres`
+- Apple Silicon MLX LoRA, RLVR/DPO & Top-K KL: `uv sync --extra dev --extra train-mlx`
+- CUDA / PyTorch QLoRA: `uv sync --extra dev --extra train-torch`
+- PostgreSQL driver: `uv sync --extra dev --extra postgres`
 
 ### 2. Start a Sovereign Node, 6-Tab PWA (`Ask SIRI`), DNS-Free Mesh & Autonomous Daemon
 
 ```bash
-# Start local node with live Apple Silicon MLX Ask SIRI serving + 6-tab PWA + QR phone pairing
 uv run siri start --backend mlx
-
-# Start on LAN, publish verified LoRA over P2P, and enable idle-gated Protocol 001 research
 uv run siri start --lan --backend mlx --publish-artifact artifacts/adapters/siri-qwen25-15b-multi-suite-mlx-lora --auto-research
-
-# DNS-free household invitations (zero domain or founder dependency)
 uv run siri node invite
 uv run siri node join-invite <INVITE_TOKEN>
 ```
 
-### 3. Run Distributed Routing, Security, Flood & Bit-for-Bit Replay Drills
+### 3. Run Distributed Routing, Security, Flood, Symbolic Cascade & Bit-for-Bit Replay Drills
 
 ```bash
 uv run siri pool evolve-router
 uv run siri eval verify-replay-package artifacts/replay_packages/siri_qwen25_15b_multi_suite_n156
+uv run siri eval symbolic-cascade
 uv run siri node shutdown-drill
 uv run siri crypto security-audit
 uv run siri crypto flood-drill
 ```
 
-### 4. Algorithm Training: 8-Suite Hard Negatives, Pure-MLX RLVR/DPO & Teacher Distillation
+### 4. Training, Compression, Top-K KL Distillation & Cross-Suite Evaluation
 
 ```bash
-# Build 201 zero-leakage 8-suite hard negatives & zero-overlap multi-suite SFT splits
+# Build 279 balanced zero-leakage 8-suite hard negatives & zero-overlap multi-suite SFT splits
 uv run siri specialize hard-negatives
 uv run siri specialize multi-suite-dataset
 
-# Pure Apple-Silicon MLX RLVR/DPO post-training, GRPO rollout mining & 7B-14B teacher distillation
+# Pure-MLX RLVR/DPO, GRPO rollout mining, 7B-14B teacher distillation, SVD/ASVD compression & Top-K KL
 uv run siri specialize dpo-train
 uv run siri specialize mine-grpo
 uv run siri specialize distill-teacher
+uv run siri specialize compress-lora --adapter-dir artifacts/adapters/siri-qwen25-15b-multi-suite-mlx-lora --target-rank 4
+uv run siri specialize kl-distill
 
 # Cross-suite evaluation, cross-model summary & bit-for-bit replay package export
 uv run siri eval cross-suite --backend mlx --adapter-path artifacts/adapters/siri-qwen25-15b-rlvr-dpo-lora
@@ -171,55 +189,27 @@ uv run siri eval cross-model-summary
 uv run siri eval export-replay-package --backend mlx --model-ref mlx-community/Qwen2.5-1.5B-Instruct-4bit --adapter-path artifacts/adapters/siri-qwen25-15b-multi-suite-mlx-lora
 ```
 
-### 5. Live Cross-Device LLM Workers, WAN Pilot & One-Command Owner B P2P Reproduction
+### 5. Live Cross-Device LLM Workers, WAN Pilot, P2P Reproduction & Physical Bench Trials
 
 ```bash
-# Live multi-machine WAN/LAN pilot with real open-weight LLM workers, watt-meter probes & signed Quarter-End summary
 uv run siri pool wan-pilot
-
-# Device B: join Device A as a live cross-device HTTP worker (idle-enforced by default)
 uv run siri pool worker --coordinator-url http://<DEV_A_IP>:8420 --owner-id owner-b --device-id dev-b-1
 
-# Device B: pull weights over P2P, reproduce blind held-out eval under identical settings, co-sign & promote Cycle 2
 uv run siri release reproduce-bundle artifacts/bundles/rel-siri-qwen25-15b-multi-suite-v1.bundle.json \
   --reproducer-id owner-b \
   --peer-url http://<DEV_A_IP>:8420 \
   --out-bundle rel-cycle2-reproduced.bundle.json \
   --import --auto-evolve
-```
 
-### 6. Pre-Committed Physical Bench Trials, SIRI Credits Exchange & Economics
-
-```bash
-# Two-step pre-committed irrigation-pump bench trial (enforces pre-reveal & threshold-spanning uncertainty)
 uv run siri observe commit-pump-prediction --trial-id bench-01 --meets-threshold --confidence 0.85 --sensor-db 69.2 --sensor-kpa 42.0
 uv run siri observe reveal-pump-outcome --trial-id bench-01 --measured-litres 1.18 --uncertainty-litres 0.02 --measurer-id owner-b-bench
-
-# Non-custodial SIRI Credits, blockchain-free signed commitments, 0%-interest settlement & unit economics
-uv run siri exchange direct-demo
-uv run siri exchange demo
-uv run siri economics compare-demo --target-volume 100 --alt-price 50
-uv run siri economics evsi-demo
 ```
 
 ---
 
-## Storage & Stateless Relay Deployment
+## Honest Epistemic Boundaries & Track 5 Field Milestones (Remaining 5% of Alpha 1)
 
-- **Local SQLite (default):** Metadata, model lineage, runs, approvals, and research decisions persist locally in `data/siri.db`, with immutable JSONL/JSON manifests in `artifacts/`.
-- **PostgreSQL:** Set `DATABASE_URL` (standard `postgres://` and `postgresql://` URLs are normalized for SQLAlchemy 2.0 + `psycopg`):
-  ```bash
-  docker compose up -d postgres
-  export DATABASE_URL="postgresql+psycopg://siri:siri@localhost:5432/siri"
-  uv run siri init
-  ```
-- **Stateless HTTPS Cloud Relay (`railway.toml`, `Dockerfile`, `.dockerignore`):** Live at `https://siri-relay-production.up.railway.app/relay/health`; relays forward signed envelopes only and cannot forge state or block local operation.
-
----
-
-## Honest Epistemic Boundaries & Track 5 Field Milestones (Remaining 6% of Alpha 1)
-
-Per [`docs/methodology.md`](docs/methodology.md), verified local hardware runs, drills, and bit-for-bit replay audits (Tracks 1–4 at 100%, Track 5 at 70%) are strictly distinguished from external physical field execution:
+Per [`docs/methodology.md`](docs/methodology.md), verified local hardware runs, drills, bit-for-bit replay audits, and the public GitHub Release `v0.1.0-alpha1-replay` (Tracks 1–4 at 100%, Track 5 at 75%) are strictly distinguished from external physical field execution:
 1. **Independent 2nd-owner P2P reproduction → Cycle 2:** Run `siri release reproduce-bundle --import --auto-evolve` on a physically separate owner’s machine to populate `reproduction_envelope` and complete live Cycle 1 → Cycle 2 promotion.
 2. **Live physically separate multi-machine WAN/LAN LLM + wall watt-meter run:** Execute `siri pool wan-pilot` across physically separate machines running real open-weight LLM inference with a hardware watt-meter attached.
 3. **Physical irrigation-pump bench readings:** Record real physical pump measurements through the two-step `commit-pump-prediction` / `reveal-pump-outcome` workflow.
