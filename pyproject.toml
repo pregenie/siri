@@ -35,6 +35,9 @@ dev = [
 postgres = [
     "psycopg[binary]>=3.2.4",
 ]
+live-audio = [
+    "pywhispercpp==1.5.1",
+]
 train-mlx = [
     "mlx-lm>=0.21.0",
 ]

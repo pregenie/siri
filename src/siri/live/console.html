@@ -1,0 +1,1083 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Live observations · SIRI</title>
+    <style>
+      :root {
+        --ink: #192f33;
+        --muted: #546b70;
+        --line: #dce5e3;
+        --jade: #086d5c;
+        --fog: #f3f6f5;
+        --amber: #814d16;
+        --mint: #e1f4eb;
+        --paper: white;
+        font:
+          15px/1.48 system-ui,
+          -apple-system,
+          sans-serif;
+        color: var(--ink);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body,
+      h1,
+      h2,
+      h3,
+      p,
+      form {
+        margin: 0;
+      }
+      body {
+        background: var(--fog);
+      }
+      button,
+      input,
+      select,
+      textarea {
+        font: inherit;
+        color: inherit;
+        border-radius: 8px;
+        padding: 9px 12px;
+        background: white;
+        border: 1px solid #bccfcb;
+        min-width: 0;
+      }
+      button,
+      summary,
+      a {
+        cursor: pointer;
+        font-weight: 600;
+      }
+      button:hover,
+      a:hover {
+        filter: brightness(0.95);
+      }
+      :focus-visible {
+        outline: 3px solid #419f8c;
+        outline-offset: 2px;
+      }
+      button:disabled {
+        opacity: 0.54;
+        cursor: default;
+      }
+      .primary {
+        background: var(--jade);
+        color: white;
+        border-color: var(--jade);
+      }
+      a {
+        color: var(--jade);
+        text-decoration: none;
+      }
+      .wrap {
+        width: min(1240px, 92%);
+        margin: auto;
+      }
+      header {
+        color: white;
+        background: #15393a;
+        padding: 17px 0;
+      }
+      header a {
+        color: white;
+        display: flex;
+        gap: 11px;
+        align-items: center;
+      }
+      .logo {
+        font-size: 19px;
+        letter-spacing: 0.17em;
+        font-weight: 800;
+      }
+      .row,
+      header .wrap,
+      .heading,
+      .title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      header .wrap,
+      .heading,
+      .title {
+        justify-content: space-between;
+      }
+      header .wrap {
+        font-size: 13px;
+      }
+      #status {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: #dbebe8;
+      }
+      #status:before {
+        content: "";
+        width: 8px;
+        height: 8px;
+        background: #edb96b;
+        border-radius: 50%;
+      }
+      #status.online:before {
+        background: #6fe1b2;
+        box-shadow: 0 0 0 4px #6fe1b21c;
+      }
+      .heading {
+        padding: 28px 0 24px;
+        flex-wrap: wrap;
+      }
+      h1 {
+        font-size: clamp(26px, 3vw, 34px);
+        letter-spacing: -0.045em;
+        line-height: 1.2;
+      }
+      h2 {
+        font-size: 18px;
+        letter-spacing: -0.025em;
+      }
+      small,
+      .small,
+      time,
+      label {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .mono,
+      time,
+      .metric {
+        font-variant-numeric: tabular-nums;
+      }
+      #room {
+        width: 160px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+        gap: 20px;
+        align-items: start;
+        padding-bottom: 30px;
+      }
+      .panel {
+        border-radius: 16px;
+        border: 1px solid var(--line);
+        background: white;
+        padding: 20px;
+        box-shadow: 0 3px 6px #20403104;
+        min-width: 0;
+      }
+      .title {
+        margin-bottom: 15px;
+      }
+      .stack {
+        display: grid;
+        gap: 18px;
+        min-width: 0;
+      }
+      #sensors {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(237px, 100%), 1fr));
+        gap: 12px;
+      }
+      .sensor {
+        padding: 15px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #fafcfb;
+        overflow-wrap: anywhere;
+      }
+      .sensor .row {
+        justify-content: space-between;
+      }
+      .sensor b {
+        text-transform: capitalize;
+      }
+      .metric {
+        font-size: 30px;
+        letter-spacing: -0.04em;
+        font-weight: 600;
+        line-height: 1.6;
+      }
+      .spark {
+        width: 86px;
+        height: 36px;
+        color: var(--jade);
+      }
+      .forecast {
+        border-top: 1px solid var(--line);
+        padding-top: 10px;
+        margin-top: 12px;
+        color: var(--jade);
+        font-weight: 600;
+        font-size: 14px;
+      }
+      summary {
+        color: var(--jade);
+        font-size: 14px;
+      }
+      details {
+        margin-top: 16px;
+      }
+      #sensorForm {
+        display: grid;
+        grid-template-columns: 1.5fr 1fr 1fr auto;
+        gap: 10px;
+        align-items: end;
+        margin-top: 12px;
+      }
+      #sensorForm input {
+        display: block;
+        width: 100%;
+        margin-top: 4px;
+      }
+      #sensorForm label {
+        min-width: 0;
+      }
+      .empty {
+        background: #f6f9f8;
+        border: 1px dashed #c8d7d4;
+        border-radius: 12px;
+        padding: 22px;
+        text-align: center;
+      }
+      .empty p {
+        max-width: 370px;
+        margin: 6px auto 15px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      #timeline {
+        max-height: 394px;
+        overflow: auto;
+      }
+      .entry {
+        border-top: 1px solid var(--line);
+        padding: 11px 0;
+        display: grid;
+        grid-template-columns: 66px 1fr;
+        gap: 14px;
+        font-size: 14px;
+      }
+      .entry p,
+      .bubble,
+      .entry b,
+      .small,
+      #model {
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+      }
+      time {
+        font-size: 12px;
+        padding-top: 2px;
+      }
+      .entry b {
+        font-size: 14px;
+      }
+      #chat {
+        display: flex;
+        flex-direction: column;
+        gap: 13px;
+        min-height: 210px;
+        max-height: 440px;
+        overflow: auto;
+        padding: 0 3px 5px;
+      }
+      .bubble {
+        border-radius: 12px;
+        padding: 12px 14px;
+        background: #eef4f3;
+        align-self: flex-start;
+        max-width: 94%;
+        font-size: 14px;
+      }
+      .mine {
+        background: #e6effa;
+        align-self: flex-end;
+      }
+      .follow {
+        background: #fff3dc;
+        color: #623d11;
+      }
+      .tag {
+        display: block;
+        margin-bottom: 5px;
+        font-size: 12px;
+        font-weight: 700;
+        opacity: 0.85;
+      }
+      #model {
+        font-size: 12px;
+        color: var(--muted);
+        margin-top: 4px;
+      }
+      #composer {
+        margin-top: 16px;
+        border-top: 1px solid var(--line);
+        padding-top: 14px;
+      }
+      textarea {
+        display: block;
+        width: 100%;
+        resize: vertical;
+        min-height: 82px;
+        margin-bottom: 10px;
+      }
+      #composer .row {
+        justify-content: space-between;
+        flex-wrap: wrap;
+      }
+      #reply {
+        margin: 0 0 9px;
+        color: var(--amber);
+        font-weight: 600;
+        font-size: 13px;
+      }
+      #notice,
+      #problem {
+        color: #993820;
+        font-weight: 500;
+        font-size: 14px;
+        margin-top: 7px;
+      }
+      #pending {
+        margin-top: 10px;
+        max-height: 220px;
+        overflow: auto;
+      }
+      #pending:empty,
+      #reply:empty,
+      #notice:empty,
+      #problem:empty {
+        display: none;
+      }
+      .chip {
+        background: var(--mint);
+        color: var(--jade);
+        border-radius: 20px;
+        padding: 4px 10px;
+        font-weight: 600;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .tiny {
+        padding: 5px 8px;
+        font-size: 12px;
+        color: var(--jade);
+        display: block;
+        margin-top: 8px;
+      }
+      .caption {
+        margin-top: 12px;
+      }
+      #exampleFlag {
+        color: var(--amber);
+        font-weight: 600;
+      }
+      .devices {
+        display: grid;
+        gap: 12px;
+        grid-template-columns: repeat(auto-fit, minmax(min(236px, 100%), 1fr));
+      }
+      .device {
+        border-radius: 12px;
+        background: #f6f9f8;
+        padding: 14px;
+        min-width: 0;
+        border: 1px solid var(--line);
+      }
+      .device button {
+        width: 100%;
+        color: var(--jade);
+      }
+      .device button[aria-pressed="true"] {
+        color: #983b21;
+        background: #fff3e9;
+        border-color: #dea892;
+      }
+      .device label {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        margin: 12px 0 5px;
+      }
+      .device input {
+        accent-color: var(--jade);
+        margin: 0;
+      }
+      .device p,
+      #speechResult {
+        font-size: 13px;
+        overflow-wrap: anywhere;
+        margin-top: 6px;
+      }
+      .device progress {
+        width: 100%;
+        height: 10px;
+        accent-color: var(--jade);
+      }
+      .device video {
+        width: 100%;
+        max-height: 180px;
+        background: #123536;
+        border-radius: 8px;
+        margin-top: 7px;
+      }
+      .device [role="alert"] {
+        color: #913c20;
+      }
+      #speechResult:not(:empty) {
+        border-left: 3px solid var(--jade);
+        padding: 6px 12px;
+        margin-top: 12px;
+      }
+      @media (max-width: 900px) {
+        .grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .stack {
+          display: contents;
+        }
+        .feed {
+          order: 3;
+        }
+        #chat {
+          min-height: 100px;
+        }
+        .heading {
+          padding: 18px 0;
+        }
+        .panel {
+          padding: 16px;
+        }
+        .grid {
+          gap: 14px;
+        }
+      }
+      @media (max-width: 570px) {
+        #sensorForm {
+          grid-template-columns: 1fr 1fr;
+        }
+        .wrap {
+          width: 93%;
+        }
+        .heading .row {
+          width: 100%;
+        }
+        #room {
+          flex: 1;
+          width: 95px;
+        }
+        header .wrap {
+          font-size: 12px;
+        }
+        .logo {
+          font-size: 16px;
+        }
+        #composer .row > * {
+          flex: 1;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <a href="/" title="Back to the local node">
+          <svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="9" fill="#63d6af" />
+            <path
+              d="M5 17h5l3-9 5 16 3-9 2 2h4"
+              stroke="#143836"
+              stroke-width="2.5"
+              stroke-linejoin="round"
+              fill="none"
+            />
+          </svg>
+          <span class="logo">SIRI</span> Local node</a
+        >
+        <span id="status" role="status">Connecting</span>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="heading">
+        <div>
+          <h1>Live observations</h1>
+          <span id="exampleFlag"></span>
+        </div>
+        <form class="row" id="roomForm">
+          <label for="room">Room</label>
+          <input id="room" required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}" maxlength="64" />
+          <button>Open</button>
+        </form>
+      </div>
+      <div class="grid">
+        <div class="stack">
+          <section class="panel">
+            <div class="title">
+              <h2>Audio and video</h2>
+              <span class="chip" id="captureState">Devices off</span>
+            </div>
+            <div class="devices">
+              <div class="device">
+                <button id="audioToggle" aria-pressed="false" disabled>Start microphone</button>
+                <label><input type="checkbox" id="speech" disabled />Transcribe English speech</label>
+                <progress hidden id="soundMeter" max="100" value="0" aria-label="Microphone level"></progress>
+                <p id="audioStatus" role="status" class="small"></p>
+                <p id="audioError" role="alert"></p>
+                <p id="audioResult"></p>
+              </div>
+              <div class="device">
+                <button id="videoToggle" aria-pressed="false" disabled>Start camera</button>
+                <label><input type="checkbox" id="vision" disabled />Read text and label scenes</label>
+                <video
+                  hidden
+                  id="preview"
+                  muted
+                  autoplay
+                  playsinline
+                  aria-label="Local camera preview"
+                ></video>
+                <p id="videoStatus" role="status" class="small"></p>
+                <p id="videoError" role="alert"></p>
+                <p id="videoResult"></p>
+              </div>
+            </div>
+            <div id="speechResult"></div>
+            <p class="small caption">
+              Capture stops when you hide this page. This node saves measurements, transcripts and visual
+              descriptions. Raw sound and images stay in memory only.
+            </p>
+          </section>
+          <section class="panel">
+            <div class="title">
+              <h2>Sensor readings</h2>
+              <span class="chip" id="count">Local only</span>
+            </div>
+            <div id="sensors"></div>
+            <details id="manual">
+              <summary>Add a reading</summary>
+              <form id="sensorForm">
+                <label>Source<input id="source" value="pressure" required maxlength="64" /></label>
+                <label>Value<input id="value" type="number" step="any" required placeholder="42" /></label>
+                <label>Unit<input id="unit" value="kPa" required maxlength="24" /></label>
+                <button class="primary">Record</button>
+              </form>
+              <p class="small caption">
+                Use one source per signal. Refreshing this page starts a new manual sensor session.
+              </p>
+            </details>
+            <p role="alert" id="problem"></p>
+          </section>
+          <section class="panel feed">
+            <div class="title">
+              <h2>Activity</h2>
+              <span id="cursor" class="small"></span>
+            </div>
+            <div id="timeline"></div>
+          </section>
+        </div>
+        <section class="panel">
+          <div class="title">
+            <div>
+              <h2>Conversation</h2>
+              <p id="model"></p>
+            </div>
+          </div>
+          <div id="chat"></div>
+          <div id="pending" class="bubble" role="status"></div>
+          <form id="composer">
+            <p id="reply"></p>
+            <textarea
+              aria-label="Message"
+              id="message"
+              rows="3"
+              maxlength="2048"
+              required
+              placeholder="Ask a question about this room…"
+            ></textarea>
+            <div class="row">
+              <select id="mode" aria-label="Message type">
+                <option value="question">Ask SIRI</option>
+                <option value="text">Add observation</option></select
+              ><button type="button" id="askVoice" hidden>Ask by voice</button>
+              <button class="primary" id="send">Send</button>
+            </div>
+            <p class="small" id="voiceHint" role="status" hidden></p>
+            <p role="alert" id="notice"></p>
+          </form>
+          <p class="small caption">
+            Readings and messages stay on this node. Predictions and AI explanations are estimates. Verify
+            them against the original observations.
+          </p>
+        </section>
+      </div>
+    </main>
+    <script src="/api/live/capture.js"></script>
+    <script>
+      "use strict";
+      const $ = (id) => document.getElementById(id);
+      const params = new URLSearchParams(location.search);
+      const room = params.get("room") || "pump-1";
+      const base = "/api/live/" + encodeURIComponent(room);
+      const session = crypto.randomUUID();
+      const seq = new Map(),
+        sensors = new Map(),
+        timeline = [],
+        conversation = [];
+      let cursor = 0,
+        replyTo = null,
+        streaming = false,
+        asking = false,
+        offset = 0;
+      $("room").value = room;
+      if (room.startsWith("example-")) $("exampleFlag").textContent = "Simulated inputs · " + room;
+      function el(tag, content, cls) {
+        const node = document.createElement(tag);
+        if (cls) node.className = cls;
+        if (content !== undefined) node.textContent = content;
+        return node;
+      }
+      function openRoom(value) {
+        location.assign("/live?room=" + encodeURIComponent(value));
+      }
+      $("roomForm").onsubmit = (e) => {
+        e.preventDefault();
+        if (
+          ($("message").value || $("value").value || asking) &&
+          !confirm("Leave this room and its unsent input?")
+        )
+          return;
+        openRoom($("room").value);
+      };
+      function clock(r) {
+        return new Date(r.input.at || r.received_at).toLocaleTimeString([], { hour12: false });
+      }
+      function number(v) {
+        return Number(v.toPrecision(7)).toString();
+      }
+      function payload(kind, source, data) {
+        const key = kind + "/" + source;
+        const sequence = seq.get(key) || 0;
+        seq.set(key, sequence + 1);
+        return { kind, session, source, sequence, ...data };
+      }
+      async function post(endpoint, data) {
+        const res = await fetch(base + endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        });
+        if (!res.ok) {
+          const error = await res.json();
+          throw Error(
+            typeof error.detail === "string"
+              ? error.detail
+              : error.detail?.[0]?.msg || "Check the input and try again.",
+          );
+        }
+        if (endpoint === "/events" || endpoint === "/media") {
+          const receipt = await res.json();
+          if (!["accepted", "duplicate_idempotent"].includes(receipt.status))
+            throw Error("Observation held for review. " + receipt.status);
+        }
+        return res;
+      }
+      function spark(source) {
+        const values = timeline
+          .filter((r) => r.input.kind === "sensor" && r.input.source === source)
+          .slice(-30);
+        if (values.length < 2) return null;
+        const samples = [];
+        for (const r of values.reverse()) {
+          if (!r.view.usable) break;
+          samples.unshift(r.input.value);
+          if (!r.view.previous) break;
+        }
+        if (samples.length < 2) return null;
+        const low = Math.min(...samples),
+          span = Math.max(...samples) - low;
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("class", "spark");
+        svg.setAttribute("viewBox", "0 0 90 36");
+        const line = document.createElementNS(svg.namespaceURI, "polyline");
+        line.setAttribute(
+          "points",
+          samples
+            .map((v, i) =>
+              [3 + (i * 84) / (samples.length - 1), span ? 32 - ((v - low) / span) * 28 : 18].join(","),
+            )
+            .join(" "),
+        );
+        line.setAttribute("fill", "none");
+        line.setAttribute("stroke", "currentColor");
+        line.setAttribute("stroke-width", "2");
+        svg.append(line);
+        return svg;
+      }
+      function renderSensors() {
+        const root = $("sensors");
+        $("count").textContent = sensors.size
+          ? sensors.size + " source" + (sensors.size === 1 ? "" : "s")
+          : "Local only";
+        if (!sensors.size) {
+          if ($("example")) return;
+          const box = el("div", undefined, "empty");
+          box.append(
+            el("b", "Waiting for the first reading"),
+            el(
+              "p",
+              "Connect a local stream, record a reading below or try a pressure drop in a separate example room.",
+            ),
+          );
+          const button = el("button", "Run pressure example");
+          button.id = "example";
+          button.onclick = async () => {
+            const name = "example-" + crypto.randomUUID().slice(0, 8);
+            button.disabled = true;
+            try {
+              for (const [source, sequence, value, unit] of [
+                ["pressure", 0, 42, "kPa"],
+                ["vibration", 0, 1, "m/s2"],
+                ["vibration", 1, 1.1, "m/s2"],
+                ["pressure", 1, 31, "kPa"],
+              ]) {
+                const res = await fetch("/api/live/" + name + "/events", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ kind: "sensor", session: "example", source, sequence, value, unit }),
+                });
+                if (!res.ok) throw Error("Example unavailable.");
+              }
+              if ($("message").value || $("value").value || asking) {
+                const link = el("a", "Open example room");
+                link.href = "/live?room=" + name;
+                link.target = "_blank";
+                box.append(link);
+              } else openRoom(name);
+            } catch (e) {
+              $("problem").textContent = e.message;
+              button.disabled = false;
+            }
+          };
+          box.append(button);
+          root.replaceChildren(box);
+          return;
+        }
+        const cards = [];
+        for (const [source, r] of sensors) {
+          const d = r.input,
+            v = r.view,
+            card = el("div", undefined, "sensor"),
+            top = el("div", undefined, "row");
+          const old = Date.now() + offset - Date.parse(d.at || r.received_at) > 60000;
+          top.append(el("b", source), el("time", clock(r)));
+          const data = el("div", undefined, "row");
+          data.append(el("span", d.value === null ? "—" : number(d.value) + " " + d.unit, "metric"));
+          const graph = spark(source);
+          if (graph) data.append(graph);
+          card.append(top, data, el("p", old ? "Stale · last recorded value" : v.summary, "small"));
+          if (v.usable && !old) {
+            card.append(el("p", "Next estimate  " + number(v.forecast) + " " + d.unit, "forecast"));
+            card.append(
+              el(
+                "p",
+                (v.method === "hold" ? "Hold last value" : "Continue trend") +
+                  " · " +
+                  v.comparisons +
+                  " comparisons",
+                "small",
+              ),
+            );
+            if (v.absolute_error !== undefined)
+              card.append(el("p", "Last error  " + number(v.absolute_error) + " " + d.unit, "small"));
+          } else card.append(el("p", "Forecast paused", "forecast"));
+          cards.push(card);
+        }
+        root.replaceChildren(...cards);
+      }
+      function drawActivity() {
+        const root = $("timeline");
+        $("cursor").textContent = cursor ? "Latest record #" + cursor : "";
+        if (!timeline.length) {
+          root.replaceChildren(el("p", "New observations and responses will appear here.", "small"));
+          return;
+        }
+        const entries = [];
+        for (const r of timeline.slice().reverse()) {
+          const d = r.input,
+            v = r.view,
+            entry = el("div", undefined, "entry"),
+            body = el("div");
+          entry.append(el("time", clock(r)), body);
+          let label = d.source,
+            detail = d.text || "";
+          if (d.kind === "sensor") {
+            label += " · " + (d.value === null ? "Missing" : number(d.value) + " " + d.unit);
+            detail = v.summary;
+          } else if (d.kind === "audio" || d.kind === "video") {
+            label += " · " + (d.kind === "audio" ? "Audio" : "Video");
+            detail = liveMedia.describe(r);
+          } else if (d.kind === "event") {
+            label += " · " + d.name;
+            detail = JSON.stringify(d.fields);
+          } else if (d.kind === "answer") {
+            label = "SIRI · " + v.status;
+            detail = "Response to #" + d.question;
+          } else if (d.kind === "question") {
+            label = "Question · " + d.source;
+            detail += "  ·  Evidence " + (v.evidence.map((n) => "#" + n).join(", ") || "none");
+          } else if (d.reply_to) {
+            label += " · Reply to #" + d.reply_to;
+          }
+          body.append(el("b", label), el("p", detail, "small"));
+          entry.firstChild.append(el("div", "#" + r.cursor));
+          entries.push(entry);
+        }
+        root.replaceChildren(...entries);
+      }
+      function drawChat() {
+        const chat = $("chat"),
+          stick = chat.scrollHeight - chat.scrollTop <= chat.clientHeight + 45;
+        const messages = [];
+        for (const r of conversation) {
+          const d = r.input,
+            v = r.view;
+          const bubble = el(
+            "div",
+            undefined,
+            "bubble " + (v.follow_up ? "follow" : d.kind === "answer" ? "" : "mine"),
+          );
+          const label = v.follow_up
+            ? "SIRI · Change detected"
+            : d.kind === "question"
+              ? "Question"
+              : d.kind === "answer"
+                ? v.simulated
+                  ? "SIRI · Simulated"
+                  : "SIRI · AI response"
+                : d.source + (d.reply_to ? " · Reply to #" + d.reply_to : " · Report");
+          bubble.append(
+            el("b", label + "  ·  " + clock(r), "tag"),
+            document.createTextNode(v.follow_up || d.text || "Response interrupted."),
+          );
+          if (d.kind === "answer" && v.as_of) {
+            const stamp = new Date(v.as_of).toLocaleTimeString([], { hour12: false });
+            const changed =
+              [...sensors.values()].some((s) => s.cursor > d.question) || liveMedia.newer(d.question);
+            const cutoff = el(
+              "div",
+              "As of " +
+                stamp +
+                " · Question #" +
+                d.question +
+                (changed ? " · Newer readings available" : ""),
+              "small caption",
+            );
+            if (!changed) cutoff.dataset.cutoff = d.question;
+            bubble.append(cutoff);
+          }
+          if (v.follow_up && !conversation.some((n) => n.input.reply_to === r.cursor)) {
+            const reply = el("button", "Reply", "tiny");
+            reply.onclick = () => {
+              replyTo = r.cursor;
+              $("mode").value = "text";
+              modeChange();
+              $("message").focus();
+            };
+            bubble.append(reply);
+          }
+          messages.push(bubble);
+        }
+        chat.replaceChildren(...messages);
+        if (!messages.length)
+          chat.append(
+            el(
+              "p",
+              "Ask about the latest readings or record what you noticed. SIRI will ask for context when a signal changes significantly.",
+              "empty",
+            ),
+          );
+        if (stick) chat.scrollTop = chat.scrollHeight;
+      }
+      function modeChange() {
+        const question = $("mode").value === "question";
+        if (question) replyTo = null;
+        $("reply").textContent = replyTo ? "Replying to change #" + replyTo : "";
+        $("message").placeholder = question ? "Ask a question about this room…" : "What did you observe?";
+        $("send").disabled = question && (!streaming || asking);
+        liveMedia.voiceBusy(asking);
+        $("send").textContent = question ? (asking ? "Answering…" : "Send") : "Save note";
+      }
+      $("mode").onchange = modeChange;
+      function add(r) {
+        if (r.cursor <= cursor) return;
+        cursor = r.cursor;
+        if (["sensor", "audio", "video"].includes(r.input.kind)) {
+          if (r.input.kind === "sensor") sensors.set(r.input.source, r);
+          else liveMedia.observe(r);
+          for (const stamp of document.querySelectorAll("#chat [data-cutoff]")) {
+            if (r.cursor > Number(stamp.dataset.cutoff)) {
+              stamp.append(" · Newer readings available");
+              delete stamp.dataset.cutoff;
+            }
+          }
+        }
+        timeline.push(r);
+        if (timeline.length > 50) timeline.shift();
+        if (r.view.follow_up || ["answer", "text", "question"].includes(r.input.kind)) {
+          conversation.push(r);
+          if (conversation.length > 32) conversation.shift();
+          drawChat();
+        }
+        schedule();
+      }
+      let timer = 0;
+      function schedule() {
+        if (!timer)
+          timer = setTimeout(() => {
+            timer = 0;
+            drawActivity();
+            renderSensors();
+          }, 70);
+      }
+      function connect() {
+        const ws = new WebSocket(
+          (location.protocol === "https:" ? "wss:" : "ws:") +
+            "//" +
+            location.host +
+            base +
+            "/stream?after=" +
+            cursor,
+        );
+        ws.onopen = () => {
+          $("status").textContent = "Connected";
+          $("status").className = "online";
+        };
+        ws.onmessage = (e) => {
+          const frame = JSON.parse(e.data);
+          if (frame.type === "record") add(frame.record);
+        };
+        ws.onclose = () => {
+          $("status").textContent = "Reconnecting…";
+          $("status").className = "";
+          setTimeout(connect, 1200);
+        };
+      }
+      async function start() {
+        const res = await fetch(base + "/state");
+        if (!res.ok) throw Error("Room unavailable. Use letters, digits, dots, hyphens or underscores.");
+        const state = await res.json();
+        offset = Date.parse(state.as_of) - Date.now();
+        streaming = state.streaming;
+        liveMedia.init(state, post, (text) => deliver(text, "question", true));
+        $("model").textContent = streaming
+          ? state.simulated
+            ? "Simulation · No language model"
+            : state.model
+          : "Observations only · Start with a local model to ask questions.";
+        if (!streaming) {
+          $("mode").value = "text";
+          $("mode").options[0].disabled = true;
+        }
+        modeChange();
+        timeline.push(...state.timeline);
+        conversation.push(...state.conversation);
+        for (const r of state.sensors) sensors.set(r.input.source, r);
+        cursor = state.cursor;
+        drawActivity();
+        drawChat();
+        renderSensors();
+        connect();
+        $("chat").scrollTop = $("chat").scrollHeight;
+      }
+      $("sensorForm").onsubmit = async (e) => {
+        e.preventDefault();
+        const input = $("value"),
+          raw = input.value;
+        const button = e.target.querySelector("button");
+        button.disabled = true;
+        $("problem").textContent = "";
+        try {
+          await post(
+            "/events",
+            payload("sensor", $("source").value.trim(), { value: Number(raw), unit: $("unit").value.trim() }),
+          );
+          if (input.value === raw) input.value = "";
+          input.focus();
+        } catch (err) {
+          $("problem").textContent = err.message;
+        } finally {
+          button.disabled = false;
+        }
+      };
+      async function readAnswer(res) {
+        if (!res.headers.get("content-type").includes("ndjson"))
+          throw Error("Question already recorded. Check the timeline.");
+        const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+        let buf = "",
+          text = "",
+          done = false;
+        while (true) {
+          const result = await reader.read();
+          if (result.done) break;
+          const lines = (buf + result.value).split("\n");
+          buf = lines.pop();
+          for (const line of lines) {
+            const frame = JSON.parse(line);
+            if (frame.type === "delta") {
+              text += frame.text;
+              $("pending").textContent = text;
+              $("pending").scrollTop = $("pending").scrollHeight;
+            } else if (frame.type === "done") done = true;
+          }
+        }
+        if (!done) throw Error("Answer interrupted. Check the model and try again.");
+      }
+      $("composer").onsubmit = async (e) => {
+        e.preventDefault();
+        await deliver($("message").value, $("mode").value, false);
+      };
+      async function deliver(raw, kind, voice) {
+        const input = $("message"),
+          isAsk = kind === "question";
+        if (!raw.trim() || (isAsk && asking)) return;
+        const data = payload(kind, voice ? "voice" : "operator", {
+          text: raw,
+          ...(replyTo && kind === "text" ? { reply_to: replyTo } : {}),
+        });
+        $("notice").textContent = "";
+        if (isAsk) {
+          asking = true;
+          modeChange();
+          $("pending").textContent = "Reading the evidence…";
+        }
+        try {
+          const res = await post(isAsk ? "/ask" : "/events", data);
+          if (isAsk) await readAnswer(res);
+          if (!voice && input.value === raw && $("mode").value === kind) input.value = "";
+          if (kind === "text" && data.reply_to === replyTo) {
+            replyTo = null;
+            if (streaming) $("mode").value = "question";
+            modeChange();
+          }
+        } catch (err) {
+          $("notice").textContent = err.message;
+        } finally {
+          if (isAsk) {
+            asking = false;
+            $("pending").textContent = "";
+            modeChange();
+          }
+        }
+      }
+      setInterval(renderSensors, 2000);
+      start().catch((err) => {
+        $("status").textContent = "Offline";
+        $("problem").textContent = err.message;
+      });
+    </script>
+  </body>
+</html>

@@ -5,6 +5,8 @@
 - **Public GitHub Release:** [`v0.1.0-alpha1-replay`](https://github.com/pregenie/siri/releases/tag/v0.1.0-alpha1-replay) (5 SHA-256-verified downloadable artifacts)
 - **License:** [`LICENSE`](LICENSE) (Apache-2.0) · **Model Provenance:** [`configs/models.yaml`](configs/models.yaml)
 - **Governing Charter:** [`CHARTER.md`](CHARTER.md)
+- **Local live observations:** [Contract](docs/specs/SIRI_REAL_TIME_CONTRACT.md) · [Design and runbook](docs/specs/SIRI_REAL_TIME_DESIGN.md) · Start with `.venv/bin/siri start --backend mlx` and open [Live observations](http://127.0.0.1:8420/live).
+- **Microphone, camera and voice questions:** [Install local speech and vision support](docs/specs/SIRI_REAL_TIME_DESIGN.md#use-audio-and-video).
 - **Methodology & Epistemic Ledger:** [`docs/methodology.md`](docs/methodology.md)
 - **Self-Improvement Protocol 001:** [`docs/specs/SIRI_SELF_IMPROVEMENT_PROTOCOL_001.md`](docs/specs/SIRI_SELF_IMPROVEMENT_PROTOCOL_001.md)
 - **Plain-Language Field Guide:** [`docs/guides/TOWN_ECONOMY_FIELD_GUIDE.md`](docs/guides/TOWN_ECONOMY_FIELD_GUIDE.md)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -105,10 +106,27 @@ class MLXBackend(InferenceBackend):
             "digest": digest,
         }
 
-    def generate(self, request: GenerationRequest) -> GenerationResponse:
+    def _prepare(
+        self, request: GenerationRequest, *, offline: bool = False
+    ) -> tuple[Any, Any, str, Any, str | None]:
         base_ref, adapter = _parse_model_and_adapter(request.model_ref, self.adapter_path)
+        cache_alias = None
+        if offline:
+            base_ref = self._resolve_ref(base_ref)
+            if adapter:
+                adapter = self._resolve_ref(adapter)
+            if not Path(base_ref).is_dir() and (base_ref, adapter) not in self._cache:
+                hub = importlib.import_module("huggingface_hub")
+                config = hub.try_to_load_from_cache(base_ref, "config.json")
+                if not isinstance(config, str):
+                    raise ValueError("Local model configuration unavailable.")
+                cache_alias = (base_ref, adapter)
+                base_ref = str(Path(config).parent)
+            if adapter and not Path(adapter).is_dir():
+                raise ValueError("A local adapter directory is required.")
         model, tokenizer = self._load(base_ref, adapter)
-        mlx_lm = importlib.import_module("mlx_lm")
+        if cache_alias:
+            self._cache[cache_alias] = (model, tokenizer)
         sample_utils = importlib.import_module("mlx_lm.sample_utils")
         mx = importlib.import_module("mlx.core")
 
@@ -129,8 +147,23 @@ class MLXBackend(InferenceBackend):
             nl = chr(10)
             prompt_text = f"{request.system_prompt}{nl}{nl}{request.user_prompt}{nl}"
 
-        prompt_tokens = len(tokenizer.encode(prompt_text)) if hasattr(tokenizer, "encode") else None
         sampler = sample_utils.make_sampler(temp=float(request.temperature))
+        return model, tokenizer, prompt_text, sampler, adapter
+
+    def stream_local(self, request: GenerationRequest) -> Iterator[str]:
+        """Generate directly from available weights. Never fetch a model for a live query."""
+        model, tokenizer, prompt, sampler, _ = self._prepare(request, offline=True)
+        mlx_lm = importlib.import_module("mlx_lm")
+        for step in mlx_lm.stream_generate(
+            model, tokenizer, prompt=prompt, max_tokens=request.max_tokens, sampler=sampler
+        ):
+            if step.text:
+                yield str(step.text)
+
+    def generate(self, request: GenerationRequest) -> GenerationResponse:
+        model, tokenizer, prompt_text, sampler, adapter = self._prepare(request)
+        mlx_lm = importlib.import_module("mlx_lm")
+        prompt_tokens = len(tokenizer.encode(prompt_text)) if hasattr(tokenizer, "encode") else None
 
         started = time.perf_counter()
         raw_text = str(

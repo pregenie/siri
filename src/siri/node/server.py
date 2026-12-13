@@ -48,6 +48,8 @@ from siri.exchange.siri_credits import (
     SiriCreditsLedger,
 )
 from siri.exchange.state_machine import UsuryGuardViolation
+from siri.live import api as live_api
+from siri.live.generation import StreamFn
 from siri.node.artifacts import ContentAddressedArtifactStore
 from siri.node.daemon import (
     BackgroundConditionMonitor,
@@ -1906,6 +1908,7 @@ def create_node_app(
     experiment_ledger: ReplicatedExperimentLedger | None = None,
     live_answer_fn: Callable[[str], tuple[str, str, float]] | None = None,
     live_answer_rich_fn: Callable[[str], dict[str, Any]] | None = None,
+    live_stream_fn: StreamFn | None = None,
     active_model_label: str = "local-sovereign-model",
     active_backend_name: str = "mock",
     active_adapter_sha256: str | None = None,
@@ -1987,12 +1990,17 @@ def create_node_app(
         try:
             yield
         finally:
+            if live_service:
+                await live_service.close()
             await research_daemon.stop()
             await nostr_loop.stop()
             await relay_loop.stop()
             await monitor.stop()
 
     app = FastAPI(title="SIRI Zero-Setup Sovereign Node", version="0.1.0", lifespan=_lifespan)
+    live_service = live_api.install(
+        app, database_url, live_stream_fn, active_model_label, active_backend_name == "mock"
+    )
     app.state.research_daemon = research_daemon
 
     @app.get("/api/research/status")
@@ -2011,7 +2019,14 @@ def create_node_app(
         return {"decision_count": len(items), "decisions": items}
 
     @app.get("/", response_class=HTMLResponse)
-    def index() -> HTMLResponse:
+    def index(request: Request) -> HTMLResponse:
+        if live_service and live_api.local_only(request):
+            return HTMLResponse(_OPT_IN_HTML.replace(
+                '<span id="pairBadge"',
+                '<a href="/live" style="color:#67e8f9;font-weight:600">Live observations</a>'
+                ' <span id="pairBadge"',
+                1,
+            ))
         return HTMLResponse(_OPT_IN_HTML)
 
     @app.get("/favicon.ico")
@@ -2237,6 +2252,10 @@ def create_node_app(
     ) -> Any:
         # Guard P2P ingress routes before JSON parsing, crypto verification, DB, or AI work
         path = request.url.path
+        if path == "/live" or path.startswith("/api/live/"):
+            blocked = live_api.gate(request)
+            if blocked is not None:
+                return blocked
         if not path.startswith("/api/p2p/") or path == "/api/p2p/security/damper":
             return await call_next(request)
 

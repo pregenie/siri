@@ -5038,6 +5038,9 @@ def start_node_ui(
 
         adapter_sha = compute_artifact_tree_sha256(resolved_adapter).tree_sha256
 
+    from siri.live.generation import StreamFn, local_stream, simulate
+
+    live_stream_fn: StreamFn | None = simulate if effective_backend == "mock" else None
     live_rich_fn = None
     active_label = (
         "no-live-model-configured (pass --backend mlx|ollama or --backend mock for testing)"
@@ -5092,6 +5095,7 @@ def start_node_ui(
             }
 
         live_rich_fn = _live_ask_fn
+        live_stream_fn = local_stream(ask_be, settings, model_ref, infer_lock)
 
     web_app = create_node_app(
         database_url=db_url,
@@ -5109,6 +5113,7 @@ def start_node_ui(
         address_book=peer_book,
         experiment_ledger=exp_ledger,
         live_answer_rich_fn=live_rich_fn,
+        live_stream_fn=live_stream_fn,
         active_model_label=active_label,
         active_backend_name=effective_backend,
         active_adapter_sha256=adapter_sha,
