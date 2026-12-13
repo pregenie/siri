@@ -2922,9 +2922,42 @@ def release_reproduce_bundle(
         )
 
 
+@observe_app.command("episode-replay")
+def observe_episode_replay(
+    train: Annotated[Path, typer.Argument(exists=True, dir_okay=False, readable=True)],
+    test: Annotated[Path, typer.Argument(exists=True, dir_okay=False, readable=True)],
+    manifest: Annotated[Path, typer.Option(exists=True, dir_okay=False, readable=True)],
+    out: Annotated[Path, typer.Option(help="Directory for episodes.csv and summary.json.")],
+) -> None:
+    """Fit a binary model and score independent numeric episodes from two CSV files."""
+    from siri.eval.episode_csv import run_episode_csv
+
+    try:
+        result = run_episode_csv(train, test, out, manifest)
+    except (OSError, ValueError) as e:
+        raise typer.BadParameter(str(e)) from e
+    console.print_json(data=result)
+
+
+@observe_app.command("hydraulic-replay")
+def observe_hydraulic_replay(
+    archive: Annotated[Path, typer.Argument(exists=True, dir_okay=False, readable=True)],
+    out: Annotated[Path, typer.Option(help="Directory for cycles.csv and summary.json.")],
+    shuffles: Annotated[int, typer.Option(min=1, max=1000)] = 100,
+) -> None:
+    """Score the original UCI 447 ZIP on three cooler blocks and shuffled raw cycles."""
+    from siri.eval.hydraulic import run_hydraulic_replay
+
+    try:
+        result = run_hydraulic_replay(archive, out, shuffles)
+    except (OSError, ValueError) as e:
+        raise typer.BadParameter(str(e)) from e
+    console.print_json(data={"status": result["status"], "pooled": result["pooled"]})
+
+
 @observe_app.command("outcome-audit")
 def observe_outcome_audit() -> None:
-    """Verify v1.1 Learning-from-Outcomes (T26-T30): binding, mediators, ablation & cohort guard."""
+    """Check fixed outcome fixtures. Use hydraulic-replay for raw UCI measurements."""
     from siri.observations.system_model import (
         BoundMeasurementRecord,
         CoupledMeasurementInput,

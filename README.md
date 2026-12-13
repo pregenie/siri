@@ -19,17 +19,17 @@
 
 **12-Week Alpha 1 Goal (Dec 7, 2026 – Mar 6, 2027):** Ship a zero-custody, DNS-free, spam-resistant, proof-gated sovereign AI network on consumer hardware — verified through an independently reproduced Cycle 1 → Cycle 2 model release.
 
-**Verified Codebase State (Dec 12, 2026 · Commit `b3d177c` · Release `v0.1.0-alpha1-replay`):**
-- **18 archived specifications** + `CHARTER.md` + `TOWN_ECONOMY_FIELD_GUIDE.md` + `configs/models.yaml` license provenance + root Apache-2.0 `LICENSE`
-- **14 typed Python 3.12 subsystems** · **129 source modules** · **8 benchmark suites**
-- **172/172 pytest tests passing (100%)** across **50 test suites**
-- **`ruff check src tests` clean** · **`mypy --strict` clean across 179/179 files** on both **Portable Linux (`ubuntu-latest`)** and **Apple Silicon (`macos-15`)** GitHub Actions CI
+**Verified Codebase State (Dec 12–13, 2026 · Release `v0.1.0-alpha1-replay` + Temporal / Learning-from-Outcomes / All-Sensor Replay):**
+- **16 archived specifications** in `docs/specs/` + `CHARTER.md` + `docs/methodology.md` + `TOWN_ECONOMY_FIELD_GUIDE.md` + `configs/models.yaml` license provenance + root Apache-2.0 `LICENSE`
+- **14 typed Python 3.12 subsystems** · **133 source modules** (148 Python files) · **8 benchmark suites**
+- **200/200 pytest tests passing (100%)** across **54 test suites**
+- **`ruff check src tests` clean** · **`mypy --strict` clean across 202/202 files** on both **Portable Linux (`ubuntu-latest`)** and **Apple Silicon (`macos-15`)** GitHub Actions CI
 - **Live Deployments:** Static **6-tab PWA** (`My Value`, `Use My Credits`, `Negotiate & Agree`, `My Device`, `Ask SIRI`, `Security & Research`) at [`https://pregenie.github.io/siri/`](https://pregenie.github.io/siri/) + live stateless zero-trust relay at `https://siri-relay-production.up.railway.app/relay/health`
 
 | Track | Status | Completion |
 |---|---|---:|
-| 1. Specifications, Charter Rev. 6, Protocol 001, Model Provenance & Apache-2.0 | 18 specifications, `docs/methodology.md` Section 10, `configs/models.yaml` provenance, field guide & `LICENSE` complete | **100%** |
-| 2. Periods 1–4 Core Codebase, 5 Audit Fixes & Dual-OS CI (`b3d177c`) | 14 subsystems, 129 modules, 172/172 pytest (50 suites), ruff & 179/179 `mypy --strict` green on Linux + macOS | **100%** |
+| 1. Specifications, Charter Rev. 6, Protocol 001, Model Provenance & Apache-2.0 | 16 specifications in `docs/specs/` (incl. Temporal v1.0, Learning from Outcomes v1.1 & All-Sensor Replay v1.2), `docs/methodology.md` Section 10, `configs/models.yaml` provenance, field guide & `LICENSE` complete | **100%** |
+| 2. Periods 1–4 Core Codebase, 5 Audit Fixes & Dual-OS CI | 14 subsystems, 133 source modules, 200/200 pytest (54 suites), ruff & 202/202 `mypy --strict` green on Linux + macOS | **100%** |
 | 3. Algorithm Training, Compression & Symbolic Cascade | Zero-overlap splits; 279 balanced zero-leakage 8-suite hard negatives; 80.1% pure-MLX RLVR/DPO (0 fabs); live matched-adapter recursion (`M0 66.7% → M2 75.0%`); Phases 1–4 SVD rank `8→4` (`−49.94%` size, `99.1%` acc retained), ASVD (`>75%` MSE drop), live Top-K KL MLX distillation & Level-4 symbolic cascade (`72.2% → 83.3%`, `1.48×`) | **100%** |
 | 4. Distributed Processing, Data Sovereignty & Security | Capability/site router + `site_private` org/site boundaries + `2^k−1` oracle AI evolution (`34.30% → 0.00%`); Byzantine-safe DiLoCo LoRA merger (`diloco.py`); live MLX pilot (`3,882/hr`); DNS-free Shutdown, Hybrid PQ Dual-Gate & 10k Layer-0 Spam Flood drills PASS; live 6-tab PWA & Railway relay | **100%** |
 | 5. Public Release `v0.1.0-alpha1-replay`, Bit-for-Bit Verification & External Physical Field Trials | 5 SHA-256-verified public release artifacts live on GitHub (bit-for-bit 156-item replay `119/119, mismatches=[]`, Hybrid-PQ bundle `d5f94d88a326b50d…`, multi-suite LoRA & live matched-adapter proof); remaining 25% holds external 2nd-owner physical P2P run → Cycle 2, physically separate WAN + wall watt-meter run & real pump bench readings | **75%** |
@@ -77,7 +77,7 @@ uv run siri eval verify-replay-package siri_qwen25_15b_multi_suite_n156
 
 ### 4. Algorithm Training & Verification of Results (`rlvr_dpo.py`, `hard_negatives.py`, `teacher_distill.py`, `replay_package.py`)
 - **Pure-MLX RLVR/DPO (`80.1%`) + 279 Balanced Zero-Leakage Hard Negatives:** Zero-overlap train/valid partitioning *before* oversampling; **279 balanced zero-leakage DPO pairs** across all 8 suites; pure-MLX DPO+SFT-anchor (`β=0.15`) lifted 156 unseen items to **`80.1%`** (`pilot_100` `84.0%`, Brier `0.150`, `truth_v1` `73.3%`, `0` fabrications) alongside 7B–14B verifier-filtered teacher-to-edge distillation (`teacher_distill.py`).
-- **Bit-for-Bit Replay Audits, Granular Scoring & Dual-OS CI:** `replay_package.py` + `PoolAccuracyBreakdown` + strict identical-setting `release/reproduce.py` + Dual-OS GitHub Actions CI (`ubuntu-latest` + `macos-15`) passing **172/172 pytest (50 suites)**, `ruff`, and **179/179 `mypy --strict`**.
+- **Bit-for-Bit Replay Audits, Granular Scoring & Dual-OS CI:** `replay_package.py` + `PoolAccuracyBreakdown` + strict identical-setting `release/reproduce.py` + Dual-OS GitHub Actions CI (`ubuntu-latest` + `macos-15`) passing **200/200 pytest (54 suites)**, `ruff`, and **202/202 `mypy --strict`**.
 
 ---
 
@@ -91,11 +91,11 @@ uv run siri eval verify-replay-package siri_qwen25_15b_multi_suite_n156
 | `src/siri/release/` | Independent model-release state machine (`Evaluated → Reproduced → Promoted`), Hybrid-PQ + 3-family multi-hash signed cross-owner bundles (`bundle.py`), strict identical-setting one-command Owner B P2P reproduction & Cycle 2 promotion (`reproduce.py`), replay, and 1-step rollback. |
 | `src/siri/self_improve/` | Anti-gaming claim metrics (`claim_eval.py`), budgeted GEPA (`gepa.py`), leakage-checked Reflexion memory (`memory.py`), two-stage provenance guardrail (`guardrails.py`), rejection sampling + critique self-distillation (`distillation.py`), 6-step ablation ladder (`ladder.py`), and fixed-budget recursive meta-evaluation (`recursive.py`). |
 | `src/siri/research/` | **Protocol 001** autonomous research allocator (`allocator.py`), durable `research_decisions` ledger, stratified network impact & 1-minute SLA rollback (`network_impact.py`), judge meta-validation (`judge_meta.py`), joint M2 distillation (`researcher_distill.py`), **matched adapter-producing M0-vs-M2 recursion** (`recursive_m0_m1.py`), and idle-gated **`AutonomousResearchDaemon`** (`daemon.py`). |
-| `src/siri/eval/` | Pairwise blind evaluation, Brier/ECE calibration, abstention & fabrication tracking, multi-attribute cross-transfer matrix, **156-item 4-suite cross-generalization & cross-model replication harness** (`multi_suite.py`), and **bit-for-bit raw-prediction replay exporter/verifier** (`replay_package.py`). |
+| `src/siri/eval/` | Pairwise blind evaluation, Brier/ECE calibration, abstention & fabrication tracking, multi-attribute cross-transfer matrix, **156-item 4-suite cross-generalization & cross-model replication harness** (`multi_suite.py`), **bit-for-bit raw-prediction replay exporter/verifier** (`replay_package.py`), temporal verification (`temporal.py`), and full-panel sensor/episode replay (`episode_csv.py`, `hydraulic.py`, `activity_replay.py`). |
 | `src/siri/inference/` | Pluggable open-weight backends: native Apple Silicon **`MLXBackend`** (`mlx.py`), **Ollama**, **OpenAI-compatible / llama.cpp**, and explicit **Mock** backend. |
 | `src/siri/specialization/` | Zero-overlap SFT dataset builder, **279-pair 8-suite hard negatives** (`hard_negatives.py`), **pure-MLX RLVR/DPO & GRPO miner** (`rlvr_dpo.py`), **7B–14B teacher-to-edge distillation** (`teacher_distill.py`), **Byzantine-safe DiLoCo merger** (`diloco.py`), **time-aware TCO, Page-Hinkley drift & exact SVD/ASVD compression** (`compression.py`), **Top-K KL MLX distillation** (`logit_kl.py`), **Level-4 symbolic cascade** (`symbolic_cascade.py`), MLX/PEFT training runners, and `--resume-adapter-file` resumption. |
 | `src/siri/exchange/` | Non-custodial **SIRI Credits** & **Savings Accounts**, published physical-redemption catalog & guided negotiation FSM (`catalog.py`), blockchain-free `SignedCommitmentStore`, 4-tier `ExposureTierPolicy`, `ProvenExclusionRegistry`, 100%-backed `BilateralClearingChannel`, ~1 KB Merkle proofs, 0%-interest Shapley settlement, and DB-level UI conformance verifier (`ui_conformance.py`). |
-| `src/siri/observations/` | Cross-scale physical observation protocols and two-step pre-committed irrigation-pump bench trials (`commit-pump-prediction` / `reveal-pump-outcome`). |
+| `src/siri/observations/` | Cross-scale physical observation protocols, two-step pre-committed irrigation-pump bench trials (`commit-pump-prediction` / `reveal-pump-outcome`), Temporal State Estimation & Learning from Outcomes T01–T30 (`streams`, `features`, `state`, `forecast`, `claims`, `system_model`), and complete-panel order-invariant episode classification & trusted cycle ordering (`episodes.py`, `cycle_order.py`, `hydraulic.py`). |
 | `src/siri/economics/` | Community invention unit-economics break-even comparison, EVSI + Monte Carlo uncertainty modeling, and regional capacity planning. |
 | `src/siri/dev_agents/` | 8-role state-machine software engineering lifecycle and verification harness. |
 | `src/siri/storage/` | SQLAlchemy 2.0 ORM models and persistence layer supporting local SQLite (`data/siri.db`) and PostgreSQL (`DATABASE_URL`). |
@@ -203,6 +203,10 @@ uv run siri release reproduce-bundle artifacts/bundles/rel-siri-qwen25-15b-multi
 
 uv run siri observe commit-pump-prediction --trial-id bench-01 --meets-threshold --confidence 0.85 --sensor-db 69.2 --sensor-kpa 42.0
 uv run siri observe reveal-pump-outcome --trial-id bench-01 --measured-litres 1.18 --uncertainty-litres 0.02 --measurer-id owner-b-bench
+uv run siri observe temporal-verify
+uv run siri observe outcome-audit
+uv run siri observe episode-replay train.csv test.csv --manifest channels.json --out /tmp/episode-replay
+uv run siri observe hydraulic-replay hydraulic.zip --out /tmp/hydraulic-replay --shuffles 100
 ```
 
 ---
