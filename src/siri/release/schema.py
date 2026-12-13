@@ -32,6 +32,7 @@ class FrozenTestContract(BaseModel):
     max_latency_ms: float = Field(default=5000.0, gt=0.0)
     max_fabrication_count: int = Field(default=0, ge=0)
     mandatory_test_ids: list[str] = Field(default_factory=list)
+    panel_manifest: dict[str, object] | None = None
 
 
 class FrozenCandidate(BaseModel):
@@ -60,6 +61,7 @@ class ReleaseVerificationReport(BaseModel):
     fabrication_count: int = 0
     failed_mandatory_tests: list[str] = Field(default_factory=list)
     passed_all_criteria: bool = True
+    suite_results: list[dict[str, object]] = Field(default_factory=list)
 
 
 class ReleaseReplayResult(BaseModel):

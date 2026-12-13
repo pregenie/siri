@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
@@ -326,7 +327,10 @@ def test_two_owner_pilot_with_live_llm_backend_and_watt_meter(tmp_path: Path) ->
         assert "static_watt_meter" in pt.telemetry.energy_probe_sources
 
 
-def test_remote_wan_pilot_harness_signed_telemetry_and_manifest(tmp_path: Path) -> None:
+@pytest.mark.parametrize("metered", [False, True])
+def test_remote_wan_pilot_harness_signed_telemetry_and_manifest(
+    tmp_path: Path, metered: bool
+) -> None:
     db_url = f"sqlite:///{tmp_path / 'wan_pilot.db'}"
     node_app = create_node_app(database_url=db_url, require_pairing_for_remote=False)
 
@@ -390,7 +394,10 @@ def test_remote_wan_pilot_harness_signed_telemetry_and_manifest(tmp_path: Path) 
 
         try:
             signer = Ed25519KeyPair(key_id="wan-operator-test")
+            readings = iter([10.0, 12.0, 20.0, 25.0])
             report = run_remote_wan_pilot(
+                read_wall_wh=(lambda label, when: next(readings)) if metered else None,
+                wall_meter_id="test-meter" if metered else None,
                 coordinator_url="http://testserver",
                 client=PoolCoordinatorClient(coordinator_url="http://testserver", client=locked),
                 benchmarks_dir=Path("benchmarks"),
@@ -410,6 +417,10 @@ def test_remote_wan_pilot_harness_signed_telemetry_and_manifest(tmp_path: Path) 
             t_a.join(timeout=2.0)
             t_b.join(timeout=2.0)
 
+    if metered:
+        assert [stage.telemetry.energy_wh for stage in report.stages] == [2.0, 5.0]
+        signed = report.signed_summary_envelope.payload["stages"]
+        assert signed[1]["wall_meter_id"] == "test-meter" and signed[1]["end_wh"] == 25.0
     assert len(report.stages) == 2
     assert report.quarter_end_summary.completed_jobs == 2
     assert report.quarter_end_summary.total_per_job_human_approvals == 0

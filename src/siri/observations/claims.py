@@ -120,12 +120,24 @@ class TemporalClaimLedger:
 
     def __init__(self, journal_path: Path | None = None) -> None:
         self.journal_path = journal_path
+        self.snapshots: dict[str, dict[str, object]] = {}
         self.targets: dict[str, Target] = {}
         self.claims: dict[str, ClaimVersion] = {}
         self.references: dict[str, ReferenceVersion] = {}
         self.scores: dict[tuple[str, str, str], ScoreEvent] = {}
         if journal_path is not None and journal_path.exists():
             self._replay_journal(journal_path)
+
+    def pin(self, key: str, payload: dict[str, object]) -> None:
+        """Persist a versioned manifest or decision in the same append-only journal."""
+        if key in self.snapshots:
+            if self.snapshots[key] != payload:
+                raise ValueError("Conflicting frozen snapshot.")
+            return
+        self._append_journal(
+            "snapshot", {"id": key, "body": payload, "sha256": canonical_digest(payload)}
+        )
+        self.snapshots[key] = payload
 
     def _append_journal(self, kind: str, payload: dict[str, object]) -> None:
         if self.journal_path is None:
@@ -141,7 +153,11 @@ class TemporalClaimLedger:
             row = json.loads(line)
             k = row["kind"]
             p = row["payload"]
-            if k == "target":
+            if k == "snapshot":
+                if canonical_digest(p["body"]) != p["sha256"] or p["id"] in self.snapshots:
+                    raise ValueError("Invalid or duplicate snapshot.")
+                self.snapshots[p["id"]] = p["body"]
+            elif k == "target":
                 t = Target.model_validate(p)
                 self.targets[t.target_id] = t
             elif k == "claim":
@@ -172,7 +188,11 @@ class TemporalClaimLedger:
                 "target_end": as_utc(target.target_end),
             }
         )
+        if norm.target_start > norm.target_end:
+            raise ValueError("Inverted target interval.")
         if norm.target_id in self.targets:
+            if self.targets[norm.target_id] != norm:
+                raise ValueError("Conflicting target identity.")
             return self.targets[norm.target_id]
         self.targets[norm.target_id] = norm
         self._append_journal("target", norm.model_dump(mode="json"))
@@ -184,7 +204,9 @@ class TemporalClaimLedger:
             raise ValueError(f"Target '{claim.target_id}' is not registered.")
         if claim.claim_version_id in self.claims:
             existing = self.claims[claim.claim_version_id]
-            if existing.content_digest == claim.content_digest:
+            if existing.model_copy(update={"content_digest": ""}) == claim.model_copy(
+                update={"content_digest": ""}
+            ):
                 return existing
             raise ValueError(
                 f"Immutable claim violation: '{claim.claim_version_id}' already committed."
@@ -229,6 +251,37 @@ class TemporalClaimLedger:
         rev_u = as_utc(reference.revealed_at)
         meas_u = as_utc(reference.measured_at)
         norm_ref = reference.model_copy(update={"measured_at": meas_u, "revealed_at": rev_u})
+
+        prior = self.references.get(norm_ref.reference_version_id)
+        if prior is not None and prior != norm_ref:
+            raise ValueError("Conflicting immutable reference identity.")
+        if prior is not None and all(
+            (c.claim_version_id, prior.reference_version_id, target.scoring_contract_version)
+            in self.scores
+            for c in self.claims.values()
+            if c.target_id == target.target_id
+        ):
+            return []
+        if meas_u > rev_u:
+            raise ValueError("Reference measurement occurs after reveal.")
+        if norm_ref.supersedes_reference_id:
+            previous = self.references.get(norm_ref.supersedes_reference_id)
+            if (
+                not previous
+                or previous.target_id != target.target_id
+                or previous.revealed_at > rev_u
+                or not norm_ref.correction_reason
+                or previous.reference_version_id == norm_ref.reference_version_id
+                or any(
+                    r.supersedes_reference_id == previous.reference_version_id and r != norm_ref
+                    for r in self.references.values()
+                )
+            ):
+                raise ValueError("Invalid reference correction chain.")
+        elif prior is None and any(
+            r.target_id == target.target_id for r in self.references.values()
+        ):
+            raise ValueError("Use an explicit correction for an already revealed target.")
 
         # If superseding an older reference, mark old ScoreEvents superseded (never lose history!)
         if norm_ref.supersedes_reference_id is not None:

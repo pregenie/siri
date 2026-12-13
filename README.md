@@ -43,7 +43,7 @@
 Any third party can download and independently verify SIRI’s Apple M4 Pro empirical evidence bit-for-bit:
 
 1. **`siri-qwen25-15b-multi-suite-mlx-lora.tar.gz`** (`27.91 MiB`) — Promoted zero-regression 4-suite MLX LoRA adapter over `mlx-community/Qwen2.5-1.5B-Instruct-4bit` (Apache-2.0) with 3-family tree digests (`SHA-256`, `SHA3-256`, `BLAKE2b-256`).
-2. **`rel-siri-qwen25-15b-multi-suite-v1.bundle.json`** (`29.67 KiB`) — 4-key Hybrid-PQ (`Ed25519` + `Merkle-WOTS+`) + 3-family multi-hash signed release bundle (`bundle_sha256=d5f94d88a326b50d…`, `pq_and_3hash_all_ok=True`), ready for independent Owner B co-signing.
+2. **`rel-siri-qwen25-15b-multi-suite-v1.bundle.json`** (`29.67 KiB`) — 4-key Hybrid-PQ (`Ed25519` + `Merkle-WOTS+`) + 3-family multi-hash signed release bundle (`bundle_sha256=d5f94d88a326b50d…`, `pq_and_3hash_all_ok=True`), preserved for historical replay. Use the [v2 four-suite qualification procedure](docs/guides/FIELD_QUALIFICATION.md) for a promotion decision.
 3. **`siri_qwen25_15b_multi_suite_n156_replay.tar.gz`** (`17.12 KiB`) — Complete `manifest.json` + raw per-item `predictions.jsonl` across all 156 unseen held-out cases (`valid=True | checked=156 | correct=119/119 [75 non-abstention + 44 abstained = 76.28%] | fabs=0/0 | mismatches=[] | simulated=False`).
 4. **`matched_adapter_m0_vs_m2.json`** (`2.38 KiB`) — First live Apple M4 Pro matched adapter-producing recursive proof (identical checkpoint, 24-item `train_pool`, 80-iter LoRA recipe, bare hidden `meta_held_out`): Baseline **`58.3%`** → Parent `M0` (`31` calls): **`66.7%`** → Challenger `M2` (`25` calls): **`75.0%` (`+8.3 pp`, `0` fabrications, `0.0000` max stratum regression → `challenger_advanced`)**.
 5. **`SHA256SUMS.txt`** (`432 B`) — Cryptographic SHA-256 integrity sums for every asset.
@@ -191,18 +191,13 @@ uv run siri eval export-replay-package --backend mlx --model-ref mlx-community/Q
 
 ### 5. Live Cross-Device LLM Workers, WAN Pilot, P2P Reproduction & Physical Bench Trials
 
+Use the [field qualification guide](docs/guides/FIELD_QUALIFICATION.md) for the signed v2 stages, measured network trials, calibrated pump evidence, observation-only sensor ledger, chronological evaluation and matched-budget search. Local drills leave the three external milestones open.
+
 ```bash
-uv run siri pool wan-pilot
-uv run siri pool worker --coordinator-url http://<DEV_A_IP>:8420 --owner-id owner-b --device-id dev-b-1
+# Single-machine rehearsal with real MLX workers
+uv run python scripts/rehearse_local_wan.py --claims 6 --adapter artifacts/adapters/siri-qwen25-15b-multi-suite-mlx-lora
 
-uv run siri release reproduce-bundle artifacts/bundles/rel-siri-qwen25-15b-multi-suite-v1.bundle.json \
-  --reproducer-id owner-b \
-  --peer-url http://<DEV_A_IP>:8420 \
-  --out-bundle rel-cycle2-reproduced.bundle.json \
-  --import --auto-evolve
-
-uv run siri observe commit-pump-prediction --trial-id bench-01 --meets-threshold --confidence 0.85 --sensor-db 69.2 --sensor-kpa 42.0
-uv run siri observe reveal-pump-outcome --trial-id bench-01 --measured-litres 1.18 --uncertainty-litres 0.02 --measurer-id owner-b-bench
+# Local verification and historical replay
 uv run siri observe temporal-verify
 uv run siri observe outcome-audit
 uv run siri observe episode-replay train.csv test.csv --manifest channels.json --out /tmp/episode-replay
@@ -214,6 +209,6 @@ uv run siri observe hydraulic-replay hydraulic.zip --out /tmp/hydraulic-replay -
 ## Honest Epistemic Boundaries & Track 5 Field Milestones (Remaining 5% of Alpha 1)
 
 Per [`docs/methodology.md`](docs/methodology.md), verified local hardware runs, drills, bit-for-bit replay audits, and the public GitHub Release `v0.1.0-alpha1-replay` (Tracks 1–4 at 100%, Track 5 at 75%) are strictly distinguished from external physical field execution:
-1. **Independent 2nd-owner P2P reproduction → Cycle 2:** Run `siri release reproduce-bundle --import --auto-evolve` on a physically separate owner’s machine to populate `reproduction_envelope` and complete live Cycle 1 → Cycle 2 promotion.
+1. **Independent 2nd-owner P2P reproduction → Cycle 2:** Have a separate owner reproduce the independently evaluated v2 bundle. Check the signed decision, baseline change, rollback and use in Cycle 2.
 2. **Live physically separate multi-machine WAN/LAN LLM + wall watt-meter run:** Execute `siri pool wan-pilot` across physically separate machines running real open-weight LLM inference with a hardware watt-meter attached.
 3. **Physical irrigation-pump bench readings:** Record real physical pump measurements through the two-step `commit-pump-prediction` / `reveal-pump-outcome` workflow.

@@ -209,6 +209,17 @@ class PhysicalTrialController:
             )
 
         commit_utc = as_utc(prediction.committed_at)
+        if any(o.field_capture for o in observations) and not all(
+            o.field_capture
+            and o.calibration_status == "calibrated"
+            and o.calibration_certificate
+            and o.instrument_id
+            and o.contributor_id
+            for o in observations
+        ):
+            raise ValueError(
+                "Field observations require calibrated instrument identities and records."
+            )
         seen_ids: set[str] = set()
         obs_by_id: dict[str, PhysicalObservation] = {}
         for obs in observations:
@@ -303,6 +314,33 @@ class PhysicalTrialController:
             observations = [
                 PhysicalObservation.model_validate(item) for item in rec.observations_json
             ]
+            field_capture = any(o.field_capture for o in observations)
+            if field_capture or outcome.measured_at or outcome.collection_started_at:
+                if (
+                    not outcome.measured_at
+                    or not outcome.collection_started_at
+                    or not outcome.measured_at.tzinfo
+                    or not outcome.collection_started_at.tzinfo
+                ):
+                    raise ValueError("Record both collection start and measurement time.")
+                start = as_utc(outcome.collection_started_at)
+                end = as_utc(outcome.measured_at)
+                if (
+                    not as_utc(rec.committed_at) <= start < end <= as_utc(outcome.revealed_at)
+                    or (end - start).total_seconds() != 30
+                ):
+                    raise ValueError(
+                        "A 30-second collection must follow commitment and precede reveal."
+                    )
+            if field_capture and (
+                not outcome.calibration_certificate
+                or not outcome.contributor_id
+                or not outcome.instrument_id
+                or outcome.instrument_id in {o.instrument_id for o in observations}
+                or outcome.calibration_certificate
+                in {o.calibration_certificate for o in observations}
+            ):
+                raise ValueError("Independent calibrated reference instrumentation required.")
             obs_contributors = {o.contributor_id for o in observations}
             if require_independent_contributor and outcome.contributor_id in obs_contributors:
                 raise PermissionError(
@@ -352,6 +390,11 @@ class PhysicalTrialController:
             rec.measured_value = conv_val
             rec.measured_uncertainty = conv_unc
             rec.outcome_status = status
+            rec.audit_json = {
+                **rec.audit_json,
+                "outcome": outcome.model_dump(mode="json"),
+                "field_capture": field_capture,
+            }
             rec.brier_score = brier
             session.commit()
 

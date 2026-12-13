@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import math
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -50,6 +51,12 @@ class WanPilotStageResult(BaseModel):
     observed_compute_owners: list[str] = Field(default_factory=list)
     observed_verifier_owners: list[str] = Field(default_factory=list)
     telemetry: PoolJobTelemetry
+    backends: list[str] = Field(default_factory=list)
+    model_refs: list[str] = Field(default_factory=list)
+    energy_source: str = "unknown"
+    wall_meter_id: str | None = None
+    start_wh: float | None = None
+    end_wh: float | None = None
 
 
 class WanPilotReport(BaseModel):
@@ -180,6 +187,10 @@ def run_remote_wan_pilot(
     stage_timeout_s: float = 300.0,
     poll_interval_s: float = 0.5,
     energy_wh_override: float | None = None,
+    stage_energy_wh: dict[str, float] | None = None,
+    wall_meter_id: str | None = None,
+    read_wall_wh: Callable[[str, str], float] | None = None,
+    single_machine: bool = False,
     hosting_cost_usd: float | None = None,
     electricity_cost_usd: float | None = None,
     signer_keypair: Ed25519KeyPair | None = None,
@@ -190,6 +201,23 @@ def run_remote_wan_pilot(
     if not stage_labels:
         raise ValueError("At least one stage label is required for run_remote_wan_pilot.")
 
+    if len(set(stage_labels)) != len(stage_labels) or any(
+        not x.strip() or x != x.strip() for x in stage_labels
+    ):
+        raise ValueError("Declare unique nonempty stage labels.")
+    if sum(x is not None for x in (energy_wh_override, stage_energy_wh, read_wall_wh)) > 1:
+        raise ValueError("Choose one energy source.")
+    if energy_wh_override is not None:
+        if len(stage_labels) != 1:
+            raise ValueError("An aggregate Wh reading cannot measure multiple stages.")
+        stage_energy_wh = {stage_labels[0]: energy_wh_override}
+    if stage_energy_wh is not None and (
+        set(stage_energy_wh) != set(stage_labels)
+        or any(not math.isfinite(wh) or wh < 0 for wh in stage_energy_wh.values())
+    ):
+        raise ValueError("Supply one finite nonnegative Wh measurement per stage.")
+    if read_wall_wh and not wall_meter_id:
+        raise ValueError("Meter identity required.")
     audit = audit_pilot_dataset(benchmarks_dir, suite=suite)
     if not audit.passed:
         raise ValueError(f"Pilot dataset audit failed for '{suite}': {audit.model_dump()}")
@@ -246,6 +274,9 @@ def run_remote_wan_pilot(
                 required_memory_gb=required_memory_gb,
             )
 
+            start_wh = read_wall_wh(label, "start") if read_wall_wh else None
+            if start_wh is not None and (not math.isfinite(start_wh) or start_wh < 0):
+                raise ValueError("Invalid start Wh.")
             coord.submit_job(
                 job_id=job_id,
                 submitter_id=submitter_id,
@@ -278,14 +309,22 @@ def run_remote_wan_pilot(
                     )
                 time.sleep(poll_interval_s)
 
+            end_wh = read_wall_wh(label, "end") if read_wall_wh else None
             export = coord.export_job(job_id)
             devices = coord.list_devices()
             bytes_sent = max(0, coord.total_bytes_sent - sent_before)
             bytes_recv = max(0, coord.total_bytes_received - recv_before)
 
-            stage_energy_override: float | None = None
-            if energy_wh_override is not None:
-                stage_energy_override = round(energy_wh_override / len(stage_labels), 6)
+            stage_energy_override = stage_energy_wh[label] if stage_energy_wh else None
+            if start_wh is not None and end_wh is not None:
+                if not math.isfinite(end_wh) or end_wh < start_wh:
+                    raise ValueError("Invalid, reset or non-monotone wall meter.")
+                stage_energy_override = end_wh - start_wh
+            results = [
+                u.accepted_result or u.submitted_result or {}
+                for u in export.units
+                if u.state == "Verified"
+            ]
 
             meas = ResourceMeasurements(
                 bytes_sent=bytes_sent,
@@ -302,6 +341,20 @@ def run_remote_wan_pilot(
             stage_results.append(
                 WanPilotStageResult(
                     label=label,
+                    backends=sorted({str(r.get("backend_name", "unreported")) for r in results}),
+                    model_refs=sorted({str(r.get("model_ref", "unreported")) for r in results}),
+                    energy_source=(
+                        "wall_meter"
+                        if read_wall_wh
+                        else "operator_wh"
+                        if stage_energy_override is not None
+                        else "worker_probe"
+                        if tele.energy_wh is not None
+                        else "unknown"
+                    ),
+                    start_wh=start_wh,
+                    end_wh=end_wh,
+                    wall_meter_id=wall_meter_id,
                     job_id=job_id,
                     observed_compute_workers=len(tele.compute_devices),
                     observed_verifier_workers=len(tele.verifier_devices),
@@ -331,7 +384,10 @@ def run_remote_wan_pilot(
     )
     scaling_md = render_scaling_report_markdown(scaling_report)
 
+    scope = "single_machine_rehearsal" if single_machine else "physical_separation_unverified"
     summary_payload: dict[str, Any] = {
+        "scope": scope,
+        "stages": [stage.model_dump(mode="json") for stage in stage_results],
         "coordinator_url": coordinator_url,
         "suite": suite,
         "workload_version": wl_version,
@@ -377,7 +433,7 @@ def run_remote_wan_pilot(
         manifest_sha256=manifest_sha,
         artifact_dir=out_dir_str,
         notes=[
-            "Executed against live HTTP coordinator with remote enrolled PoolWorker nodes.",
+            scope,
             (
                 "Energy Wh auto-aggregated from worker hardware probes when all verified units "
                 "reported measured readings; otherwise recorded honestly as 'unknown'."
@@ -389,9 +445,9 @@ def run_remote_wan_pilot(
     if out_dir_str is not None:
         nl = chr(10)
         out_p = Path(out_dir_str)
-        report_json = json.dumps(
-            {"created_at": utc_now().isoformat(), **report.model_dump()}, indent=2
-        ) + nl
+        report_json = (
+            json.dumps({"created_at": utc_now().isoformat(), **report.model_dump()}, indent=2) + nl
+        )
         summary_json = json.dumps(signed_env.model_dump(), indent=2) + nl
         md_text = scaling_md + nl
 

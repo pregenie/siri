@@ -52,6 +52,8 @@ class PhysicalObservation(BaseModel):
     # 4. How reliable is it?
     calibration_status: CalibrationStatus = "unknown"
     calibration_bias_group: str | None = None
+    calibration_certificate: str | None = None
+    field_capture: bool = False
     noise_floor: float | None = None
     saturated: bool = False
     has_gaps: bool = False
@@ -91,6 +93,9 @@ class PhysicalOutcomeReading(BaseModel):
     instrument_id: str
     contributor_id: str
     revealed_at: datetime
+    collection_started_at: datetime | None = None
+    measured_at: datetime | None = None
+    calibration_certificate: str | None = None
 
 
 class TrialEvaluation(BaseModel):

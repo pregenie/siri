@@ -65,7 +65,12 @@ class EpisodeClassifier:
 
     @classmethod
     def fit(
-        cls, stages: EpisodeBatch, labels: NDArray[np.int64], *, required_features: tuple[str, ...]
+        cls,
+        stages: EpisodeBatch,
+        labels: NDArray[np.int64],
+        *,
+        required_features: tuple[str, ...],
+        l2: float = 1.0,
     ) -> EpisodeClassifier:
         if stages.feature_names != required_features:
             raise ValueError(
@@ -81,8 +86,10 @@ class EpisodeClassifier:
         center, scale = rows.mean(0), rows.std(0)
         scale[scale < 1e-12] = 1.0
         design = np.column_stack((np.ones(len(y)), (rows - center) / scale))
-        # Newton iteration on summed logistic loss with unit L2 regularization.
-        reg = np.eye(design.shape[1])
+        # Keep the historical unit penalty unless an experiment explicitly changes it.
+        if not np.isfinite(l2) or l2 <= 0:
+            raise ValueError("Regularization must be positive and finite.")
+        reg = np.eye(design.shape[1]) * l2
         reg[0, 0] = 0.0
         weights = np.zeros(design.shape[1])
         for _ in range(80):

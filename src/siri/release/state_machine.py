@@ -199,7 +199,13 @@ class ReleaseController:
         candidate: FrozenCandidate,
         report: ReleaseVerificationReport,
     ) -> list[str]:
+        from siri.release.cross_suite import VERSION, validate_report
+
         failures: list[str] = []
+        if contract.contract_version == VERSION and not validate_report(contract, report):
+            failures.append("invalid_paired_panel")
+        if contract.contract_version == "cross-suite-4x-n156-v1" and report.role == "reproducer":
+            failures.append("legacy_unsigned_panel_requires_v2_refreeze")
         if report.candidate_version != candidate.candidate_version:
             failures.append("candidate_version_mismatch")
         if report.candidate_artifact_sha256 != candidate.artifact_sha256:
@@ -219,9 +225,7 @@ class ReleaseController:
                 f"insufficient_gain:{report.accuracy_delta}<{contract.min_accuracy_gain}"
             )
         if report.brier_delta > contract.max_brier_increase:
-            failures.append(
-                f"brier_regression:{report.brier_delta}>{contract.max_brier_increase}"
-            )
+            failures.append(f"brier_regression:{report.brier_delta}>{contract.max_brier_increase}")
         if report.max_observed_domain_regression > contract.max_domain_regression:
             failures.append(
                 f"domain_regression:{report.max_observed_domain_regression}"
@@ -339,8 +343,7 @@ class ReleaseController:
             elif disagreement:
                 rec.state = "Inconclusive"
                 rec.decision_rationale = (
-                    "Verifier and reproducer reports disagreed beyond tolerance; "
-                    "baseline retained."
+                    "Verifier and reproducer reports disagreed beyond tolerance; baseline retained."
                 )
                 self._log(
                     session,
@@ -400,6 +403,8 @@ class ReleaseController:
                 )
                 session.add(baseline)
 
+            if baseline.current_version != rec.baseline_version:
+                raise PermissionError("Accepted baseline changed since tests were frozen.")
             old_version = baseline.current_version
             baseline.previous_version = old_version
             baseline.current_version = candidate.candidate_version
@@ -475,6 +480,8 @@ class ReleaseController:
                 )
                 session.add(baseline)
 
+            if baseline.current_version != rec.baseline_version:
+                raise PermissionError("Accepted baseline changed since tests were frozen.")
             old_version = baseline.current_version
             baseline.previous_version = old_version
             baseline.current_version = candidate.candidate_version

@@ -2417,9 +2417,12 @@ def pool_wan_pilot(
             help="Pause and wait for Enter between stages so operators can add/remove machines.",
         ),
     ] = False,
+    single_machine: bool = False,
+    wall_meter_id: str | None = None,
+    stage_energy_file: Path | None = None,
     energy_wh: Annotated[
         float | None,
-        typer.Option(help="Optional external wall watt-meter total Wh override across stages."),
+        typer.Option(help="Single-stage wall meter Wh. Use --wall-meter-id for live readings."),
     ] = None,
     hosting_cost_usd: Annotated[
         float | None, typer.Option(help="Optional measured relay/hosting cost (USD).")
@@ -2447,6 +2450,9 @@ def pool_wan_pilot(
         else None
     )
 
+    def read_wh(label: str, when: str) -> float:
+        return float(typer.prompt(f"{label} {when} cumulative wall Wh", type=float))
+
     report = run_remote_wan_pilot(
         coordinator_url=coordinator_url,
         auth_token=auth_token,
@@ -2461,6 +2467,10 @@ def pool_wan_pilot(
         stage_timeout_s=stage_timeout_s,
         poll_interval_s=poll_interval_s,
         energy_wh_override=energy_wh,
+        single_machine=single_machine,
+        wall_meter_id=wall_meter_id,
+        read_wall_wh=read_wh if wall_meter_id else None,
+        stage_energy_wh=json.loads(stage_energy_file.read_text()) if stage_energy_file else None,
         hosting_cost_usd=hosting_cost_usd,
         electricity_cost_usd=electricity_cost_usd,
         signer_keypair=Ed25519KeyPair(key_id=signer_id),
@@ -2817,6 +2827,23 @@ def release_verify_bundle(
         raise typer.Exit(code=1)
 
 
+@release_app.command("panel-stage")
+def release_panel_stage(
+    source: Path, output: Path, actor: str, adapter_dir: Path | None = None
+) -> None:
+    """Perform one action on the signed four-suite release. Never replace prior evidence."""
+    from siri.release.cross_suite import advance_panel
+
+    stage = advance_panel(
+        source=source,
+        output=output,
+        actor=actor,
+        benchmarks=get_settings().benchmarks_dir,
+        adapter_dir=adapter_dir,
+    )
+    console.print(f"{stage} saved to {output}")
+
+
 @release_app.command("reproduce-bundle")
 def release_reproduce_bundle(
     bundle_path: Annotated[Path, typer.Argument(help="Owner A's Evaluated bundle JSON path.")],
@@ -2865,6 +2892,28 @@ def release_reproduce_bundle(
 
     settings = get_settings()
     bundle = load_release_bundle(bundle_path)
+    if out_bundle.exists():
+        raise typer.BadParameter("Use a new output path. Signed evidence cannot be overwritten.")
+    if bundle.test_contract_envelope and str(
+        bundle.test_contract_envelope.payload["contract"]["contract_version"]
+    ).startswith("cross-suite-"):
+        if (
+            backend != "mlx"
+            or protocol != Path("configs/protocols/claim_control.yaml")
+            or suite != "claim_verification_v1"
+        ):
+            raise typer.BadParameter(
+                "Frozen panel requires MLX and the four default suites and prompts."
+            )
+        if bundle.test_contract_envelope.payload["contract"]["contract_version"] == (
+            "cross-suite-4x-n156-v1"
+        ):
+            console.print(
+                "[yellow]Historical replay only. The signed v1 dataset label cannot authorize "
+                "promotion. Use release panel-stage to start a v2 contract.[/yellow]"
+            )
+        if auto_evolve and (not peer_url or not import_bundle):
+            raise typer.BadParameter("Panel promotion requires --peer-url and --import.")
     ctrl_proto = load_protocol(protocol)
     reproducer_kp = Ed25519KeyPair(key_id=reproducer_id)
     base_be = create_backend(backend, settings=settings, base_url=base_url)
@@ -2922,18 +2971,94 @@ def release_reproduce_bundle(
         )
 
 
+@research_app.command("compare-search")
+def research_compare_search(
+    train: Path,
+    test: Path,
+    manifest: Path,
+    archive: Path = Path("artifacts/search_trials"),
+    budget: int = 5,
+    seed: int = 42,
+) -> None:
+    """Compare equal-budget grid and seeded searches on an unopened final task."""
+    from siri.research.matched_search import compare_search
+
+    console.print_json(
+        data=compare_search(train, test, manifest, archive, budget=budget, seed=seed)
+    )
+
+
+@observe_app.command("calibrate")
+def observe_calibrate(evidence: Path, output: Path) -> None:
+    """Fit a new, separate calibration from known-state independent time/value pairs."""
+    from siri.observations.calibration import CalibrationEvidence, fit_calibration
+
+    view = fit_calibration(CalibrationEvidence.model_validate_json(evidence.read_bytes()))
+    with output.open("x", encoding="utf-8") as fp:
+        fp.write(view.model_dump_json(indent=2) + "\n")
+    console.print(view.version)
+
+
+@observe_app.command("panel-freeze")
+def observe_panel_freeze(train: Path, manifest: Path, journal: Path) -> None:
+    """Bind the training CSV, channels, calibration and trial enrollment in a local journal."""
+    from siri.observations.panel import SensorManifest, freeze_panel
+    from siri.observations.streams import canonical_digest
+
+    v = freeze_panel(train, SensorManifest.model_validate_json(manifest.read_bytes()), journal)
+    console.print(canonical_digest(v.model_dump(mode="json")))
+
+
+@observe_app.command("panel-commit")
+def observe_panel_commit(journal: Path, episode: Path) -> None:
+    """Commit a full-panel decision without revealing any reference."""
+    from siri.observations.panel import EpisodeManifest, SensorTrial
+
+    d = SensorTrial(journal).commit(EpisodeManifest.model_validate_json(episode.read_bytes()))
+    console.print_json(data=d.model_dump(mode="json", exclude={"episode"}))
+
+
+@observe_app.command("panel-reveal")
+def observe_panel_reveal(journal: Path, reference: Path) -> None:
+    """Score an independent reference or an explicit correction."""
+    from siri.observations.claims import ReferenceVersion
+    from siri.observations.panel import SensorTrial
+
+    r = SensorTrial(journal).reveal(ReferenceVersion.model_validate_json(reference.read_bytes()))
+    console.print_json(data=r.model_dump(mode="json"))
+
+
+@observe_app.command("panel-report")
+def observe_panel_report(journal: Path) -> None:
+    """Assess enrolled coverage, paired results and observation-only release status."""
+    from siri.observations.panel import SensorTrial
+
+    console.print_json(data=SensorTrial(journal).report().model_dump(mode="json"))
+
+
+@observe_app.command("forward-replay")
+def observe_forward_replay(
+    csv_file: Path, windows: Path, manifest: Path, gap_seconds: float
+) -> None:
+    """Expand chronological training windows, purging overlaps and late labels."""
+    from siri.eval.chronology import replay
+
+    console.print_json(data=replay(csv_file, windows, manifest, timedelta(seconds=gap_seconds)))
+
+
 @observe_app.command("episode-replay")
 def observe_episode_replay(
     train: Annotated[Path, typer.Argument(exists=True, dir_okay=False, readable=True)],
     test: Annotated[Path, typer.Argument(exists=True, dir_okay=False, readable=True)],
     manifest: Annotated[Path, typer.Option(exists=True, dir_okay=False, readable=True)],
     out: Annotated[Path, typer.Option(help="Directory for episodes.csv and summary.json.")],
+    quarantine: bool = False,
 ) -> None:
     """Fit a binary model and score independent numeric episodes from two CSV files."""
     from siri.eval.episode_csv import run_episode_csv
 
     try:
-        result = run_episode_csv(train, test, out, manifest)
+        result = run_episode_csv(train, test, out, manifest, quarantine=quarantine)
     except (OSError, ValueError) as e:
         raise typer.BadParameter(str(e)) from e
     console.print_json(data=result)
@@ -3198,20 +3323,40 @@ def observe_commit_pump_prediction(
     sensor_db: Annotated[float, typer.Option(help="Phone microphone acoustic reading (dB SPL).")],
     sensor_kpa: Annotated[float, typer.Option(help="Outlet pressure gauge reading (kPa).")],
     site_id: Annotated[str, typer.Option(help="Physical bench site identifier.")] = "bench-pad-1",
-    model_id: Annotated[str, typer.Option(help="Predictor model or operator ID.")] = (
-        "gemma4-e2b-physical-v1"
-    ),
+    model_id: Annotated[str, typer.Option(help="Predictor model or operator ID.")] = "operator",
     sensor_contributor: Annotated[
         str, typer.Option(help="Owner/contributor who recorded pre-reveal sensors.")
     ] = "owner-a-sensors",
     threshold_litres: Annotated[float, typer.Option(help="Delivery threshold in litres.")] = 1.0,
-    reasoning: Annotated[str, typer.Option(help="Concise pre-reveal rationale.")] = (
-        "Acoustic motor signature and outlet pressure indicate steady delivery."
-    ),
+    reasoning: str = "",
+    field: bool = False,
+    sampled_at: str | None = None,
+    available_at: str | None = None,
+    mic_id: str = "phone-mic",
+    gauge_id: str = "outlet-pressure-gauge",
+    mic_certificate: str | None = None,
+    gauge_certificate: str | None = None,
 ) -> None:
     """Step 1 of a real physical bench trial: pre-commit prediction BEFORE measuring volume."""
     settings = get_settings()
     t0 = datetime.now(tz=UTC)
+    if field and not (
+        sampled_at
+        and available_at
+        and mic_certificate
+        and gauge_certificate
+        and sensor_contributor != "owner-a-sensors"
+        and gauge_id != mic_id
+    ):
+        raise typer.BadParameter(
+            "Field mode needs sample and availability times, contributor and calibration records."
+        )
+    sample = datetime.fromisoformat(sampled_at) if sampled_at else t0
+    available = datetime.fromisoformat(available_at) if available_at else t0
+    if not sample.tzinfo or not available.tzinfo or not sample <= available <= t0:
+        raise typer.BadParameter("Use timezone-aware sample <= available <= now.")
+    if not field:
+        console.print("Rehearsal only. Field instrumentation unverified.")
     observations = [
         PhysicalObservation(
             observation_id=f"{trial_id}-audio",
@@ -3219,18 +3364,18 @@ def observe_commit_pump_prediction(
             quantity="acoustic_pressure",
             value=sensor_db,
             unit="dB_SPL",
-            instrument_id="phone-mic",
+            instrument_id=mic_id,
+            field_capture=field,
+            calibration_certificate=mic_certificate,
             instrument_method="MEMS_microphone",
             reading_kind="direct",
             coordinate_frame="pump_pad_local",
             sensor_position=(0.2, 0.0, 0.5),
             observed_target="pump_motor_housing",
-            sample_start=t0,
-            sample_end=t0 + timedelta(seconds=30),
-            available_at=t0 + timedelta(seconds=30.5),
-            sampling_rate_hz=16000.0,
-            duration_s=30.0,
-            calibration_status="unknown",
+            sample_start=sample,
+            sample_end=sample,
+            available_at=available,
+            calibration_status="calibrated" if mic_certificate else "unknown",
             origin_source_id=f"{sensor_contributor}-mic",
             contributor_id=sensor_contributor,
         ),
@@ -3240,17 +3385,18 @@ def observe_commit_pump_prediction(
             quantity="fluid_pressure",
             value=sensor_kpa,
             unit="kPa",
-            instrument_id="outlet-pressure-gauge",
+            instrument_id=gauge_id,
+            field_capture=field,
+            calibration_certificate=gauge_certificate,
             instrument_method="piezoresistive_gauge",
             reading_kind="direct",
             coordinate_frame="pump_pad_local",
             sensor_position=(0.0, 0.5, 0.2),
             observed_target="outlet_pipe",
-            sample_start=t0,
-            sample_end=t0 + timedelta(seconds=30),
-            available_at=t0 + timedelta(seconds=30.5),
-            duration_s=30.0,
-            calibration_status="calibrated",
+            sample_start=sample,
+            sample_end=sample,
+            available_at=available,
+            calibration_status="calibrated" if gauge_certificate else "unknown",
             origin_source_id=f"{sensor_contributor}-gauge",
             contributor_id=sensor_contributor,
         ),
@@ -3260,7 +3406,7 @@ def observe_commit_pump_prediction(
         meets_threshold=meets_threshold,
         confidence=confidence,
         cited_observation_ids=[o.observation_id for o in observations],
-        committed_at=t0 + timedelta(seconds=31),
+        committed_at=t0,
         reasoning=reasoning,
     )
     ctrl = PhysicalTrialController(settings.resolved_database_url())
@@ -3285,23 +3431,36 @@ def observe_reveal_pump_outcome(
     trial_id: Annotated[str, typer.Option(help="Previously pre-committed trial ID.")],
     measured_litres: Annotated[float, typer.Option(help="Graduated container reading (L).")],
     uncertainty_litres: Annotated[
-        float, typer.Option(help="Measurement uncertainty (+/- L).")
-    ] = 0.02,
+        float | None, typer.Option(help="Measured uncertainty (+/- L).")
+    ] = None,
     measurer_id: Annotated[
         str,
         typer.Option(help="Independent measurer ID (must differ from sensor contributor)."),
     ] = "owner-b-bench",
+    collection_started_at: str | None = None,
+    measured_at: str | None = None,
+    reference_id: str = "graduated-container-2L",
+    reference_certificate: str | None = None,
 ) -> None:
     """Step 2 of a real physical bench trial: reveal graduated container volume & score Brier."""
     settings = get_settings()
     ctrl = PhysicalTrialController(settings.resolved_database_url())
+    if reference_certificate and uncertainty_litres is None:
+        raise typer.BadParameter("Field reference requires measured uncertainty.")
+    if reference_certificate and measurer_id == "owner-b-bench":
+        raise typer.BadParameter("Supply the independent measurer ID.")
     outcome = PhysicalOutcomeReading(
         measured_value=measured_litres,
-        uncertainty=uncertainty_litres,
+        uncertainty=uncertainty_litres if uncertainty_litres is not None else 0.02,
         unit="L",
-        instrument_id="graduated-container-2L",
+        instrument_id=reference_id,
+        calibration_certificate=reference_certificate,
+        collection_started_at=datetime.fromisoformat(collection_started_at)
+        if collection_started_at
+        else None,
+        measured_at=datetime.fromisoformat(measured_at) if measured_at else None,
         contributor_id=measurer_id,
-        revealed_at=datetime.now(tz=UTC) + timedelta(seconds=60),
+        revealed_at=datetime.now(tz=UTC),
     )
     ev = ctrl.reveal_outcome(trial_id=trial_id, outcome=outcome)
     console.print(

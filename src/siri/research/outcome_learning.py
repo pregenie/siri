@@ -320,10 +320,21 @@ class OutcomeLearningLoop:
         """Pull resolved high-loss live outcomes from TemporalClaimLedger to guide research."""
         added = 0
         seen_ids = {str(item["score_event_id"]) for item in self.matured_failure_summaries}
-        for ev in claim_ledger.active_scores():
+        active = claim_ledger.active_scores()
+        eligible = {
+            ev.score_event_id
+            for ev in active
+            if ev.outcome_status == "resolved"
+            and ev.brier_loss is not None
+            and ev.brier_loss >= high_loss_threshold
+        }
+        self.matured_failure_summaries = [
+            row for row in self.matured_failure_summaries if row["score_event_id"] in eligible
+        ]
+        for ev in active:
             if ev.score_event_id in seen_ids:
                 continue
-            if ev.outcome_status == "resolved" and (ev.brier_loss or 0.0) >= high_loss_threshold:
+            if ev.score_event_id in eligible:
                 self.matured_failure_summaries.append(
                     {
                         "score_event_id": ev.score_event_id,

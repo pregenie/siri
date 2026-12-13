@@ -15,7 +15,9 @@ from siri.observations.episodes import EpisodeBatch, EpisodeClassifier
 HEADER = ("episode_id", "group_id", "segment_id", "label", "supported")
 
 
-def _load_csv(path: Path) -> tuple[EpisodeBatch, list[str], set[str], NDArray[np.int64]]:
+def _load_csv(
+    path: Path, *, quarantine: bool = False, group_index: dict[str, str] | None = None
+) -> tuple[EpisodeBatch, list[str], set[str], NDArray[np.int64]]:
     segments: dict[str, dict[str, tuple[bool, list[float]]]] = {}
     meta: dict[str, tuple[str, int]] = {}
     with path.open(newline="", encoding="utf-8-sig") as fp:
@@ -38,7 +40,12 @@ def _load_csv(path: Path) -> tuple[EpisodeBatch, list[str], set[str], NDArray[np
             bucket = segments.setdefault(episode, {})
             if part in bucket:
                 raise ValueError(f"Duplicate segment {part} for episode {episode}.")
-            bucket[part] = (valid == "1", [float(v) for v in values[5:]])
+            if group_index is not None:
+                group_index[episode] = group
+            readings = [
+                float(v) if v.strip() or not quarantine else float("nan") for v in values[5:]
+            ]
+            bucket[part] = (valid == "1", readings)
     if not segments:
         raise ValueError("Empty episode file.")
     ids = sorted(segments)
@@ -52,7 +59,9 @@ def _load_csv(path: Path) -> tuple[EpisodeBatch, list[str], set[str], NDArray[np
     return EpisodeBatch(x, mask, header[5:]), ids, {g for g, _ in meta.values()}, labels
 
 
-def run_episode_csv(train: Path, test: Path, out: Path, manifest: Path) -> dict[str, object]:
+def run_episode_csv(
+    train: Path, test: Path, out: Path, manifest: Path, *, quarantine: bool = False
+) -> dict[str, object]:
     """The split must be disjoint at both the episode and the declared group level."""
     panel = json.loads(manifest.read_text(encoding="utf-8"))
     if (
@@ -62,17 +71,30 @@ def run_episode_csv(train: Path, test: Path, out: Path, manifest: Path) -> dict[
     ):
         raise ValueError("A nonempty ordered JSON list of required input columns is required.")
     fit, fit_ids, fit_groups, y_fit = _load_csv(train)
-    hold, ids, test_groups, y = _load_csv(test)
+    hold, ids, test_groups, y = _load_csv(test, quarantine=quarantine)
     if set(fit_ids).intersection(ids) or fit_groups.intersection(test_groups):
         raise ValueError("Training and evaluation cannot share episode or group IDs.")
     if fit.feature_names != tuple(panel) or hold.feature_names != tuple(panel):
         raise ValueError("Both CSV files must match the complete frozen feature manifest.")
     model = EpisodeClassifier.fit(fit, y_fit, required_features=tuple(panel))
-    p = model.predict(hold)
+    eligible = (
+        np.flatnonzero(hold.supported.any(axis=1) & np.isfinite(hold.values).all(axis=(1, 2)))
+        if quarantine
+        else np.arange(len(ids))
+    )
+    p = model.predict(hold.take(eligible)) if len(eligible) else np.array([], dtype=float)
+    scores = dict(zip(eligible, p, strict=True))
+    original_y = y
+    y = y[eligible]
     alarm = p >= 0.5
     summary: dict[str, object] = {
         "status": "retrospective_research_only",
         "training_episodes": len(fit_ids),
+        "training_groups": len(fit_groups),
+        "missing_policy": "quarantine" if quarantine else "stop",
+        "coverage": len(eligible) / len(ids),
+        "scored": len(eligible),
+        "quarantined": [key for i, key in enumerate(ids) if i not in scores],
         "evaluation_episodes": len(ids),
         "features": list(model.feature_names),
         "center": model.center.tolist(),
@@ -85,15 +107,24 @@ def run_episode_csv(train: Path, test: Path, out: Path, manifest: Path) -> dict[
         "errors": int((alarm != y).sum()),
         "false_alarms": int((alarm & (y == 0)).sum()),
         "missed": int((~alarm & (y == 1)).sum()),
-        "brier": float(np.mean((p - y) ** 2)),
-        "accuracy": float(np.mean(alarm == y)),
+        "brier": float(np.mean((p - y) ** 2)) if len(p) else None,
+        "accuracy": float(np.mean(alarm == y)) if len(p) else None,
     }
     out.mkdir(parents=True, exist_ok=True)
     with (out / "episodes.csv").open("w", encoding="utf-8", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["episode_id", "label", "score", "prediction", "eligible_segments"])
         for i, key in enumerate(ids):
-            writer.writerow([key, y[i], p[i], int(alarm[i]), int(hold.supported[i].sum())])
+            value = scores.get(i)
+            writer.writerow(
+                [
+                    key,
+                    original_y[i],
+                    value,
+                    int(value >= 0.5) if value is not None else None,
+                    int(hold.supported[i].sum()),
+                ]
+            )
     (out / "summary.json").write_text(
         json.dumps(summary, indent=2, allow_nan=False) + "\n", encoding="utf-8"
     )

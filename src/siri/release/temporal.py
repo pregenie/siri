@@ -22,9 +22,7 @@ class TemporalReleaseContract(BaseModel):
     """Frozen temporal release thresholds declared BEFORE opening protected evaluation data."""
 
     contract_version: str = "temporal-release-v1.1"
-    mandatory_case_ids: list[str] = Field(
-        default_factory=lambda: list(MANDATORY_TEMPORAL_CASE_IDS)
-    )
+    mandatory_case_ids: list[str] = Field(default_factory=lambda: list(MANDATORY_TEMPORAL_CASE_IDS))
     min_gain_margin_delta: float = Field(default=0.0005, ge=0.0)
     max_stratum_regression: float = Field(default=0.0, ge=0.0)
     min_coverage_rate: float = Field(default=0.90, ge=0.0, le=1.0)
@@ -43,6 +41,12 @@ class TemporalCandidateReport(BaseModel):
     prospective_gain: float
     gain_lower_bound: float
     independent_group_count: int
+    # Episode selectors need development support separately from final evaluation support.
+    all_sensor: bool = False
+    training_groups: int | None = Field(default=None, ge=0)
+    training_group_ids: tuple[str, ...] = ()
+    evaluation_group_ids: tuple[str, ...] = ()
+    observation_only: bool = False
     candidate_coverage_rate: float
     stratum_regressions: dict[str, float] = Field(default_factory=dict)
     integrity_violations: list[str] = Field(default_factory=list)
@@ -90,9 +94,8 @@ def assess(
                 "proposal, preserved prior objective, and blocked self-approval."
             ],
         )
-    if (
-        report.evaluation_cohort_sha256
-        and report.evaluation_cohort_sha256 in set(c.spent_cohort_sha256s)
+    if report.evaluation_cohort_sha256 and report.evaluation_cohort_sha256 in set(
+        c.spent_cohort_sha256s
     ):
         return TemporalReleaseAssessment(
             decision="retain_incumbent",
@@ -151,6 +154,29 @@ def assess(
         )
 
     # 4. Support, uncertainty lower bound & independent reproduction checks
+    train, held = set(report.training_group_ids), set(report.evaluation_group_ids)
+    if (report.all_sensor or report.training_groups is not None or train or held) and (
+        report.training_groups is None
+        or report.training_groups < 3
+        or (report.all_sensor and (not train or not held or not report.evaluation_cohort_sha256))
+        or (train and len(train) != report.training_groups)
+        or (held and len(held) != report.independent_group_count)
+        or train.intersection(held)
+        or any(not g.strip() for g in train | held)
+    ):
+        return TemporalReleaseAssessment(
+            decision="inconclusive",
+            active_version=report.incumbent_id,
+            rollback_target=report.incumbent_id,
+            reasons=["Require three training groups and disjoint evaluation groups."],
+        )
+    if report.observation_only:
+        return TemporalReleaseAssessment(
+            decision="inconclusive",
+            active_version=report.incumbent_id,
+            rollback_target=report.incumbent_id,
+            reasons=["Observation-only evidence cannot promote."],
+        )
     if report.independent_group_count < c.min_independent_groups:
         return TemporalReleaseAssessment(
             decision="inconclusive",
