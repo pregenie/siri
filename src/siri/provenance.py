@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import os
 import platform
@@ -51,9 +52,39 @@ def get_git_provenance(repo_root: Path | None = None) -> dict[str, Any]:
         return {"git_sha": None, "git_dirty": None}
 
 
+def _windows_memory() -> tuple[int, int] | None:
+    """Read installed and available physical bytes from Windows MEMORYSTATUSEX."""
+
+    class MemoryStatus(ctypes.Structure):
+        _fields_ = [
+            ("length", ctypes.c_uint32),
+            ("load", ctypes.c_uint32),
+            ("total_physical", ctypes.c_uint64),
+            ("available_physical", ctypes.c_uint64),
+            ("total_page_file", ctypes.c_uint64),
+            ("available_page_file", ctypes.c_uint64),
+            ("total_virtual", ctypes.c_uint64),
+            ("available_virtual", ctypes.c_uint64),
+            ("available_extended_virtual", ctypes.c_uint64),
+        ]
+
+    status = MemoryStatus()
+    status.length = ctypes.sizeof(status)
+    try:
+        windows = getattr(ctypes, "windll", None)
+        if windows and windows.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            return int(status.total_physical), int(status.available_physical)
+    except (AttributeError, OSError):
+        return None
+    return None
+
+
 def _detect_memory_bytes() -> int | None:
-    """Best-effort total physical memory detection across macOS and Linux."""
+    """Best-effort total physical memory detection across supported desktop systems."""
     system = platform.system()
+    if system == "Windows":
+        memory = _windows_memory()
+        return memory[0] if memory else None
     if system == "Darwin":
         try:
             out = subprocess.check_output(
@@ -79,6 +110,9 @@ def _detect_memory_bytes() -> int | None:
 def _detect_available_memory_bytes() -> int | None:
     """Detect real currently available/reclaimable RAM (distinct from total installed RAM)."""
     system = platform.system()
+    if system == "Windows":
+        memory = _windows_memory()
+        return memory[1] if memory else None
     if system == "Linux":
         try:
             with Path("/proc/meminfo").open("r", encoding="utf-8") as handle:

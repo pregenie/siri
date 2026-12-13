@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import platform
 import re
 import shutil
 from pathlib import Path
@@ -11,11 +12,25 @@ from unittest.mock import Mock
 import pytest
 from fastapi.testclient import TestClient
 
+from siri import provenance
 from siri.live import WEB, setup_media
 from siri.live.schema import Sensor
+from siri.node.daemon import probe_live_host_conditions
 from siri.node.export_pwa import export_github_pages_pwa
 from siri.node.server import create_node_app
 from siri.observations.units import convert_measurement
+
+
+def test_windows_memory_and_unavailable_probe(monkeypatch: pytest.MonkeyPatch) -> None:
+    if platform.system() == "Windows":
+        measured = provenance._windows_memory()
+        assert measured is not None and 0 < measured[1] <= measured[0]
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    monkeypatch.setattr(provenance, "_windows_memory", lambda: (16 * 2**30, 3 * 2**30))
+    assert provenance.collect_hardware_profile()["memory_gb"] == 16
+    assert probe_live_host_conditions().available_ram_gb == 3
+    monkeypatch.setattr(provenance, "_windows_memory", lambda: None)
+    assert probe_live_host_conditions().available_ram_gb == 0
 
 
 def test_export_matches_published_assets(tmp_path: Path) -> None:

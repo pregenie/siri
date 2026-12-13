@@ -69,7 +69,7 @@ class DeviceConditionSnapshot(BaseModel):
     is_idle: bool = True
     is_plugged_in: bool = True
     is_on_wifi: bool = True
-    available_ram_gb: float = Field(gt=0.0)
+    available_ram_gb: float = Field(ge=0.0)  # Zero means no memory available to offer.
 
 
 class ModelTierSpec(BaseModel):

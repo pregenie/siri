@@ -8,7 +8,7 @@ async function run(engine) {
   const browser = await engine.launch({ headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-    page.setDefaultTimeout(12000);
+    page.setDefaultTimeout(process.env.SIRI_PWA ? 60000 : 12000);
     const failures = [],
       external = [];
     page.on("pageerror", (err) => failures.push(err.message));

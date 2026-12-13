@@ -423,6 +423,8 @@ class NodeOnboardingMachine:
 
             opt_in = OptInContract.model_validate(rec.opt_in_json)
             unmet: list[str] = []
+            if conditions.available_ram_gb <= 0:
+                unmet.append("memory_unavailable")
             if opt_in.only_when_idle and not conditions.is_idle:
                 unmet.append("device_in_use")
             if opt_in.only_when_plugged_in and not conditions.is_plugged_in:

@@ -285,6 +285,14 @@ def test_condition_gating_pause_withdraw_fastapi_and_cli(tmp_path: Path) -> None
     )
     assert paused.state == "Paused"
 
+    no_memory = machine.evaluate_conditions(
+        node_id="alice-mac",
+        conditions=DeviceConditionSnapshot(
+            is_idle=True, is_plugged_in=True, is_on_wifi=True, available_ram_gb=0.0
+        ),
+    )
+    assert no_memory.state == "Paused"
+
     resumed = machine.evaluate_conditions(
         node_id="alice-mac",
         conditions=DeviceConditionSnapshot(
