@@ -1,6 +1,18 @@
 # Real-Time Observation and Response Engine · v1 contract
 
-**Scope.** One owner, one local node process, multiple concurrent producers and viewers. A room names a subject such as `pump-1`. All local producers are trusted to choose the correct room and source. Rooms separate evidence and conversations within that trust boundary. This service offers advisory responses. It has no actuator, peer broadcast, autonomous command, training or model promotion authority.
+**Scope.** Live observations run in a standalone browser or in a local node process with multiple producers and viewers. A room names a subject such as `pump-1`. Rooms separate evidence and conversations within that trust boundary. The two stores are independent. SIRI offers advisory responses. It has no actuator, peer broadcast, autonomous command, training or model promotion authority.
+
+## Standalone browser
+
+Open [Live observations](https://pregenie.github.io/siri/live/) in a secure browser. The hosted PWA processes its own inputs without a Python node, a relay, a login or a second device. No pairing is implied by the room name. A compatible client needs JavaScript, IndexedDB and permission for the requested source. Offline models additionally need service workers, Cache Storage, WebAssembly SIMD and enough memory.
+
+- Each user-selected device has a separate start and stop action. Stop all, page hide and navigation stop acquisition and release listeners. Already submitted samples can finish. A page reload never resumes acquisition automatically.
+- Device adapters publish finite scalar values with a source, unit, session and sequence. One source has one unit per room. Missing hardware, denied access and null channels supply no evidence. Unsupported inputs are listed. A browser exposing an API may still lack the corresponding hardware.
+- Browser analysis keeps at most 64 scalar heads, the latest microphone and camera results, 50 activity entries, 32 conversation entries and three transcripts per room. IndexedDB commits a derived observation and its effects atomically. Raw audio, frames and comparison grids are volatile. **Clear room** deletes this room’s saved browser records. Browser storage can be evicted. Use one active tab per room.
+- Exact answers are labeled **Evidence**. Optional AI responses stream locally and are labeled separately. Predictions refer to numeric readings. They never authorize commands. Estimates, text recognition, labels and model interpretation may be wrong.
+- The PWA downloads its application shell from the host. Explicitly requested model packs come from jsDelivr and Hugging Face. Only the fixed public asset requests are sent. Content hashes and lengths are checked before caching. Inputs and prompts stay in the browser. Avoid sensitive room names as they can appear in navigation URLs.
+
+The following HTTP and WebSocket contract applies to the Python node. Its durable journal supports producer retries, conflicts and cursor replay. The browser uses its own bounded store and has no public ingestion endpoint.
 
 ## Wire contract
 
@@ -47,7 +59,7 @@ Recognition defaults to off. `GET /state` reports the installed recognizers, lat
 
 Only metadata, a SHA-256 digest of decoded bytes and derived views enter the journal. This includes potentially sensitive speech, scene labels and visible text in plaintext. Identical retries preserve the first result. Quarantine stores conflicting metadata and digests. The raw PCM, RGB and comparison grid are excluded from stored rows and model prompts. The operator controls any separate upstream recording.
 
-An audio view includes RMS and peak dBFS, clipping status, duration and optionally a spectral peak and tentative transcript. A video view includes brightness and, where supported, spatial change, tentative labels and OCR. Both may include a next-sample estimate, measured error and a linked follow-up question. Recognition status is `off`, `unavailable`, `skipped`, `failed`, `whisper-tiny.en` or `apple-vision`. No text is inferred from a failed recognizer.
+An audio view includes RMS and peak dBFS, clipping status, duration and optionally a spectral peak and tentative transcript. A video view includes brightness and, where supported, spatial change, tentative labels and OCR. Both may include a next-sample estimate, measured error and a linked follow-up question. Node recognition status is `off`, `unavailable`, `skipped`, `failed`, `whisper-tiny.en`, `tesseract-mobilenet` or `apple-vision`. No text is inferred from a failed recognizer.
 
 The live console requires a separate user action to start each device. **Ask by voice** is an explicit request to transcribe and submit one short question. Continuous capture treats all speech as reported information. OCR text is always evidence. Neither stream grants control privileges. Hiding or leaving the page stops capture. A submitted packet may finish processing after stop.
 

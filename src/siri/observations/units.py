@@ -58,6 +58,18 @@ _UNIT_DEFS: dict[str, UnitDefinition] = {
     # Acceleration (base: m/s2)
     "m/s2": UnitDefinition("m/s2", "acceleration", 1.0),
     "g": UnitDefinition("g", "acceleration", 9.80665),
+    # Device motion, position and environmental readings
+    "m": UnitDefinition("m", "length", 1.0),
+    "cm": UnitDefinition("cm", "length", 0.01),
+    "m/s": UnitDefinition("m/s", "speed", 1.0),
+    "deg": UnitDefinition("deg", "angle", math.pi / 180),
+    "rad": UnitDefinition("rad", "angle", 1.0),
+    "deg/s": UnitDefinition("deg/s", "angular_velocity", math.pi / 180),
+    "rad/s": UnitDefinition("rad/s", "angular_velocity", 1.0),
+    "uT": UnitDefinition("uT", "magnetic_flux_density", 1e-6),
+    "%": UnitDefinition("%", "dimensionless", 0.01),
+    "bpm": UnitDefinition("bpm", "frequency", 1.0 / 60),
+    "hPa": UnitDefinition("hPa", "pressure", 100.0),
     # Temperature (base: K)
     "K": UnitDefinition("K", "temperature", 1.0, 0.0),
     "C": UnitDefinition("C", "temperature", 1.0, 273.15),

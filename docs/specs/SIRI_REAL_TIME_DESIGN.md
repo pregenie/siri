@@ -2,7 +2,43 @@
 
 **Goal.** Give the local SIRI node a continuously updated view of a subject. It can register a change, ask the operator for context, answer against a fixed point in time, and measure its next prediction when another reading arrives. The [contract](SIRI_REAL_TIME_CONTRACT.md) defines the externally observable behavior. The [acceptance tests](../../tests/test_live_engine.py) exercise the implementation.
 
-## Run locally
+## Start on any device
+
+Open [Live observations](https://pregenie.github.io/siri/live/) directly, or select **Live observations** on the [PWA home screen](https://pregenie.github.io/siri/). This works independently of any paired computer. The browser hosts its own room. Use a current browser on Windows, macOS, Linux, ChromeOS, Android, iOS or iPadOS. Support follows browser capabilities, device hardware, available memory and user permissions. A missing API cannot be enabled by SIRI.
+
+1. Open **Device sensors and instruments** to inspect available sources. Select **Start** beside an input. Check its units and time before relying on the reading. Each available channel is sampled at most once a second. The browser may provide slower updates. **Unavailable here** lists absent APIs.
+2. Start camera or microphone monitoring separately. Select **On-device speech, vision and AI** to download optional packs. Enable recognition before starting the relevant device. To ask about a printed sign, enable **Read text and label scenes**, start the camera and wait for visible text. Use **Ask by voice** with the English speech pack, or type your question. Exact readings and reports work without a language model.
+3. Try **Add a reading** or **Add observation**. Change a reading substantially and reply to SIRI's follow-up. Switch rooms to separate subjects. Select **Stop all device inputs** or hide the page to release devices. Reload to review recent records. **Clear room** removes saved records for that room.
+4. After the service worker caches the app and selected packs, reopen the same URL offline. Clearing site storage also removes downloaded packs. Devices with insufficient space can continue using measurement and direct evidence mode without installing the packs.
+
+### Device coverage
+
+| Input | Derived readings and constraints |
+|---|---|
+| Motion and rotation | Acceleration with gravity, linear acceleration, gravity, angular velocity, orientation, compass where supplied and absolute or relative orientation quaternions. Generic Sensor APIs or motion and orientation events. |
+| Environmental | Light, proximity, air pressure and magnetic field including uncalibrated readings when exposed. Browser support varies. |
+| Position | Explicit geolocation permission. Latitude, longitude, horizontal accuracy and available altitude, altitude accuracy, heading and speed. Precise coordinates are sensitive. |
+| Device and pen | Battery level, charging state, screen rotation, pen pressure and tilt during contact. |
+| Bluetooth | A user-selected standard heart-rate monitor or Environmental Sensing device with readable temperature, humidity or pressure characteristics. |
+| Serial | Browser-selected port, 115200 baud, one UTF-8 JSON reading per line, for example `{"source":"pump","value":31,"unit":"kPa"}`. The adapter prefixes the source with `serial.`. Other protocols require a producer that translates them into readings. |
+
+The [shared adapters](../live/sensors.js) and [capture controls](../live/capture.js) feed either the local node or the [browser engine](../live/device.js). Browser rooms use IndexedDB with bounded histories and per-source continuity checks. Capture starts a new session. The adapter omits absent channels and stops on errors. Fast instrument channels are sampled, so preserve full-rate data upstream when needed. Neither browser APIs nor this implementation expose every proprietary hardware sensor.
+
+The [service worker](../sw.js) caches the shell and serves installed model files locally. The [manifest](../live/assets.json) pins every dependency by size and SHA-256. Download buttons include the uncached shared runtime in their size estimates. English Whisper Tiny, MobileViT and Tesseract, and optional SmolLM2 135M run in browser workers. The AI path uses a bounded prompt and a 96-token generation limit. Exact lookups, summaries and prior-question recall read the saved facts directly. Free-form AI can repeat or invent explanations. Check the observations shown with the response. The journal stores sensitive derived text in browser storage and the node journal is independent.
+
+### Desktop node on Windows, Linux or macOS
+
+Install Python 3.12, uv, Tesseract with English data on PATH, and an available local model runtime. With Ollama running and a local model already installed, replace `your-model` below with its installed name. These commands work from the checkout in PowerShell or a POSIX shell.
+
+```sh
+uv sync --locked --inexact --extra live-audio --extra live-vision
+uv run --no-sync python -m siri.live.setup_media --speech --portable
+uv run --no-sync siri start --backend ollama --model-ref your-model
+```
+
+The portable path uses CPU ONNX Runtime with a checksum-verified MobileNetV2 classifier and Tesseract over stdin. It needs neither Swift nor MLX. It checks English language data at setup. Use `--vision` to select the native helper on a Mac with Swift or the portable backend elsewhere. An installed portable pair takes precedence. Use the standalone browser on devices lacking native packages. For other producers and replay use the node API below.
+
+### Optional MLX node
 
 From this checkout, with the development environment installed and the configured MLX weights cached, run the following command.
 
@@ -103,13 +139,13 @@ question → freeze room evidence → local generator → incremental text → t
 |---|---|
 | [schema.py](../../src/siri/live/schema.py) | Typed envelope, scalar validation, registered units and bounded text or event data |
 | [feed.py](../../src/siri/live/feed.py) | CLI producer and bridge from existing `SignalBlock` records |
-| [capture.js](../../src/siri/live/capture.js) and [audio-worklet.js](../../src/siri/live/audio-worklet.js) | Explicit device capture, PCM segmentation, frame sampling, preview and device cleanup |
+| [capture.js](../live/capture.js) and [audio-worklet.js](../live/audio-worklet.js) | Explicit device capture, PCM segmentation, frame sampling, preview and device cleanup |
 | [media.py](../../src/siri/live/media.py) and [vision.swift](../../src/siri/live/vision.swift) | Local measurements, speech, image labels, OCR and cross-frame analysis |
 | [journal.py](../../src/siri/live/journal.py) | Deduplication, event ordering, accepted inputs, derived views, quarantine, question evidence and restart recovery |
 | [analysis.py](../../src/siri/live/analysis.py) | Continuity, change detection, related signals, next-reading prediction and error comparison |
 | [generation.py](../../src/siri/live/generation.py) | Local provider selection, construction of an evidence-only prompt and native stream parsing |
 | [api.py](../../src/siri/live/api.py) | HTTP, WebSocket, live subscribers, backpressure, model worker and response framing |
-| [console.html](../../src/siri/live/console.html) | Sensor cards, activity, proactive conversations, notes, token display and reconnection |
+| [Live console](../live/index.html) | Sensor cards, activity, proactive conversations, notes, token display and reconnection |
 | [node/server.py](../../src/siri/node/server.py) and [cli.py](../../src/siri/cli.py) | Mount the live service and share the model and inference lock with the existing local node |
 
 ### Evidence and continuity
@@ -122,7 +158,7 @@ A source cannot change its unit in place. A late sequence, older sample or attem
 
 ### Media processing and retention
 
-The [browser adapter](../../src/siri/live/capture.js) uses a muted 16 kHz Web Audio worklet. It reports one-second sound windows or groups speech until a short pause or four seconds. In voice-question mode it waits for a pause of roughly 600 ms or a six-second limit. One packet may wait behind a submitted audio chunk. If new data replaces a waiting packet, the skipped counter and sequence gap expose the loss. Recognition occurs after a chunk closes. Cold startup can add seconds to the first transcription.
+The [browser adapter](../live/capture.js) uses a muted Web Audio worklet to integrate the native sample stream into 16 kHz mono PCM. It reports one-second sound windows or groups speech until a short pause or four seconds. In voice-question mode it waits for a pause of roughly 600 ms or a six-second limit. One packet may wait behind a submitted audio chunk. If new data replaces a waiting packet, the skipped counter and sequence gap expose the loss. Recognition occurs after a chunk closes. Cold startup can add seconds to the first transcription.
 
 The audio path measures RMS, peak and the strongest non-DC FFT bin with a Hann window. Values are relative to digital full scale with a −100 dBFS floor. Calibrated sound pressure requires a separate physical measurement. A rise of at least 12 dB to at least −45 dBFS prompts for context. The optional CPU Whisper recognizer runs with a fresh decoding context per chunk. Quiet, very short or clipped chunks skip recognition. Words at chunk boundaries can be missed.
 
@@ -147,7 +183,7 @@ After three paired outcomes the lower-error candidate is used for the next estim
 ### Streaming and persistence
 
 - The node opens a private SQLite sidecar on first use, normally `data/siri.db.live.db`. Its parent is the node database directory. The live routes are disabled for non-SQLite database URLs. In-memory databases are for tests. Use a single serving process and one owner per database. There is no room-level authentication between local processes.
-- The service accepts loopback clients with local host names and same-origin browser requests. It rejects remote forwarding markers. The console is excluded from the public PWA export and the peer question endpoint never receives room context. Restrict access to the machine and the data directory. Raw records, reports, prompts, answers, and conflicts are retained locally in plaintext. Archive the database with a consistent SQLite backup or after a clean shutdown. Disk usage grows with input. There is no automatic eviction or silent deletion.
+- The service accepts loopback clients with local host names and same-origin browser requests. It rejects remote forwarding markers. The public PWA export runs the standalone browser engine. The peer question endpoint never receives room context. Restrict access to the machine and the data directory. Raw records, reports, prompts, answers, and conflicts are retained locally in plaintext. Archive the database with a consistent SQLite backup or after a clean shutdown. Disk usage grows with input. There is no automatic eviction or silent deletion.
 - A snapshot includes the latest head of each of up to 24 sensors, 50 activity records and 32 conversation entries. A socket replays pages of 64 records from its cursor. Each viewer has a wake-up flag and reads pending records directly from the journal. Delivery can repeat after reconnection. Clients deduplicate by cursor. Socket record writes time out after five seconds. The console redraws sensor activity at most about every 70 ms under load.
 - Before generating, freeze the current heads, four recent notes, three software events and three earlier questions in that room. Only the first 512 characters of each historical text go to the model. Prior generated answers stay in the conversation history and are excluded from model evidence. This prevents an earlier answer from masquerading as a current measurement. The answer carries its question ID, cutoff, model, evidence IDs and simulation flag. The UI marks answers with newer sensor readings.
 - One live answer may run at a time. A worker thread holds the node's inference lock during model iteration. Sensor analysis and storage use a separate lock. MLX reads installed local files and emits native generation steps. Loopback Ollama and OpenAI-compatible servers use their native streaming protocols with redirects and environment proxies disabled. Each response is capped at 256 requested tokens, 512 fragments and 8,192 characters. Network reads have a 60-second timeout. A slow native call can still occupy the model until it returns.
@@ -163,4 +199,11 @@ Four hardware samples from the local battery and one interleaved text note produ
 
 In a browser test using synthetic Web Audio speech and a changing canvas stream, Whisper transcribed the pressure report and Apple Vision read “PUMP 31”. A separate one-shot voice test asked “What text is visible in the camera?” The local MLX answer was “PUMP 31”. Browser checks covered stopped tracks, simulated permission denial, a hidden page, retained drafts and reload. These tests used controlled inputs. Physical microphone and camera performance still needs the owner's device check.
 
-Run `.venv/bin/python -m pytest tests/test_live_engine.py tests/test_live_media.py` for focused checks. Use the full repository suite, Ruff and strict mypy before integrating changes.
+Run `.venv/bin/python -m pytest tests/test_live_engine.py tests/test_live_media.py tests/test_live_portable.py` for focused checks. Use the full repository suite, Ruff and strict mypy before integrating changes.
+
+
+### Standalone verification
+
+With Playwright and its three browsers installed, run `node tests/browser/live.cjs`. To exercise the public static app with synthetic data, set `SIRI_PWA=https://pregenie.github.io/siri/`. The tests cover an initially idle device, location and battery channels, absent fields, light changes, permission denial, device cleanup, room isolation, mobile layout, recall, clearing and offline reload in Chromium.
+
+Local trials ran the browser workers against downloaded, verified assets delivered by a test fixture. Chromium, Firefox and WebKit correctly combined synthetic spoken input with the printed card “PUMP 31”. Chromium also ran with the network disabled after setup. The portable desktop recognizer independently read the card. A weak free-form answer from the small browser model prompted the direct evidence path for exact requests. Physical hardware and device-specific permission behavior still need independent qualification.

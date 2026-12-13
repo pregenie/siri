@@ -18,7 +18,16 @@ from numpy.typing import NDArray
 
 from siri.live.analysis import QUIET_SECONDS, Record, compare_forecasts, timestamp
 from siri.live.schema import Audio, MediaEvidence, MediaPacket, Video
-from siri.live.setup_media import SPEECH, WHISPER_SHA256, capabilities, vision_path
+from siri.live.setup_media import (
+    LABELS,
+    OBJECTS,
+    SPEECH,
+    VISION_FILES,
+    WHISPER_SHA256,
+    capabilities,
+    vision_backend,
+    vision_path,
+)
 from siri.provenance import sha256_file
 
 MEDIA_FRESH_SECONDS = 12
@@ -41,6 +50,50 @@ class MediaAnalyzer:
 
     def __init__(self) -> None:
         self._speech: Any = None
+        self._classifier: Any = None
+        self._labels: list[str] = []
+
+    def _portable(self, image: NDArray[np.uint8]) -> Record:
+        if self._classifier is None:
+            if any(sha256_file(p) != digest for p, _, digest, _ in VISION_FILES):
+                raise ValueError("Unexpected vision weights.")
+            ort = importlib.import_module("onnxruntime")
+            opts = ort.SessionOptions()
+            opts.intra_op_num_threads = 2
+            self._labels = LABELS.read_text(encoding="utf-8").splitlines()
+            self._classifier = ort.InferenceSession(
+                str(OBJECTS), sess_options=opts, providers=["CPUExecutionProvider"]
+            )
+        h, w = image.shape[:2]
+        # Center crop for ImageNet classification. OCR uses the entire RGB frame.
+        length = min(h, w)
+        indices = ((np.arange(224) + 0.5) * length / 224).astype(int)
+        rgb = image[(h - length) // 2 + indices[:, None], (w - length) // 2 + indices]
+        normalized = (rgb / 255.0 - [0.485, 0.456, 0.406]) / [0.229, 0.224, 0.225]
+        inputs = normalized.transpose(2, 0, 1)[None].astype(np.float32)
+        key = self._classifier.get_inputs()[0].name
+        logits = self._classifier.run(None, {key: inputs})[0].ravel()
+        scores = np.exp(logits - logits.max())
+        scores /= scores.sum()
+        labels = [
+            self._labels[i].split(" ", 1)[1].split(",")[0][:80]
+            for i in np.argsort(-scores)[:4]
+            if scores[i] >= 0.12
+        ]
+        result = subprocess.run(
+            ["tesseract", "stdin", "stdout", "-l", "eng", "--psm", "11", "tsv"],
+            input=f"P6\n{w} {h}\n255\n".encode() + image.tobytes(),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+            check=True,
+        )
+        words = [
+            row[11]
+            for line in result.stdout.decode().splitlines()[1:]
+            if len(row := line.split("\t")) == 12 and float(row[10]) >= 55
+        ]
+        return {"labels": labels, "visible_text": " ".join(words)[:512]}
 
     def _transcribe(self, samples: NDArray[np.float32]) -> str:
         if self._speech is None:
@@ -139,10 +192,16 @@ class MediaAnalyzer:
             "recognition": "off",
         }
         if packet.recognize:
-            if not capabilities()["vision"]:
+            backend = vision_backend()
+            if not backend:
                 view["recognition"] = "unavailable"
             elif gray.std() < 3:
                 view["recognition"] = "skipped"
+            elif backend == "tesseract-mobilenet":
+                try:
+                    view.update(self._portable(image), recognition=backend)
+                except Exception:
+                    view["recognition"] = "failed"
             else:
                 try:
                     result = subprocess.run(

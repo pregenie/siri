@@ -1,0 +1,134 @@
+{
+  "Xenova/mobilevit-xx-small/config.json": {
+    "group": "vision",
+    "url": "https://huggingface.co/Xenova/mobilevit-xx-small/resolve/7dce9340b0bdd8d21f013ebbaa5206979c573ad1/config.json",
+    "size": 69989,
+    "sha256": "5dc7c05d7727ecb89bca476dbb474134dd73410b83d2c7e917f3194cc0a8b259"
+  },
+  "Xenova/mobilevit-xx-small/onnx/model_quantized.onnx": {
+    "group": "vision",
+    "url": "https://huggingface.co/Xenova/mobilevit-xx-small/resolve/7dce9340b0bdd8d21f013ebbaa5206979c573ad1/onnx/model_quantized.onnx",
+    "size": 1915849,
+    "sha256": "ab5eff9a7cd288e0850182b1a085a324bc2d8bd9ec4e6b98438871af422d39e3"
+  },
+  "Xenova/mobilevit-xx-small/preprocessor_config.json": {
+    "group": "vision",
+    "url": "https://huggingface.co/Xenova/mobilevit-xx-small/resolve/7dce9340b0bdd8d21f013ebbaa5206979c573ad1/preprocessor_config.json",
+    "size": 403,
+    "sha256": "1b6e9d83ef7410bcbd1b41e7a14e7d1c8eaa36d4abbdb2bc03db5794576fb6ec"
+  },
+  "Xenova/whisper-tiny.en/config.json": {
+    "group": "speech",
+    "url": "https://huggingface.co/Xenova/whisper-tiny.en/resolve/79fb389fc764e7c395bd330e9531d9d32ada7049/config.json",
+    "size": 2202,
+    "sha256": "37a1073be00d19118c06557896c7c148598f4d8277edc0f5bc07c9f5554839f1"
+  },
+  "Xenova/whisper-tiny.en/generation_config.json": {
+    "group": "speech",
+    "url": "https://huggingface.co/Xenova/whisper-tiny.en/resolve/79fb389fc764e7c395bd330e9531d9d32ada7049/generation_config.json",
+    "size": 1590,
+    "sha256": "132c95ba9db45f4498f2eab3fea7c1d6a174005010f8f6b7d20cfd5e9795996b"
+  },
+  "Xenova/whisper-tiny.en/onnx/decoder_model_merged_quantized.onnx": {
+    "group": "speech",
+    "url": "https://huggingface.co/Xenova/whisper-tiny.en/resolve/79fb389fc764e7c395bd330e9531d9d32ada7049/onnx/decoder_model_merged_quantized.onnx",
+    "size": 30727382,
+    "sha256": "dbb2e063b7fbc41d9803b9698f93ecb035c50cbb3fb87b56cb131e4a5eb99059"
+  },
+  "Xenova/whisper-tiny.en/onnx/encoder_model_quantized.onnx": {
+    "group": "speech",
+    "url": "https://huggingface.co/Xenova/whisper-tiny.en/resolve/79fb389fc764e7c395bd330e9531d9d32ada7049/onnx/encoder_model_quantized.onnx",
+    "size": 10124913,
+    "sha256": "8cc3c6f8563d1b3fbd2c5af9f64c2bed8b020bc593c402d1ef53b9f08fbf1b90"
+  },
+  "Xenova/whisper-tiny.en/preprocessor_config.json": {
+    "group": "speech",
+    "url": "https://huggingface.co/Xenova/whisper-tiny.en/resolve/79fb389fc764e7c395bd330e9531d9d32ada7049/preprocessor_config.json",
+    "size": 339,
+    "sha256": "a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d"
+  },
+  "Xenova/whisper-tiny.en/tokenizer.json": {
+    "group": "speech",
+    "url": "https://huggingface.co/Xenova/whisper-tiny.en/resolve/79fb389fc764e7c395bd330e9531d9d32ada7049/tokenizer.json",
+    "size": 2128494,
+    "sha256": "c6ee8f089220a5b1188f6426456772572671c6141ae007eecb83c6a8349f5deb"
+  },
+  "Xenova/whisper-tiny.en/tokenizer_config.json": {
+    "group": "speech",
+    "url": "https://huggingface.co/Xenova/whisper-tiny.en/resolve/79fb389fc764e7c395bd330e9531d9d32ada7049/tokenizer_config.json",
+    "size": 835,
+    "sha256": "e082c1ad251541bf277967a703252cddd4bb37a71a43737e03d050c22ec08238"
+  },
+  "onnx-community/SmolLM2-135M-Instruct-ONNX/config.json": {
+    "group": "language",
+    "url": "https://huggingface.co/onnx-community/SmolLM2-135M-Instruct-ONNX/resolve/b8a5c0f183b78c55955a5364f610c36668b5e681/config.json",
+    "size": 976,
+    "sha256": "88f5d2bbac13e61d28787184fa1aa13b7f81f7bda7c3869ece8a8930c27cc5ed"
+  },
+  "onnx-community/SmolLM2-135M-Instruct-ONNX/generation_config.json": {
+    "group": "language",
+    "url": "https://huggingface.co/onnx-community/SmolLM2-135M-Instruct-ONNX/resolve/b8a5c0f183b78c55955a5364f610c36668b5e681/generation_config.json",
+    "size": 132,
+    "sha256": "3a6555a034b32bf2fc6d35cc16207dc95c8af520b2d45febe48a1ad6cb46ff63"
+  },
+  "onnx-community/SmolLM2-135M-Instruct-ONNX/onnx/model_quantized.onnx": {
+    "group": "language",
+    "url": "https://huggingface.co/onnx-community/SmolLM2-135M-Instruct-ONNX/resolve/b8a5c0f183b78c55955a5364f610c36668b5e681/onnx/model_quantized.onnx",
+    "size": 135658354,
+    "sha256": "0fab87142e3eb1fcacb881f8282e7473e62ad66920c347b81f088da6fda2da37"
+  },
+  "onnx-community/SmolLM2-135M-Instruct-ONNX/tokenizer.json": {
+    "group": "language",
+    "url": "https://huggingface.co/onnx-community/SmolLM2-135M-Instruct-ONNX/resolve/b8a5c0f183b78c55955a5364f610c36668b5e681/tokenizer.json",
+    "size": 3522656,
+    "sha256": "7d27c493c729a66ecefc837280b05d948b1ed50d130eebdbf911b1b36cf38ed7"
+  },
+  "onnx-community/SmolLM2-135M-Instruct-ONNX/tokenizer_config.json": {
+    "group": "language",
+    "url": "https://huggingface.co/onnx-community/SmolLM2-135M-Instruct-ONNX/resolve/b8a5c0f183b78c55955a5364f610c36668b5e681/tokenizer_config.json",
+    "size": 3794,
+    "sha256": "7b85619980209ca801effcd87e5df7084a21abc3d8b8d27003a6b4ffcce170ef"
+  },
+  "transformers.min.js": {
+    "group": "runtime",
+    "url": "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js",
+    "size": 888173,
+    "sha256": "aa5002b70e789798da263f5f99c62bd3e8fcd0c119258a493c40c180648365fa"
+  },
+  "ort-wasm-simd-threaded.jsep.wasm": {
+    "group": "runtime",
+    "url": "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/ort-wasm-simd-threaded.jsep.wasm",
+    "size": 21596019,
+    "sha256": "c46655e8a94afc45338d4cb2b840475f88e5012d524509916e505079c00bfa39"
+  },
+  "tesseract.min.js": {
+    "group": "vision",
+    "url": "https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js",
+    "size": 62961,
+    "sha256": "10fff78484067759c43028a02a72d76d0b90eb17302bb23b58a9ec5410bc928b"
+  },
+  "worker.min.js": {
+    "group": "vision",
+    "url": "https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js",
+    "size": 111162,
+    "sha256": "38645599043239c0eb6db08a6504a92dcdc292200535f3e9339cd77c4443b842"
+  },
+  "tesseract-core-lstm.wasm.js": {
+    "group": "vision",
+    "url": "https://cdn.jsdelivr.net/npm/tesseract.js-core@6.0.0/tesseract-core-lstm.wasm.js",
+    "size": 3954181,
+    "sha256": "775a35df6f2ae100e02609443e6bd5cafcd07983dd6175454ca4a432a7730687"
+  },
+  "eng.traineddata.gz": {
+    "group": "vision",
+    "url": "https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int/eng.traineddata.gz",
+    "size": 2952873,
+    "sha256": "45b4cb346724ac1774f1c36f42f182b887bcdb28ebe63e6fff90ac41f3fcff91"
+  },
+  "ort-wasm-simd-threaded.jsep.mjs": {
+    "url": "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/ort-wasm-simd-threaded.jsep.mjs",
+    "group": "runtime",
+    "size": 44484,
+    "sha256": "08fb86ec433c78bfb032c5d84a68b8e8e5a8d81268fa39e24314179a5767a5b9"
+  }
+}

@@ -5026,7 +5026,9 @@ def start_node_ui(
     effective_backend = backend
     live_unavailable = False
     if effective_backend == "auto":
-        if resolved_adapter is not None:
+        from importlib.util import find_spec
+
+        if resolved_adapter is not None and find_spec("mlx_lm") is not None:
             effective_backend = "mlx"
         else:
             effective_backend = "unavailable"

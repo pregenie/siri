@@ -8,8 +8,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from siri.node.daemon import build_background_service_manifest
-from siri.node.platforms import PlatformRegistry
+from siri.live import WEB
 
 _ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 
@@ -31,6 +30,13 @@ def export_github_pages_pwa(out_dir: Path) -> PwaExportResult:
     # Rewrite absolute root asset paths to relative './' so GitHub Pages subpath (/siri/) works!
     html = (
         get_pwa_html()
+        .replace(
+            '<div class="tabs">',
+            '<div class="tabs">\n    <a href="./live/" class="tab-btn" '
+            'style="background:#064e3b;color:#a7f3d0;font-weight:600;text-decoration:none">'
+            'Live observations</a>',
+            1,
+        )
         .replace('href="/favicon.ico"', 'href="./favicon.png"')
         .replace('href="/logo.jpeg"', 'href="./logo.jpeg"')
         .replace('src="/logo.jpeg"', 'src="./logo.jpeg"')
@@ -57,20 +63,15 @@ def export_github_pages_pwa(out_dir: Path) -> PwaExportResult:
     )
     written.append("manifest.json")
 
-    reg = PlatformRegistry()
-    mobile_spec = next(
-        (s for s in reg.list_platforms() if s.platform_id == "mobile_pwa"),
-        reg.list_platforms()[0],
-    )
-    sw_manifest = build_background_service_manifest(node_id="gh-pages", spec=mobile_spec)
-    sw_js = (
-        sw_manifest.content.replace("'/'", "'./'")
-        .replace("'/manifest.json'", "'./manifest.json'")
-        .replace("'/favicon.ico'", "'./favicon.png'")
-        .replace("'/logo.jpeg'", "'./logo.jpeg'")
-    )
-    (out_dir / "sw.js").write_text(sw_js, encoding="utf-8")
-    written.append("sw.js")
+    (out_dir / "live").mkdir(exist_ok=True)
+    for asset in [WEB.parent / "sw.js", *sorted(WEB.iterdir())]:
+        if not asset.is_file() or asset.suffix not in {".js", ".json", ".html"}:
+            continue
+        name = asset.name if asset.parent != WEB else "live/" + asset.name
+        target = out_dir / name
+        if asset.resolve() != target.resolve():
+            shutil.copy2(asset, target)
+        written.append(name)
 
     shutil.copy2(_ASSETS_DIR / "favicon.png", out_dir / "favicon.png")
     written.append("favicon.png")

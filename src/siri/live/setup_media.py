@@ -20,16 +20,47 @@ SPEECH = CACHE / "ggml-tiny.en.bin"
 WHISPER_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin"
 WHISPER_SHA256 = "921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f"
 VISION_SOURCE = Path(__file__).with_name("vision.swift")
+MODEL_ROOT = "onnx/models/main/validated/vision/classification/"
+OBJECTS = CACHE / "mobilenetv2-7.onnx"
+LABELS = CACHE / "synset.txt"
+VISION_FILES = (
+    (
+        OBJECTS,
+        "https://media.githubusercontent.com/media/"
+        + MODEL_ROOT
+        + "mobilenet/model/mobilenetv2-7.onnx",
+        "c1c513582d56afceff8516c73804e484c81c6a830712ab6d682253f4a3cd042f",
+        14246826,
+    ),
+    (
+        LABELS,
+        "https://raw.githubusercontent.com/" + MODEL_ROOT + "synset.txt",
+        "acf75ef0abe89694b19056e0796401068b459c457baa30335f240c7692857355",
+        31675,
+    ),
+)
 
 
 def vision_path() -> Path:
     return CACHE / ("vision-" + sha256_file(VISION_SOURCE)[:16])
 
 
+def vision_backend() -> str | None:
+    if (
+        all(path.is_file() for path, *_ in VISION_FILES)
+        and find_spec("onnxruntime")
+        and shutil.which("tesseract")
+    ):
+        return "tesseract-mobilenet"
+    if sys.platform == "darwin" and os.access(vision_path(), os.X_OK):
+        return "apple-vision"
+    return None
+
+
 def capabilities() -> dict[str, bool]:
     return {
         "speech": SPEECH.is_file() and find_spec("pywhispercpp") is not None,
-        "vision": sys.platform == "darwin" and os.access(vision_path(), os.X_OK),
+        "vision": bool(vision_backend()),
     }
 
 
@@ -41,10 +72,11 @@ def main() -> None:
     )
     group.add_argument("--weights", type=Path, help="Install an existing ggml-tiny.en.bin")
     parser.add_argument(
-        "--vision", action="store_true", help="Build the native macOS Vision helper"
+        "--vision", action="store_true", help="Set up automatic image and text recognition"
     )
+    parser.add_argument("--portable", action="store_true", help="Use Tesseract and CPU ONNX")
     args = parser.parse_args()
-    if not (args.speech or args.weights or args.vision):
+    if not (args.speech or args.weights or args.vision or args.portable):
         print(capabilities())
         return
     CACHE.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -67,9 +99,29 @@ def main() -> None:
                 if sha256_file(temp) != WHISPER_SHA256:
                     parser.error("Whisper checksum failed.")
                 temp.replace(SPEECH)
-        if args.vision:
-            if sys.platform != "darwin" or not shutil.which("swiftc"):
-                parser.error("Vision requires macOS with the Swift compiler.")
+        if args.portable or (
+            args.vision and (sys.platform != "darwin" or not shutil.which("swiftc"))
+        ):
+            if find_spec("onnxruntime") is None or not shutil.which("tesseract"):
+                parser.error("Install the live-vision extra and Tesseract with English on PATH.")
+            languages = subprocess.check_output(["tesseract", "--list-langs"], timeout=10)
+            if b"eng" not in languages.splitlines():
+                parser.error("Install English (eng) data for Tesseract.")
+            for target, url, digest, size in VISION_FILES:
+                if target.is_file() and sha256_file(target) == digest:
+                    continue
+                stage = Path(tmp) / target.name
+                with httpx.stream("GET", url, follow_redirects=True, timeout=120) as r:
+                    r.raise_for_status()
+                    with stage.open("xb") as fp:
+                        for part in r.iter_bytes():
+                            if fp.tell() + len(part) > size:
+                                parser.error("Unexpected vision file size.")
+                            fp.write(part)
+                if sha256_file(stage) != digest:
+                    parser.error("Vision checksum failed.")
+                stage.replace(target)
+        elif args.vision:
             helper = Path(tmp) / "vision"
             subprocess.run(["swiftc", str(VISION_SOURCE), "-o", str(helper)], check=True)
             helper.replace(vision_path())

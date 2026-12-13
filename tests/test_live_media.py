@@ -186,6 +186,7 @@ def test_backpressure_and_unavailable_recognizers(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("siri.live.media.capabilities", lambda: {"speech": False, "vision": False})
+    monkeypatch.setattr("siri.live.media.vision_backend", lambda: None)
     begin, release = threading.Event(), threading.Event()
     original = MediaAnalyzer.analyze
 

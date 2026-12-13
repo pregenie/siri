@@ -6,7 +6,6 @@ import asyncio
 import json
 import logging
 from collections.abc import AsyncIterator
-from pathlib import Path
 
 from anyio import CancelScope
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
@@ -15,6 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.requests import HTTPConnection
 
+from siri.live import WEB
 from siri.live.analysis import Record
 from siri.live.generation import StreamFn
 from siri.live.journal import PAGE, Journal, local_path
@@ -24,7 +24,7 @@ from siri.live.setup_media import capabilities
 
 MAX_MESSAGE = 16_384
 MAX_MEDIA = 940_000
-_UI = Path(__file__).with_name("console.html")
+_UI = WEB / "index.html"
 _LOG = logging.getLogger(__name__)
 
 
@@ -257,7 +257,11 @@ def install(
     @app.get("/live", include_in_schema=False)
     async def console() -> HTMLResponse:
         return HTMLResponse(
-            _UI.read_text(encoding="utf-8"),
+            _UI.read_text(encoding="utf-8")
+            .replace('<script src="./device.js"></script>', "")
+            .replace('src="./capture.js"', 'src="/api/live/capture.js"')
+            .replace('src="./sensors.js"', 'src="/api/live/sensors.js"')
+            .replace('href="../manifest.json"', 'href="/manifest.json"'),
             headers={
                 "Cache-Control": "no-store",
                 "X-Frame-Options": "DENY",
@@ -268,6 +272,7 @@ def install(
         )
 
     @app.get("/api/live/capture.js", include_in_schema=False)
+    @app.get("/api/live/sensors.js", include_in_schema=False)
     @app.get("/api/live/audio-worklet.js", include_in_schema=False)
     async def media_script(request: Request) -> Response:
         script = _UI.with_name(request.url.path.rsplit("/", 1)[1])

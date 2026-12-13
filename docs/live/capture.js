@@ -1,6 +1,7 @@
 "use strict";
 
 const liveMedia = (() => {
+  const workletURL = new URL("audio-worklet.js", document.currentScript.src);
   const get = (id) => document.getElementById(id);
   const kinds = ["audio", "video"];
   const names = { audio: "microphone", video: "camera" };
@@ -28,7 +29,8 @@ const liveMedia = (() => {
     if (!record) return;
     const date = new Date(record.input.at || record.received_at);
     const prefix = nodeNow() - date.getTime() > 12000 ? "Last sample" : record.input.source;
-    get(kind + "Result").textContent = prefix + " · " + date.toLocaleTimeString() + " · " + describe(record);
+    get(kind + "Result").textContent =
+      prefix + " · " + date.toLocaleTimeString() + " · " + describe(record);
     if (prefix !== "Last sample" && record.view.forecast !== undefined) {
       const next = document.createElement("p");
       next.className = "small";
@@ -91,7 +93,8 @@ const liveMedia = (() => {
   }
   function encode(bytes) {
     let text = "";
-    for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    for (let i = 0; i < bytes.length; i += 8192)
+      text += String.fromCharCode(...bytes.subarray(i, i + 8192));
     return btoa(text);
   }
   function active(device) {
@@ -113,6 +116,7 @@ const liveMedia = (() => {
   }
   function updateControls(kind) {
     const device = devices.get(kind);
+    if (kind === "video") get("facing").disabled = !!device;
     const button = get(kind + "Toggle");
     button.setAttribute("aria-pressed", String(!!device));
     button.textContent = (device ? "Stop " : "Start ") + names[kind];
@@ -191,8 +195,8 @@ const liveMedia = (() => {
   }
   async function microphone(device) {
     const context = device.context;
-    if (context.sampleRate !== 16000) throw Error("16 kHz audio is unavailable in this browser.");
-    await context.audioWorklet.addModule("/api/live/audio-worklet.js");
+    if (!context.audioWorklet) throw Error("This browser needs Web Audio worklet support.");
+    await context.audioWorklet.addModule(workletURL.href);
     if (!active(device)) return;
     const source = context.createMediaStreamSource(device.stream);
     const worklet = new AudioWorkletNode(context, "live-pcm", {
@@ -309,7 +313,11 @@ const liveMedia = (() => {
     try {
       if (!navigator.mediaDevices?.getUserMedia)
         throw Error("Open this page on localhost in a browser that supports device capture.");
-      if (kind === "audio") device.context = new AudioContext({ sampleRate: 16000 });
+      if (kind === "audio") {
+        device.context = new AudioContext();
+        // Resume within the user gesture, before a mobile permission dialog can consume it.
+        device.context.resume().catch((error) => fail(device, error));
+      }
       const stream = await navigator.mediaDevices.getUserMedia(
         kind === "audio"
           ? {
@@ -321,7 +329,14 @@ const liveMedia = (() => {
               },
               video: false,
             }
-          : { audio: false, video: { width: { ideal: 640 }, height: { ideal: 480 } } },
+          : {
+              audio: false,
+              video: {
+                facingMode: { ideal: get("facing").value },
+                width: { ideal: 640 },
+                height: { ideal: 480 },
+              },
+            },
       );
       if (!active(device)) {
         stream.getTracks().forEach((t) => t.stop());
@@ -346,28 +361,32 @@ const liveMedia = (() => {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) stopAll();
   });
-  function init(state, post, askQuestion) {
-    nodeOffset = Math.min(0, Date.parse(state.as_of) - Date.now());
-    send = post;
-    ask = askQuestion;
-    if (state.streaming && state.recognizers.speech) {
-      get("askVoice").hidden = false;
-      get("voiceHint").hidden = false;
-      get("askVoice").onclick = () => toggle("audio", true);
-    }
+  function configure(recognizers, streaming) {
+    get("askVoice").hidden = get("voiceHint").hidden = !(streaming && recognizers.speech);
+    get("askVoice").onclick = () => toggle("audio", true);
     for (const kind of kinds) {
       const option = get(options[kind]);
-      if (state.recognizers[options[kind]]) option.dataset.available = "yes";
-      else
+      if (recognizers[options[kind]]) {
+        option.dataset.available = "yes";
+        if (!devices.has(kind)) get(kind + "Status").textContent = "Ready";
+      } else {
+        delete option.dataset.available;
         get(kind + "Status").textContent =
           kind === "audio"
             ? "Sound levels only · Whisper unavailable"
             : "Image changes only · Vision unavailable";
+      }
       const button = get(kind + "Toggle");
       button.disabled = false;
       button.onclick = () => toggle(kind);
       updateControls(kind);
     }
+  }
+  function init(state, post, askQuestion) {
+    nodeOffset = Math.min(0, Date.parse(state.as_of) - Date.now());
+    send = post;
+    ask = askQuestion;
+    configure(state.recognizers, state.streaming);
     for (const r of state.media) observe(r);
     transcripts.splice(0, transcripts.length, ...state.transcripts);
     showSpeech();
@@ -375,6 +394,8 @@ const liveMedia = (() => {
   }
   return {
     init,
+    configure,
+    stopAll,
     describe,
     observe,
     voiceBusy,

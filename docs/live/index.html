@@ -4,6 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Live observations · SIRI</title>
+    <link rel="manifest" href="../manifest.json" />
+    <meta name="referrer" content="no-referrer" />
     <style>
       :root {
         --ink: #192f33;
@@ -428,6 +430,25 @@
       .device [role="alert"] {
         color: #913c20;
       }
+      .instrument {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        padding: 9px 0;
+        border-bottom: 1px solid var(--line);
+        gap: 4px 12px;
+      }
+      .instrument small {
+        display: block;
+        color: var(--muted);
+        overflow-wrap: anywhere;
+      }
+      .instrument label {
+        font-weight: 600;
+      }
+      [hidden] {
+        display: none !important;
+      }
       #speechResult:not(:empty) {
         border-left: 3px solid var(--jade);
         padding: 6px 12px;
@@ -485,7 +506,7 @@
   <body>
     <header>
       <div class="wrap">
-        <a href="/" title="Back to the local node">
+        <a href="../" title="Back to SIRI">
           <svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true">
             <rect width="32" height="32" rx="9" fill="#63d6af" />
             <path
@@ -496,9 +517,9 @@
               fill="none"
             />
           </svg>
-          <span class="logo">SIRI</span> Local node</a
+          <span class="logo">SIRI</span> <span id="hostName">Local node</span></a
         >
-        <span id="status" role="status">Connecting</span>
+        <span id="status" role="status">Starting…</span>
       </div>
     </header>
     <main class="wrap">
@@ -524,13 +545,26 @@
               <div class="device">
                 <button id="audioToggle" aria-pressed="false" disabled>Start microphone</button>
                 <label><input type="checkbox" id="speech" disabled />Transcribe English speech</label>
-                <progress hidden id="soundMeter" max="100" value="0" aria-label="Microphone level"></progress>
+                <progress
+                  hidden
+                  id="soundMeter"
+                  max="100"
+                  value="0"
+                  aria-label="Microphone level"
+                ></progress>
                 <p id="audioStatus" role="status" class="small"></p>
                 <p id="audioError" role="alert"></p>
                 <p id="audioResult"></p>
               </div>
               <div class="device">
                 <button id="videoToggle" aria-pressed="false" disabled>Start camera</button>
+                <label
+                  >Camera
+                  <select id="facing">
+                    <option value="environment">Rear / default</option>
+                    <option value="user">Front</option>
+                  </select>
+                </label>
                 <label><input type="checkbox" id="vision" disabled />Read text and label scenes</label>
                 <video
                   hidden
@@ -546,7 +580,27 @@
               </div>
             </div>
             <div id="speechResult"></div>
-            <p class="small caption">
+            <div id="offlineTools" hidden>
+              <details>
+                <summary>On-device speech, vision and AI</summary>
+                <p class="small caption">
+                  Sound and image measurements work immediately. For recognition, download models once from
+                  Hugging Face and jsDelivr. Inputs stay on this device. Downloads share a WebAssembly
+                  runtime. Allow extra memory and time on phones.
+                </p>
+                <div class="row">
+                  <button class="tiny" id="get-speech" disabled>English speech</button>
+                  <button class="tiny" id="get-vision" disabled>Text and scenes</button>
+                  <button class="tiny" id="get-language" disabled>AI answers</button>
+                </div>
+                <p id="modelProgress" class="small" role="status"></p>
+              </details>
+              <p class="small caption">
+                Only this browser keeps your room. Recent observations are saved locally.
+                <button class="tiny" id="clearRoom">Clear room</button>
+              </p>
+            </div>
+            <p class="small caption" id="retention">
               Capture stops when you hide this page. This node saves measurements, transcripts and visual
               descriptions. Raw sound and images stay in memory only.
             </p>
@@ -556,6 +610,19 @@
               <h2>Sensor readings</h2>
               <span class="chip" id="count">Local only</span>
             </div>
+            <details id="sources">
+              <summary id="discover">Device sensors and instruments</summary>
+              <p class="small caption">
+                Start only the inputs you want to save. Location includes precise coordinates. Readings stay
+                in this room and can be used for answers. Hiding the page stops capture.
+              </p>
+              <div id="instruments"></div>
+              <details id="missingGroup">
+                <summary>Unavailable here</summary>
+                <p id="missing" class="small"></p>
+              </details>
+              <button id="stopInputs" class="tiny">Stop all device inputs</button>
+            </details>
             <div id="sensors"></div>
             <details id="manual">
               <summary>Add a reading</summary>
@@ -608,19 +675,22 @@
             <p class="small" id="voiceHint" role="status" hidden></p>
             <p role="alert" id="notice"></p>
           </form>
-          <p class="small caption">
+          <p class="small caption" id="answerHint">
             Readings and messages stay on this node. Predictions and AI explanations are estimates. Verify
             them against the original observations.
           </p>
         </section>
       </div>
     </main>
-    <script src="/api/live/capture.js"></script>
+    <script src="./capture.js"></script>
+    <script src="./sensors.js"></script>
+    <script src="./device.js"></script>
     <script>
       "use strict";
       const $ = (id) => document.getElementById(id);
       const params = new URLSearchParams(location.search);
       const room = params.get("room") || "pump-1";
+      const standalone = document.querySelector('script[src="./device.js"]') !== null;
       const base = "/api/live/" + encodeURIComponent(room);
       const session = crypto.randomUUID();
       const seq = new Map(),
@@ -641,7 +711,7 @@
         return node;
       }
       function openRoom(value) {
-        location.assign("/live?room=" + encodeURIComponent(value));
+        location.assign("?room=" + encodeURIComponent(value));
       }
       $("roomForm").onsubmit = (e) => {
         e.preventDefault();
@@ -665,6 +735,7 @@
         return { kind, session, source, sequence, ...data };
       }
       async function post(endpoint, data) {
+        if (standalone) return deviceRoom.submit(room, data);
         const res = await fetch(base + endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -744,16 +815,34 @@
                 ["vibration", 1, 1.1, "m/s2"],
                 ["pressure", 1, 31, "kPa"],
               ]) {
+                if (standalone) {
+                  await deviceRoom.submit(name, {
+                    kind: "sensor",
+                    session: "example",
+                    source,
+                    sequence,
+                    value,
+                    unit,
+                  });
+                  continue;
+                }
                 const res = await fetch("/api/live/" + name + "/events", {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ kind: "sensor", session: "example", source, sequence, value, unit }),
+                  body: JSON.stringify({
+                    kind: "sensor",
+                    session: "example",
+                    source,
+                    sequence,
+                    value,
+                    unit,
+                  }),
                 });
                 if (!res.ok) throw Error("Example unavailable.");
               }
               if ($("message").value || $("value").value || asking) {
                 const link = el("a", "Open example room");
-                link.href = "/live?room=" + name;
+                link.href = "?room=" + name;
                 link.target = "_blank";
                 box.append(link);
               } else openRoom(name);
@@ -857,13 +946,23 @@
               : d.kind === "answer"
                 ? v.simulated
                   ? "SIRI · Simulated"
-                  : "SIRI · AI response"
+                  : v.direct
+                    ? "SIRI · Evidence"
+                    : "SIRI · AI response"
                 : d.source + (d.reply_to ? " · Reply to #" + d.reply_to : " · Report");
           bubble.append(
             el("b", label + "  ·  " + clock(r), "tag"),
             document.createTextNode(v.follow_up || d.text || "Response interrupted."),
           );
           if (d.kind === "answer" && v.as_of) {
+            if (v.basis) {
+              const facts = el("details");
+              facts.append(
+                el("summary", "Check the AI response against observations"),
+                el("p", v.basis, "small"),
+              );
+              bubble.append(facts);
+            }
             const stamp = new Date(v.as_of).toLocaleTimeString([], { hour12: false });
             const changed =
               [...sensors.values()].some((s) => s.cursor > d.question) || liveMedia.newer(d.question);
@@ -967,12 +1066,18 @@
         };
       }
       async function start() {
-        const res = await fetch(base + "/state");
-        if (!res.ok) throw Error("Room unavailable. Use letters, digits, dots, hyphens or underscores.");
-        const state = await res.json();
+        let state;
+        if (standalone) {
+          state = await deviceRoom.start(room, add);
+        } else {
+          const res = await fetch(base + "/state");
+          if (!res.ok) throw Error("Room unavailable. Use letters, digits, dots, hyphens or underscores.");
+          state = await res.json();
+        }
         offset = Date.parse(state.as_of) - Date.now();
         streaming = state.streaming;
         liveMedia.init(state, post, (text) => deliver(text, "question", true));
+        deviceSensors.init((data) => post("/events", data));
         $("model").textContent = streaming
           ? state.simulated
             ? "Simulation · No language model"
@@ -990,7 +1095,7 @@
         drawActivity();
         drawChat();
         renderSensors();
-        connect();
+        if (!standalone) connect();
         $("chat").scrollTop = $("chat").scrollHeight;
       }
       $("sensorForm").onsubmit = async (e) => {
@@ -1003,7 +1108,10 @@
         try {
           await post(
             "/events",
-            payload("sensor", $("source").value.trim(), { value: Number(raw), unit: $("unit").value.trim() }),
+            payload("sensor", $("source").value.trim(), {
+              value: Number(raw),
+              unit: $("unit").value.trim(),
+            }),
           );
           if (input.value === raw) input.value = "";
           input.focus();
@@ -1056,7 +1164,7 @@
         }
         try {
           const res = await post(isAsk ? "/ask" : "/events", data);
-          if (isAsk) await readAnswer(res);
+          if (isAsk && !standalone) await readAnswer(res);
           if (!voice && input.value === raw && $("mode").value === kind) input.value = "";
           if (kind === "text" && data.reply_to === replyTo) {
             replyTo = null;

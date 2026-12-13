@@ -5,12 +5,11 @@
 - **Public GitHub Release:** [`v0.1.0-alpha1-replay`](https://github.com/pregenie/siri/releases/tag/v0.1.0-alpha1-replay) (5 SHA-256-verified downloadable artifacts)
 - **License:** [`LICENSE`](LICENSE) (Apache-2.0) · **Model Provenance:** [`configs/models.yaml`](configs/models.yaml)
 - **Governing Charter:** [`CHARTER.md`](CHARTER.md)
-- **Local live observations:** [Contract](docs/specs/SIRI_REAL_TIME_CONTRACT.md) · [Design and runbook](docs/specs/SIRI_REAL_TIME_DESIGN.md) · Start with `.venv/bin/siri start --backend mlx` and open [Live observations](http://127.0.0.1:8420/live).
-- **Microphone, camera and voice questions:** [Install local speech and vision support](docs/specs/SIRI_REAL_TIME_DESIGN.md#use-audio-and-video).
+- **[Open Live observations](https://pregenie.github.io/siri/live/)** on a phone, tablet or computer. Use the microphone, camera, available device sensors or external instruments directly in the browser. No pairing is needed. [Device controls, offline models and desktop setup](docs/specs/SIRI_REAL_TIME_DESIGN.md) · [Capability contract](docs/specs/SIRI_REAL_TIME_CONTRACT.md).
 - **Methodology & Epistemic Ledger:** [`docs/methodology.md`](docs/methodology.md)
 - **Self-Improvement Protocol 001:** [`docs/specs/SIRI_SELF_IMPROVEMENT_PROTOCOL_001.md`](docs/specs/SIRI_SELF_IMPROVEMENT_PROTOCOL_001.md)
 - **Plain-Language Field Guide:** [`docs/guides/TOWN_ECONOMY_FIELD_GUIDE.md`](docs/guides/TOWN_ECONOMY_FIELD_GUIDE.md)
-- **Dual-OS CI Workflow:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (Portable Linux `ubuntu-latest` + Apple Silicon MLX `macos-15`)
+- **[CI workflow](.github/workflows/ci.yml)** covers Linux and macOS, focused Windows media tests and Chromium, Firefox and WebKit browser checks.
 - **Live Hosted 6-Tab PWA:** [`https://pregenie.github.io/siri/`](https://pregenie.github.io/siri/)
 - **Live Zero-Trust Stateless Relay:** `https://siri-relay-production.up.railway.app/relay/health`
 - **Public Research Overview:** [sovereignforlife.com/research/siri](https://sovereignforlife.com/research/siri/)

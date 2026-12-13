@@ -1,12 +1,62 @@
-const CACHE_NAME = 'siri-sovereign-node-v1';
-const ASSETS = ['./', './manifest.json', './favicon.png', './logo.jpeg'];
-self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)));
-  self.skipWaiting();
+// The live console works without a node. Model bytes enter a separate cache only
+// after the user requests them and their pinned SHA-256 has been checked.
+const root = self.registration.scope;
+const prefix = "siri-shell-" + new URL(root).pathname + "-";
+const shell = prefix + "live1";
+const files = [
+  "./",
+  "manifest.json",
+  "favicon.png",
+  "logo.jpeg",
+  "live/",
+  "live/index.html",
+  "live/device.js",
+  "live/capture.js",
+  "live/sensors.js",
+  "live/audio-worklet.js",
+  "live/models.js",
+  "live/assets.json",
+];
+const assets = root + "live/assets/";
+const urls = files.map((file) => new URL(file, root).href);
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(shell);
+      await cache.addAll(urls.map((url) => new Request(url, { cache: "reload" })));
+      await self.skipWaiting();
+    })(),
+  );
 });
-self.addEventListener('activate', (e) => {
-  e.waitUntil(self.clients.claim());
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    (async () => {
+      for (const name of await caches.keys()) {
+        if (name.startsWith(prefix) && name !== shell) await caches.delete(name);
+      }
+      await self.clients.claim();
+    })(),
+  );
 });
-self.addEventListener('fetch', (e) => {
-  e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET") return;
+  if (request.url.startsWith(assets)) {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open("siri-models-" + assets);
+        return (await cache.match(request)) || new Response("", { status: 404 });
+      })(),
+    );
+    return;
+  }
+  const url = new URL(request.url);
+  url.search = "";
+  if (urls.includes(url.href))
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(shell);
+        return (await cache.match(url.href)) || fetch(request);
+      })(),
+    );
 });
