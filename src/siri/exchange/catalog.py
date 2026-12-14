@@ -13,7 +13,6 @@ Protects labor value and makes everyday trade crystal clear for non-technical pa
 
 from __future__ import annotations
 
-import uuid
 from collections.abc import Hashable
 from fractions import Fraction
 from typing import Any, Literal
@@ -429,7 +428,7 @@ class CommunityCatalogAndNegotiation:
             offer_id = rec.offer_id
 
         # Execute conserved settlement cleanly outside the read lock
-        settlement_ref = f"settle-{negotiation_id}-{uuid.uuid4().hex[:6]}"
+        settlement_ref = f"settle-{negotiation_id}"
         if settlement_mode == "spend_credits":
             self._credits.spend_savings(
                 entry_id=settlement_ref,
@@ -565,7 +564,7 @@ class CommunityCatalogAndNegotiation:
                 head = f"+{amt_h} SIRI Credits earned from verified {e.resource_kind}"
             elif e.entry_kind == "LockRealBacking":
                 direction = "locked"
-                head = f"+{amt_h} SIRI Credits backed 1:1 by {e.asset_id}"
+                head = f"+{amt_h} credits issued against {e.asset_id}"
             elif e.entry_kind == "FundJobEscrow":
                 direction = "escrow"
                 head = f"-{amt_h} SIRI Credits reserved in job escrow {e.job_id}"
@@ -590,7 +589,7 @@ class CommunityCatalogAndNegotiation:
 
         bal_h = _human_num(bal)
         headline = (
-            f"You have {bal_h} SIRI Credits saved (0% inflation, 0% fees). "
+            f"You have {bal_h} SIRI Credits saved. "
             f"Redeemable right now across {len(affordable)} local offer(s)."
         )
         return MemberValueDashboard(

@@ -2,7 +2,7 @@
 // after the user requests them and their pinned SHA-256 has been checked.
 const root = self.registration.scope;
 const prefix = "siri-shell-" + new URL(root).pathname + "-";
-const shell = prefix + "live1";
+const shell = prefix + "community-v1";
 const files = [
   "./",
   "manifest.json",

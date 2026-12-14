@@ -2,7 +2,7 @@
 
 **Guide 01 · Five neighbors, zero banks, zero blockchain, zero usury**
 
-This guide shows how ordinary people earn and save **SIRI Credits** automatically from idle computers and storage, trade real goods and equipment at 0% interest, settle shortfalls without courts, and benefit from proof-gated self-evolving open AI.
+This guide shows how ordinary people earn and save **SIRI Credits** through verified services and community improvements, trade real goods and equipment at 0% interest, settle shortfalls without courts, and benefit from proof-gated self-evolving open AI.
 
 ## The Five Neighbors
 
@@ -14,14 +14,13 @@ This guide shows how ordinary people earn and save **SIRI Credits** automaticall
 
 ---
 
-## Act 1 · Earning & Saving SIRI Credits Automatically From Your Computer
+## Act 1 · Earning credits for a useful result
 
-Devon has no farmland, no machine shop, and no cash to spare — only an old laptop.
+Devon uses a retired laptop and AI to help Marcus interpret irrigation equipment readings. They agree on a practical test using a new trace. Marcus, Devon and the designated beneficiary sign a quote. At the base price Marcus reserves 12.6 credits from savings backed by verified capacity.
 
-1. **Zero-setup opt-in:** Devon opens SIRI, sets a hard cap (`4 GB RAM`, `10 GB storage`, only when plugged in & idle), passes conclusive local verification, and pairs a phone via QR code.
-2. **Pre-funded cooperative work (zero inflation):** Marcus locks `100` units of real shop capacity (`Production Credits`) into `100 SIRI Credits` and places `40 SIRI Credits` into a cooperative evaluation & storage escrow (`escrow:job-dryer-opt`).
-3. **Automatic savings from verified Work Units:** Overnight, Devon’s laptop completes independently verified CPU evaluation units and verified local storage hosting (`12 CPU Work Units` + `6 Storage Work Units`). The state machine confirms independent verification (`verifier != worker`) and automatically moves **`18 SIRI Credits`** from job escrow into Devon’s non-custodial **Savings Account** (`0%` interest, `0` holding fees, `100%` conserved).
-4. **Spend savings for real-world needs:** Two weeks later, Devon spends `15 SIRI Credits` directly from savings to pay Marcus for welding a broken bicycle frame — keeping `3 SIRI Credits` saved for next time.
+After Marcus independently passes the test, the beneficiary, Devon and Sam sign the evidence. Devon receives 12 credits and Sam receives 0.6 for verification. Devon spends 9 on a repair and retains 3. Run `siri exchange credits-demo` to reproduce this simulated transaction.
+
+Hosting separate compute or storage earns credit through its own funded order. An idle device earns nothing. See [Community credits](COMMUNITY_CREDITS.md) for qualification, signed orders, operating costs and provisional pricing.
 
 ---
 

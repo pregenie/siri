@@ -30,6 +30,7 @@ from siri.pool.schema import (
 from siri.provenance import sha256_bytes, utc_now
 from siri.storage.database import create_session_factory
 from siri.storage.models import (
+    CreditOrderRecord,
     PoolDeviceRecord,
     PoolEventRecord,
     PoolEvidenceRecord,
@@ -348,6 +349,31 @@ class PoolScheduler:
         ts = now or utc_now()
 
         with self._session_factory() as session:
+            from siri.exchange import settlement
+            from siri.exchange.value import digest
+
+            settlement.serialize(session)
+            for spec in units:
+                contract = session.scalar(
+                    select(CreditOrderRecord).where(CreditOrderRecord.unit_id == spec.unit_id)
+                )
+                if contract:
+                    order = settlement.get_quote(contract).order
+                    task = digest(
+                        {
+                            "workload_class": workload_class,
+                            "workload_version": workload_version,
+                            "payload": spec.payload,
+                        }
+                    )
+                    if (
+                        contract.state != "funded"
+                        or job_id != order.job_id
+                        or requester_id != order.sponsor
+                        or task != order.task_sha256
+                        or spec.splittable
+                    ):
+                        raise ValueError("Pool task differs from funded indivisible work")
             job = PoolJobRecord(
                 job_id=job_id,
                 requester_id=requester_id,
@@ -524,6 +550,21 @@ class PoolScheduler:
             eligible_devices.sort(key=lambda d: (d.offered_memory_gb, d.device_id))
             device_views = {d.device_id: self._device_to_view(d) for d in eligible_devices}
 
+            from siri.exchange.settlement import get_quote
+
+            paid_providers = (
+                {
+                    row.unit_id: get_quote(row).order.provider
+                    for row in session.scalars(
+                        select(CreditOrderRecord).where(
+                            CreditOrderRecord.unit_id.is_not(None),
+                            CreditOrderRecord.state == "funded",
+                        )
+                    )
+                }
+                if ready_units
+                else {}
+            )
             for job, unit in ready_units:
                 approved_cnt, has_conflict = evidence_by_job[job.job_id]
                 raw_cap = (
@@ -552,6 +593,8 @@ class PoolScheduler:
                     candidate_order = [t[2] for t in scored]
 
                 for dev in candidate_order:
+                    if paid_providers.get(unit.unit_id,dev.owner_id)!=dev.owner_id:
+                        continue
                     pol = StandingPolicy.model_validate(dev.policy_json)
                     used = active_leases.get(dev.device_id, 0)
                     if used >= dev.max_concurrent_units:
@@ -940,7 +983,11 @@ class PoolScheduler:
     ) -> str:
         """Independently verify a submitted unit; preserves disputes & blocks self-verification."""
         ts = now or utc_now()
+        from siri.exchange import settlement
+        from siri.exchange.value import Acceptance
+
         with self._session_factory() as session:
+            settlement.serialize(session)
             unit = session.get(PoolUnitRecord, unit_id)
             verifier = session.get(PoolDeviceRecord, verifier_device_id)
             if unit is None or verifier is None:
@@ -952,7 +999,16 @@ class PoolScheduler:
                     "Independent verification required: verifier owner must differ from worker."
                 )
 
+            contract = session.scalar(
+                select(CreditOrderRecord).where(CreditOrderRecord.unit_id == unit_id)
+            )
+            if contract and settlement.get_quote(contract).order.reviewer != verifier.owner_id:
+                raise PermissionError("This unit requires the agreed reviewer")
             if unit.state == "Verified":
+                if contract and accepted:
+                    duplicate = Acceptance.model_validate((observed_payload or {}).get("credit"))
+                    if contract.receipt != duplicate.model_dump():
+                        raise ValueError("Conflicting paid verification")
                 # Enforce at most one accepted result per unit_id; retain conflicting evidence
                 if not accepted:
                     disputes = list(unit.disputes_json)
@@ -982,7 +1038,9 @@ class PoolScheduler:
                 session.commit()
                 return "already_verified"
 
-            if unit.state != "Submitted":
+            if unit.state != "Submitted" and not (
+                contract and unit.state == "Disputed" and accepted
+            ):
                 raise ValueError(f"Unit '{unit_id}' is in state '{unit.state}', not 'Submitted'.")
 
             if accepted:
@@ -1003,6 +1061,9 @@ class PoolScheduler:
                     reason=notes or "Independently verified and accepted.",
                     now=ts,
                 )
+                if contract:
+                    signed = Acceptance.model_validate((observed_payload or {}).get("credit"))
+                    settlement.settle(session, contract, signed, unit)
                 outcome = "verified"
             else:
                 disputes = list(unit.disputes_json)
@@ -1049,12 +1110,19 @@ class PoolScheduler:
     ) -> JobStatusSnapshot:
         """Explicit requester cancellation stops the entire job across the pool."""
         ts = now or utc_now()
+        from siri.exchange import settlement
+
         with self._session_factory() as session:
-            job = session.scalars(
-                select(PoolJobRecord)
-                .options(joinedload(PoolJobRecord.units))
-                .where(PoolJobRecord.job_id == job_id)
-            ).unique().first()
+            settlement.serialize(session)
+            job = (
+                session.scalars(
+                    select(PoolJobRecord)
+                    .options(joinedload(PoolJobRecord.units))
+                    .where(PoolJobRecord.job_id == job_id)
+                )
+                .unique()
+                .first()
+            )
             if job is None:
                 raise ValueError(f"Job '{job_id}' not found.")
             if job.requester_id != requester_id:
@@ -1069,6 +1137,17 @@ class PoolScheduler:
 
             for unit in job.units:
                 if unit.state not in {"Verified", "Split", "Cancelled"}:
+                    paid = session.scalar(
+                        select(CreditOrderRecord).where(CreditOrderRecord.unit_id == unit.unit_id)
+                    )
+                    if paid and paid.state == "funded":
+                        if unit.state in {"Submitted", "Disputed"}:
+                            raise PermissionError("Resolve submitted paid work before cancellation")
+                        settlement.refund(
+                            session,
+                            paid,
+                            {"cancelled_job": job_id, "requester": requester_id, "reason": reason},
+                        )
                     u_old = unit.state
                     unit.state = "Cancelled"
                     unit.leased_device_id = None
@@ -1359,7 +1438,20 @@ class PoolScheduler:
                         PoolUnitRecord.unit_id.asc(),
                     )
                 )
+                from siri.exchange.settlement import get_quote
+
+                assigned = {
+                    row.unit_id: get_quote(row).order.reviewer
+                    for row in session.scalars(
+                        select(CreditOrderRecord).where(
+                            CreditOrderRecord.unit_id.is_not(None),
+                            CreditOrderRecord.state == "funded",
+                        )
+                    )
+                }
                 for u in session.scalars(sub_stmt).unique().all():
+                    if assigned.get(u.unit_id, device.owner_id) != device.owner_id:
+                        continue
                     if u.submitted_by_owner_id == device.owner_id:
                         continue
                     if u.job.workload_class not in pol.allowed_workload_classes:

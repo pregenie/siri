@@ -26,6 +26,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from siri.exchange.settlement import serialize
 from siri.exchange.state_machine import UsuryGuardViolation
 from siri.pool.verification import FormalCheckReport, check_bounded_fsm
 from siri.provenance import utc_now
@@ -200,6 +201,7 @@ class ReciprocalSettlementMachine:
             else None
         )
         with self._session_factory() as session:
+            serialize(session)
             slot = CapacitySlotRecord(
                 asset_id=asset_id,
                 owner_id=owner_id,
@@ -213,7 +215,10 @@ class ReciprocalSettlementMachine:
                 authorized_operators_json=list(authorized_operators or [owner_id]),
                 standing_policy_ref=standing_policy_ref,
             )
-            merged = session.merge(slot)
+            if session.get(CapacitySlotRecord, asset_id):
+                raise ValueError("Existing capacity cannot be overwritten")
+            merged = slot
+            session.add(merged)
             session.commit()
             session.refresh(merged)
             return merged
@@ -368,6 +373,7 @@ class ReciprocalSettlementMachine:
             )
 
         with self._session_factory() as session:
+            serialize(session)
             orig_slot = session.get(CapacitySlotRecord, originator_asset_id)
             fb_slot = session.get(CapacitySlotRecord, fallback_asset_id)
             if orig_slot is None or fb_slot is None:
@@ -498,6 +504,7 @@ class ReciprocalSettlementMachine:
             raise ValueError("Receipt must specify positive undisputed or disputed quantity.")
 
         with self._session_factory() as session:
+            serialize(session)
             ob = session.get(ReciprocalObligationRecord, obligation_id)
             if ob is None:
                 raise ValueError(f"Obligation '{obligation_id}' not found.")
@@ -741,6 +748,7 @@ class ReciprocalSettlementMachine:
     ) -> ReciprocalObligationRecord:
         """Leave uncovered principal fixed in AwaitingReplacementCapacity (no unpledged seizure)."""
         with self._session_factory() as session:
+            serialize(session)
             ob = session.get(ReciprocalObligationRecord, obligation_id)
             if ob is None:
                 raise ValueError(f"Obligation '{obligation_id}' not found.")
@@ -767,6 +775,7 @@ class ReciprocalSettlementMachine:
     ) -> ReciprocalObligationRecord:
         """Attach newly authorized debtor or peer replacement fallback capacity."""
         with self._session_factory() as session:
+            serialize(session)
             ob = session.get(ReciprocalObligationRecord, obligation_id)
             if ob is None:
                 raise ValueError(f"Obligation '{obligation_id}' not found.")

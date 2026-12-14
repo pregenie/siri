@@ -1,71 +1,65 @@
-"""SIRI Credits savings accounts & automatic CPU/GPU/storage Work Unit earnings.
-
-Design invariants (100% conserved, zero inflation, zero usury, zero bank/gov exemptions):
-1. Every SIRI Credit in circulation is backed 1:1 by real locked production/capacity
-   (`CapacitySlotRecord`: grain, solar kWh, machine hours, compute budget). No credits are
-   ever printed out of thin air.
-2. When a member's opted-in device completes independently verified Work Units (`cpu_hours`,
-   `gpu_hours`, `storage_gb_hours`, `eval_unit`, `relay_forwarding`), exact rational
-   (`fractions.Fraction`) SIRI Credits automatically transfer from the job's pre-funded
-   escrow into the member's non-custodial Savings balance.
-3. Savings earn 0% interest and incur 0 holding fees — elapsed time adds exactly `0`.
-4. Members can hold SIRI Credits in savings indefinitely and spend them anytime for real
-   physical goods, services, or cooperative compute — while proven untruthful, usurious,
-   fractional, or coercive actors (including banks and governments) are barred universally.
-"""
+"""SIRI savings, signed service agreements, and exact backing reconciliation."""
 
 from __future__ import annotations
 
 from collections.abc import Hashable
 from fractions import Fraction
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
-from sqlalchemy import select
+from pydantic import BaseModel, Field, TypeAdapter
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from siri.crypto_gate.exclusion import ProvenExclusionRegistry
-from siri.crypto_gate.primitives import (
-    Ed25519KeyPair,
-    SignedEnvelope,
-    canonical_json_bytes,
+from siri.crypto_gate.primitives import Ed25519KeyPair, SignedEnvelope
+from siri.exchange import settlement as rules
+from siri.exchange.settlement import CreditIntegrityViolation as CreditIntegrityViolation
+from siri.exchange.value import (
+    Acceptance,
+    Attestation,
+    Cancel,
+    Digest,
+    Fund,
+    Member,
+    Order,
+    Quote,
+    Role,
+    digest,
+    unit_rate,
 )
-from siri.exchange.reciprocal_settlement import (
-    FractionalLendingViolation,
-    InsufficientUnreservedCapacityError,
-)
-from siri.exchange.state_machine import UsuryGuardViolation
 from siri.pool.verification import FormalCheckReport, check_bounded_fsm
-from siri.provenance import sha256_bytes, utc_now
 from siri.storage.database import create_session_factory
 from siri.storage.models import (
     CapacitySlotRecord,
-    PoolDeviceRecord,
+    CreditIdentityRecord,
+    CreditOrderRecord,
+    HistoricalCreditAccount,
+    HistoricalCreditEntry,
     PoolUnitRecord,
     SiriCreditAccountRecord,
     SiriCreditEntryRecord,
 )
 
 ResourceWorkKind = Literal[
-    "cpu_hours",
-    "gpu_hours",
-    "storage_gb_hours",
-    "eval_unit",
-    "relay_forwarding",
-    "physical_production",
+    "evaluation",
+    "inference",
+    "training",
+    "electricity",
+    "transfer",
+    "memory",
+    "storage",
+    "machine",
+    "community",
+    "verification",
 ]
-
 CreditEntryKind = Literal[
     "LockRealBacking",
     "FundJobEscrow",
     "VerifiedWorkEarnings",
     "SpendSavings",
     "RedeemAndRetire",
+    "RefundEscrow",
 ]
-
-
-class CreditIntegrityViolation(PermissionError):
-    """Raised on conflicting receipt replay, self-verification, overdraft, or broken backing."""
 
 
 def _to_frac(val: Fraction | int | str) -> Fraction:
@@ -84,6 +78,7 @@ class MemberSavingsSummary(BaseModel):
     earned_from_compute_exact: str
     earned_from_storage_exact: str
     earned_from_physical_exact: str
+    historical_balance_exact: str = "0"
     recent_receipt_count: int
 
 
@@ -108,6 +103,9 @@ class CreditsConservationAudit(BaseModel):
     total_member_savings_exact: str
     total_escrow_balances_exact: str
     total_circulating_credits_exact: str
+    policy: str = "community-v1"
+    historical_entries_excluded: int = 0
+    backing_errors: list[str] = Field(default_factory=list)
     strict_conservation_holds: bool
     zero_interest_holds: bool
     entry_count: int
@@ -122,26 +120,25 @@ class SiriCreditsLedger:
         self._session_factory: sessionmaker[Session] = create_session_factory(database_url)
         self._exclusions = ProvenExclusionRegistry(database_url)
 
-    def _get_or_create_account(
-        self,
-        session: Session,
-        account_id: str,
-        *,
-        account_kind: str = "member_savings",
-    ) -> SiriCreditAccountRecord:
-        acct = session.get(SiriCreditAccountRecord, account_id)
-        if acct is None:
-            acct = SiriCreditAccountRecord(
-                account_id=account_id,
-                account_kind=account_kind,
-                balance_exact="0",
-                total_earned_compute_exact="0",
-                total_earned_storage_exact="0",
-                total_earned_physical_exact="0",
+    def pin(self, member: str, public_key: str, role: Role = "member") -> None:
+        """Local operator enrollment only, never trust a public key supplied with a claim."""
+        TypeAdapter(Member).validate_python(member)
+        TypeAdapter(Digest).validate_python(public_key)
+        TypeAdapter(Role).validate_python(role)
+        with self._session_factory.begin() as session:
+            rules.serialize(session)
+            old = session.get(CreditIdentityRecord, member)
+            if old and old.public_key_hex == public_key and old.role == role:
+                return
+            if old or session.scalar(
+                select(CreditIdentityRecord).where(
+                    CreditIdentityRecord.public_key_hex == public_key
+                )
+            ):
+                raise CreditIntegrityViolation("Existing participant or reused key")
+            session.add(
+                CreditIdentityRecord(member_id=member, public_key_hex=public_key, role=role)
             )
-            session.add(acct)
-            session.flush()
-        return acct
 
     def register_backing_capacity(
         self,
@@ -152,364 +149,161 @@ class SiriCreditsLedger:
         unit: str,
         total_available: Fraction | int | str,
     ) -> None:
-        """Register real physical or cooperative capacity eligible to back SIRI Credits 1:1."""
+        unit_rate(asset_kind, unit)
         qty = _to_frac(total_available)
         if qty <= 0:
-            raise ValueError("total_available must be positive.")
+            raise ValueError("Positive capacity required")
         self._exclusions.assert_not_excluded(actor_id=owner_id)
-        with self._session_factory() as session:
-            existing = session.get(CapacitySlotRecord, asset_id)
-            if existing is None:
-                session.add(
-                    CapacitySlotRecord(
-                        asset_id=asset_id,
-                        owner_id=owner_id,
-                        asset_kind=asset_kind,
-                        unit=unit,
-                        total_available_exact=_frac_str(qty),
-                        reserved_exact="0",
-                        physically_available=True,
-                        authorized_operators_json=[owner_id],
-                    )
-                )
-            else:
-                existing.total_available_exact = _frac_str(qty)
-                existing.updated_at = utc_now()
-            session.commit()
-
-    def lock_backing_to_credits(
-        self,
-        *,
-        entry_id: str,
-        asset_id: str,
-        member_id: str,
-        credits: Fraction | int | str,
-        verifier_id: str,
-        backing_ratio: float = 1.0,
-        interest_rate: float = 0.0,
-        signer_keypair: Ed25519KeyPair | None = None,
-        notes: str = "",
-    ) -> CreditReceiptOutcome:
-        """Issue 1:1 SIRI Credits ONLY by locking real unreserved CapacitySlotRecord backing."""
-        if backing_ratio < 1.0:
-            raise FractionalLendingViolation(
-                f"Fractional SIRI Credit issuance forbidden (backing_ratio={backing_ratio} < 1.0)."
-            )
-        if interest_rate != 0.0:
-            raise UsuryGuardViolation("Interest-bearing SIRI Credits are forbidden.")
-        if verifier_id == member_id:
-            raise CreditIntegrityViolation("Independent verifier required to lock real backing.")
-        amt = _to_frac(credits)
-        if amt <= 0:
-            raise ValueError("credits must be positive.")
-        self._exclusions.assert_not_excluded(actor_id=member_id)
-
-        with self._session_factory() as session:
-            existing = session.get(SiriCreditEntryRecord, entry_id)
-            if existing is not None:
-                if existing.credits_exact == _frac_str(amt) and existing.to_account_id == member_id:
-                    acct = self._get_or_create_account(session, member_id)
-                    return CreditReceiptOutcome(
-                        entry_id=entry_id,
-                        entry_kind="LockRealBacking",
-                        status="idempotent_replay_noop",
-                        credits_exact=existing.credits_exact,
-                        recipient_balance_after_exact=acct.balance_exact,
-                        receipt_sha256=existing.receipt_sha256,
-                    )
-                raise CreditIntegrityViolation(f"Conflicting replay for entry_id '{entry_id}'.")
-
-            slot = session.get(CapacitySlotRecord, asset_id)
-            if slot is None:
-                raise InsufficientUnreservedCapacityError(
-                    f"Backing asset '{asset_id}' is not registered."
-                )
-            if slot.owner_id != member_id:
-                raise FractionalLendingViolation(
-                    f"Member '{member_id}' does not control backing asset '{asset_id}'."
-                )
-            free = _to_frac(slot.total_available_exact) - _to_frac(slot.reserved_exact)
-            if free < amt:
-                raise InsufficientUnreservedCapacityError(
-                    f"Cannot back {amt} SIRI Credits on '{asset_id}': only {free} unreserved."
-                )
-
-            slot.reserved_exact = _frac_str(_to_frac(slot.reserved_exact) + amt)
-            slot.updated_at = utc_now()
-
-            acct = self._get_or_create_account(session, member_id)
-            acct.balance_exact = _frac_str(_to_frac(acct.balance_exact) + amt)
-            acct.total_earned_physical_exact = _frac_str(
-                _to_frac(acct.total_earned_physical_exact) + amt
-            )
-            acct.updated_at = utc_now()
-
-            amt_str = _frac_str(amt)
-            payload = {
-                "entry_id": entry_id,
-                "entry_kind": "LockRealBacking",
-                "asset_id": asset_id,
-                "to_account_id": member_id,
-                "credits_exact": amt_str,
-                "verifier_id": verifier_id,
-            }
-            sha = sha256_bytes(canonical_json_bytes(payload))
-            signed = (
-                signer_keypair.sign_payload({**payload, "receipt_sha256": sha})
-                if signer_keypair
-                else None
-            )
-
+        with self._session_factory.begin() as session:
+            rules.serialize(session)
+            if session.get(CapacitySlotRecord, asset_id):
+                raise CreditIntegrityViolation("Asset already registered")
             session.add(
-                SiriCreditEntryRecord(
-                    entry_id=entry_id,
-                    entry_kind="LockRealBacking",
-                    from_account_id=None,
-                    to_account_id=member_id,
-                    resource_kind="physical_production",
-                    work_units_exact=amt_str,
-                    credits_exact=amt_str,
+                CapacitySlotRecord(
                     asset_id=asset_id,
-                    verifier_id=verifier_id,
-                    receipt_sha256=sha,
-                    signed_receipt_json=signed.model_dump() if signed else None,
-                    notes=notes,
+                    owner_id=owner_id,
+                    asset_kind=asset_kind,
+                    unit=unit,
+                    total_available_exact=str(qty),
+                    reserved_exact="0",
+                    physically_available=True,
+                    authorized_operators_json=[owner_id],
                 )
             )
-            session.commit()
+
+    def apply_backing(self, signed: Attestation) -> CreditReceiptOutcome:
+        with self._session_factory.begin() as session:
+            rules.serialize(session)
+            replay = session.get(SiriCreditEntryRecord, signed.backing.entry_id) is not None
+            record = rules.backing(session, signed)
             return CreditReceiptOutcome(
-                entry_id=entry_id,
-                entry_kind="LockRealBacking",
-                status="applied",
-                credits_exact=amt_str,
-                recipient_balance_after_exact=acct.balance_exact,
-                receipt_sha256=sha,
-                signed_receipt=signed,
+                entry_id=record.entry_id,
+                entry_kind="LockRealBacking"
+                if signed.backing.action == "lock"
+                else "RedeemAndRetire",
+                status="idempotent_replay_noop" if replay else "applied",
+                credits_exact=record.credits_exact,
+                receipt_sha256=record.receipt_sha256,
+                recipient_balance_after_exact=rules.account(
+                    session, signed.backing.member_id
+                ).balance_exact,
             )
 
-    def fund_job_escrow(
-        self,
-        *,
-        entry_id: str,
-        job_id: str,
-        requester_id: str,
-        credits: Fraction | int | str,
-        notes: str = "",
-    ) -> CreditReceiptOutcome:
-        """Pre-fund a compute/storage/eval job escrow from requester's savings (100% conserved)."""
-        amt = _to_frac(credits)
-        if amt <= 0:
-            raise ValueError("Escrow credits must be positive.")
-        self._exclusions.assert_not_excluded(actor_id=requester_id)
-        escrow_id = f"escrow:{job_id}"
+    def publish_supply(self, signature: SignedEnvelope) -> None:
+        with self._session_factory.begin() as session:
+            rules.serialize(session)
+            rules.publish(session, signature)
 
+    def quote(self, order: Order) -> Quote:
         with self._session_factory() as session:
-            req_acct = self._get_or_create_account(session, requester_id)
-            if _to_frac(req_acct.balance_exact) < amt:
-                raise CreditIntegrityViolation(
-                    f"Requester '{requester_id}' has {req_acct.balance_exact} SIRI Credits, "
-                    f"needs {amt} to fund job escrow '{job_id}'."
-                )
-            esc_acct = self._get_or_create_account(session, escrow_id, account_kind="job_escrow")
-            req_acct.balance_exact = _frac_str(_to_frac(req_acct.balance_exact) - amt)
-            esc_acct.balance_exact = _frac_str(_to_frac(esc_acct.balance_exact) + amt)
-            req_acct.updated_at = utc_now()
-            esc_acct.updated_at = utc_now()
+            return rules.quote(session, order)
 
-            amt_str = _frac_str(amt)
-            sha = sha256_bytes(
-                canonical_json_bytes(
-                    {
-                        "entry_id": entry_id,
-                        "from": requester_id,
-                        "to": escrow_id,
-                        "credits_exact": amt_str,
-                    }
-                )
-            )
-            session.add(
-                SiriCreditEntryRecord(
-                    entry_id=entry_id,
-                    entry_kind="FundJobEscrow",
-                    from_account_id=requester_id,
-                    to_account_id=escrow_id,
-                    resource_kind="eval_unit",
-                    work_units_exact="0",
-                    credits_exact=amt_str,
-                    job_id=job_id,
-                    verifier_id=requester_id,
-                    receipt_sha256=sha,
-                    notes=notes or f"Pre-funded escrow for cooperative job {job_id}.",
-                )
-            )
-            session.commit()
-            return CreditReceiptOutcome(
-                entry_id=entry_id,
-                entry_kind="FundJobEscrow",
-                status="applied",
-                credits_exact=amt_str,
-                recipient_balance_after_exact=esc_acct.balance_exact,
-                receipt_sha256=sha,
-            )
+    def fund(self, signed: Fund) -> str:
+        with self._session_factory.begin() as session:
+            rules.serialize(session)
+            return rules.fund(session, signed).state
 
-    def credit_verified_work(
-        self,
-        *,
-        entry_id: str,
-        job_id: str,
-        worker_owner_id: str,
-        resource_kind: ResourceWorkKind,
-        work_units: Fraction | int | str,
-        credits_per_work_unit: Fraction | int | str,
-        verifier_id: str,
-        verifier_keypair: Ed25519KeyPair | None = None,
-        notes: str = "",
-    ) -> CreditReceiptOutcome:
-        """Auto-increment member's SIRI Credits savings from verified CPU/GPU/storage work."""
-        if verifier_id == worker_owner_id:
-            raise CreditIntegrityViolation(
-                "Independent verification required: worker cannot self-credit Work Units."
-            )
-        units = _to_frac(work_units)
-        rate = _to_frac(credits_per_work_unit)
-        if units <= 0 or rate <= 0:
-            raise ValueError("work_units and credits_per_work_unit must be positive.")
-        self._exclusions.assert_not_excluded(actor_id=worker_owner_id)
-
-        payout = units * rate
-        payout_str = _frac_str(payout)
-        units_str = _frac_str(units)
-        escrow_id = f"escrow:{job_id}"
-
+    def receipt(self, order_id: str) -> dict[str, Any]:
         with self._session_factory() as session:
-            existing = session.get(SiriCreditEntryRecord, entry_id)
-            if existing is not None:
-                if (
-                    existing.credits_exact == payout_str
-                    and existing.to_account_id == worker_owner_id
-                ):
-                    w_acct = self._get_or_create_account(session, worker_owner_id)
-                    return CreditReceiptOutcome(
-                        entry_id=entry_id,
-                        entry_kind="VerifiedWorkEarnings",
-                        status="idempotent_replay_noop",
-                        credits_exact=existing.credits_exact,
-                        recipient_balance_after_exact=w_acct.balance_exact,
-                        receipt_sha256=existing.receipt_sha256,
+            row = session.get(CreditOrderRecord, order_id)
+            if not row:
+                raise ValueError("Unknown order")
+            return {"state": row.state, "terms": row.terms, "receipt": row.receipt}
+
+    def accept(self, order_id: str, signed: Acceptance) -> str:
+        with self._session_factory.begin() as session:
+            rules.serialize(session)
+            row = session.get(CreditOrderRecord, order_id)
+            if not row or row.unit_id:
+                raise ValueError("Use pool verification for compute. Unknown standalone order.")
+            rules.settle(session, row, signed)
+            return row.state
+
+    def cancel(self, order_id: str, signatures: list[SignedEnvelope]) -> str:
+        with self._session_factory.begin() as session:
+            rules.serialize(session)
+            row = session.get(CreditOrderRecord, order_id)
+            if not row:
+                raise ValueError("Unknown order")
+            if row.unit_id:
+                unit = session.get(PoolUnitRecord, row.unit_id)
+                if unit and unit.state != "Disputed":
+                    raise ValueError("Cancel through the attached pool job")
+                if unit:
+                    unit.state = "Cancelled"
+            q = rules.get_quote(row)
+            action = Cancel(action="cancel", quote_sha256=digest(q.model_dump()))
+            rules.authorize(
+                session, action.model_dump(), signatures, {q.order.sponsor, q.order.provider}
+            )
+            rules.refund(session, row, {"signatures": [e.model_dump() for e in signatures]})
+            return row.state
+
+    def activity(self, member: str) -> dict[str, Any]:
+        """Accrue completed work only. Unknown costs remain unknown."""
+        gross = community = spent = reserved = costs = Fraction()
+        unknown = 0
+        consumed: dict[str, Fraction] = {}
+        quantities: dict[str, Fraction] = {}
+        energy_mwh = 0
+        unknown_energy = 0
+        independent = 0
+        review = Fraction()
+        benefits: dict[str, int] = {}
+        with self._session_factory() as session:
+            for row in session.scalars(select(CreditOrderRecord)):
+                q = rules.get_quote(row)
+                o = q.order
+                if row.state == "funded" and member == o.sponsor:
+                    reserved += Fraction(q.total)
+                if row.state != "paid":
+                    continue
+                label = (
+                    f"{o.purpose} projects"
+                    if o.service == "community"
+                    else f"{o.service} ({q.metric})"
+                )
+                if member == o.sponsor:
+                    spent += Fraction(q.total)
+                    consumed[label] = consumed.get(label, Fraction()) + Fraction(o.quantity)
+                if member == o.reviewer:
+                    review += Fraction(q.review)
+                if member != o.provider:
+                    continue
+                d = Acceptance.model_validate(row.receipt).delivery
+                gross += Fraction(q.reward)
+                if o.service == "community":
+                    community += Fraction(q.reward)
+                    benefits[q.metric] = (
+                        benefits.get(q.metric, 0) + (d.after or 0) - (d.before or 0)
                     )
-                raise CreditIntegrityViolation(
-                    f"Conflicting work receipt replay for entry_id '{entry_id}'."
-                )
-
-            esc_acct = session.get(SiriCreditAccountRecord, escrow_id)
-            if esc_acct is None or _to_frac(esc_acct.balance_exact) < payout:
-                avail = esc_acct.balance_exact if esc_acct else "0"
-                raise CreditIntegrityViolation(
-                    f"Escrow '{escrow_id}' has {avail} SIRI Credits, cannot pay {payout} "
-                    "(unbacked printing is mechanically forbidden)."
-                )
-
-            w_acct = self._get_or_create_account(session, worker_owner_id)
-            esc_acct.balance_exact = _frac_str(_to_frac(esc_acct.balance_exact) - payout)
-            w_acct.balance_exact = _frac_str(_to_frac(w_acct.balance_exact) + payout)
-            if resource_kind == "storage_gb_hours":
-                w_acct.total_earned_storage_exact = _frac_str(
-                    _to_frac(w_acct.total_earned_storage_exact) + payout
-                )
-            elif resource_kind == "physical_production":
-                w_acct.total_earned_physical_exact = _frac_str(
-                    _to_frac(w_acct.total_earned_physical_exact) + payout
-                )
-            else:
-                w_acct.total_earned_compute_exact = _frac_str(
-                    _to_frac(w_acct.total_earned_compute_exact) + payout
-                )
-            esc_acct.updated_at = utc_now()
-            w_acct.updated_at = utc_now()
-
-            payload = {
-                "entry_id": entry_id,
-                "entry_kind": "VerifiedWorkEarnings",
-                "job_id": job_id,
-                "worker_owner_id": worker_owner_id,
-                "resource_kind": resource_kind,
-                "work_units_exact": units_str,
-                "credits_exact": payout_str,
-                "verifier_id": verifier_id,
-            }
-            sha = sha256_bytes(canonical_json_bytes(payload))
-            signed = (
-                verifier_keypair.sign_payload({**payload, "receipt_sha256": sha})
-                if verifier_keypair
-                else None
-            )
-
-            session.add(
-                SiriCreditEntryRecord(
-                    entry_id=entry_id,
-                    entry_kind="VerifiedWorkEarnings",
-                    from_account_id=escrow_id,
-                    to_account_id=worker_owner_id,
-                    resource_kind=resource_kind,
-                    work_units_exact=units_str,
-                    credits_exact=payout_str,
-                    job_id=job_id,
-                    verifier_id=verifier_id,
-                    receipt_sha256=sha,
-                    signed_receipt_json=signed.model_dump() if signed else None,
-                    notes=notes
-                    or f"Verified {units_str} {resource_kind} -> {payout_str} SIRI Credits.",
-                )
-            )
-            session.commit()
-            return CreditReceiptOutcome(
-                entry_id=entry_id,
-                entry_kind="VerifiedWorkEarnings",
-                status="applied",
-                credits_exact=payout_str,
-                recipient_balance_after_exact=w_acct.balance_exact,
-                receipt_sha256=sha,
-                signed_receipt=signed,
-            )
-
-    def settle_verified_pool_unit(
-        self,
-        *,
-        job_id: str,
-        unit_id: str,
-        credits_for_unit: Fraction | int | str,
-        resource_kind: ResourceWorkKind = "eval_unit",
-        verifier_keypair: Ed25519KeyPair | None = None,
-    ) -> CreditReceiptOutcome:
-        """Read a Verified PoolUnitRecord directly from PoolScheduler DB & auto-credit owner."""
-        with self._session_factory() as session:
-            unit = session.get(PoolUnitRecord, unit_id)
-            if unit is None or unit.job_id != job_id:
-                raise ValueError(f"Pool unit '{unit_id}' for job '{job_id}' not found.")
-            if unit.state != "Verified":
-                raise CreditIntegrityViolation(
-                    f"Cannot credit unverified pool unit '{unit_id}' (state={unit.state})."
-                )
-            if not unit.submitted_by_device_id or not unit.verified_by_device_id:
-                raise CreditIntegrityViolation("Pool unit missing worker or verifier device IDs.")
-            worker_dev = session.get(PoolDeviceRecord, unit.submitted_by_device_id)
-            ver_dev = session.get(PoolDeviceRecord, unit.verified_by_device_id)
-            if worker_dev is None or ver_dev is None:
-                raise CreditIntegrityViolation("Worker or verifier device record missing.")
-            worker_owner = worker_dev.owner_id
-            verifier_owner = ver_dev.owner_id
-
-        return self.credit_verified_work(
-            entry_id=f"pool-credit-{job_id}-{unit_id}",
-            job_id=job_id,
-            worker_owner_id=worker_owner,
-            resource_kind=resource_kind,
-            work_units=1,
-            credits_per_work_unit=credits_for_unit,
-            verifier_id=verifier_owner,
-            verifier_keypair=verifier_keypair,
-            notes=f"Auto-settled verified PoolScheduler unit {unit_id}.",
-        )
+                energy_mwh += d.energy_mwh or 0
+                unknown_energy += int(d.energy_mwh is None)
+                independent += int(d.meter is not None)
+                quantities[label] = quantities.get(label, Fraction()) + Fraction(d.quantity)
+                if d.energy_mwh is None or d.other_cost_millicredits is None:
+                    unknown += 1
+                else:
+                    costs += Fraction(d.energy_mwh, 1000000) + Fraction(
+                        d.other_cost_millicredits, 1000
+                    )
+        return {
+            "historical": self.get_savings(member).historical_balance_exact,
+            "earned": str(gross),
+            "community": str(community),
+            "review": str(review),
+            "spent": str(spent),
+            "reserved": str(reserved),
+            "provided": {name: str(qty) for name, qty in quantities.items()},
+            "consumed": {name: str(qty) for name, qty in consumed.items()},
+            "metered_energy_wh": None if unknown_energy else str(Fraction(energy_mwh, 1000)),
+            "unknown_energy": unknown_energy,
+            "independent_windows": independent,
+            "improvements": benefits,
+            "incomplete_costs": unknown,
+            "operating_cost": None if unknown else str(costs),
+            "net_benefit": None if unknown else str(gross - costs),
+        }
 
     def spend_savings(
         self,
@@ -533,130 +327,40 @@ class SiriCreditsLedger:
         )
         self._exclusions.assert_not_excluded(actor_id=to_member_id)
 
-        with self._session_factory() as session:
-            from_acct = self._get_or_create_account(session, from_member_id)
-            if _to_frac(from_acct.balance_exact) < amt:
-                raise CreditIntegrityViolation(
-                    f"Insufficient SIRI Credits savings: "
-                    f"has {from_acct.balance_exact}, tried {amt}."
-                )
-            to_acct = self._get_or_create_account(session, to_member_id)
-            from_acct.balance_exact = _frac_str(_to_frac(from_acct.balance_exact) - amt)
-            to_acct.balance_exact = _frac_str(_to_frac(to_acct.balance_exact) + amt)
-            from_acct.updated_at = utc_now()
-            to_acct.updated_at = utc_now()
-
-            amt_str = _frac_str(amt)
+        for member in (from_member_id, to_member_id):
+            TypeAdapter(Member).validate_python(member)
+        with self._session_factory.begin() as session:
+            rules.serialize(session)
             payload = {
                 "entry_id": entry_id,
                 "entry_kind": "SpendSavings",
-                "from_account_id": from_member_id,
-                "to_account_id": to_member_id,
-                "credits_exact": amt_str,
+                "from": from_member_id,
+                "to": to_member_id,
+                "credits": str(amt),
                 "notes": notes,
             }
-            sha = sha256_bytes(canonical_json_bytes(payload))
-            signed = (
-                sender_keypair.sign_payload({**payload, "receipt_sha256": sha})
-                if sender_keypair
-                else None
+            signed = sender_keypair.sign_payload(payload) if sender_keypair else None
+            record = rules.post(
+                session,
+                entry=entry_id,
+                kind="SpendSavings",
+                amount=amt,
+                source=from_member_id,
+                destination=to_member_id,
+                resource="transfer",
+                units="0",
+                verifier=from_member_id,
+                proof=signed.model_dump() if signed else payload,
+                notes=notes,
             )
-
-            session.add(
-                SiriCreditEntryRecord(
-                    entry_id=entry_id,
-                    entry_kind="SpendSavings",
-                    from_account_id=from_member_id,
-                    to_account_id=to_member_id,
-                    resource_kind="physical_production",
-                    work_units_exact=amt_str,
-                    credits_exact=amt_str,
-                    verifier_id=from_member_id,
-                    receipt_sha256=sha,
-                    signed_receipt_json=signed.model_dump() if signed else None,
-                    notes=notes,
-                )
-            )
-            session.commit()
             return CreditReceiptOutcome(
                 entry_id=entry_id,
                 entry_kind="SpendSavings",
                 status="applied",
-                credits_exact=amt_str,
-                recipient_balance_after_exact=to_acct.balance_exact,
-                receipt_sha256=sha,
+                credits_exact=str(amt),
+                recipient_balance_after_exact=rules.account(session, to_member_id).balance_exact,
+                receipt_sha256=record.receipt_sha256,
                 signed_receipt=signed,
-            )
-
-    def redeem_and_retire(
-        self,
-        *,
-        entry_id: str,
-        member_id: str,
-        asset_id: str,
-        credits: Fraction | int | str,
-        verifier_id: str,
-        notes: str = "",
-    ) -> CreditReceiptOutcome:
-        """Retire SIRI Credits 1:1 on verified physical delivery & release backing capacity."""
-        if verifier_id == member_id:
-            raise CreditIntegrityViolation("Independent verifier required for physical redemption.")
-        amt = _to_frac(credits)
-        if amt <= 0:
-            raise ValueError("Redeem amount must be positive.")
-
-        with self._session_factory() as session:
-            acct = self._get_or_create_account(session, member_id)
-            if _to_frac(acct.balance_exact) < amt:
-                raise CreditIntegrityViolation("Insufficient SIRI Credits to redeem.")
-            acct.balance_exact = _frac_str(_to_frac(acct.balance_exact) - amt)
-            acct.updated_at = utc_now()
-
-            slot = session.get(CapacitySlotRecord, asset_id)
-            if slot is not None:
-                slot.reserved_exact = _frac_str(
-                    max(Fraction(0), _to_frac(slot.reserved_exact) - amt)
-                )
-                slot.total_available_exact = _frac_str(
-                    max(Fraction(0), _to_frac(slot.total_available_exact) - amt)
-                )
-                slot.updated_at = utc_now()
-
-            amt_str = _frac_str(amt)
-            sha = sha256_bytes(
-                canonical_json_bytes(
-                    {
-                        "entry_id": entry_id,
-                        "entry_kind": "RedeemAndRetire",
-                        "from": member_id,
-                        "asset_id": asset_id,
-                        "credits_exact": amt_str,
-                    }
-                )
-            )
-            session.add(
-                SiriCreditEntryRecord(
-                    entry_id=entry_id,
-                    entry_kind="RedeemAndRetire",
-                    from_account_id=member_id,
-                    to_account_id=None,
-                    resource_kind="physical_production",
-                    work_units_exact=amt_str,
-                    credits_exact=amt_str,
-                    asset_id=asset_id,
-                    verifier_id=verifier_id,
-                    receipt_sha256=sha,
-                    notes=notes,
-                )
-            )
-            session.commit()
-            return CreditReceiptOutcome(
-                entry_id=entry_id,
-                entry_kind="RedeemAndRetire",
-                status="applied",
-                credits_exact=amt_str,
-                recipient_balance_after_exact=acct.balance_exact,
-                receipt_sha256=sha,
             )
 
     def get_savings(self, member_id: str, *, elapsed_days: float = 0.0) -> MemberSavingsSummary:
@@ -664,6 +368,8 @@ class SiriCreditsLedger:
         if elapsed_days < 0.0:
             raise ValueError("elapsed_days must be non-negative.")
         with self._session_factory() as session:
+            historical = session.get(HistoricalCreditAccount, member_id)
+            old_balance = historical.balance_exact if historical else "0"
             acct = session.get(SiriCreditAccountRecord, member_id)
             entries = list(
                 session.scalars(
@@ -680,6 +386,7 @@ class SiriCreditsLedger:
                     earned_from_compute_exact="0",
                     earned_from_storage_exact="0",
                     earned_from_physical_exact="0",
+                    historical_balance_exact=old_balance,
                     recent_receipt_count=0,
                 )
             return MemberSavingsSummary(
@@ -688,6 +395,7 @@ class SiriCreditsLedger:
                 earned_from_compute_exact=acct.total_earned_compute_exact,
                 earned_from_storage_exact=acct.total_earned_storage_exact,
                 earned_from_physical_exact=acct.total_earned_physical_exact,
+                historical_balance_exact=old_balance,
                 recent_receipt_count=len(entries),
             )
 
@@ -716,7 +424,42 @@ class SiriCreditsLedger:
             )
             circulating = member_sum + escrow_sum
             non_neg = all(_to_frac(a.balance_exact) >= 0 for a in accounts)
-            conserved = non_neg and circulating == net_backing
+            errors: list[str] = []
+            replay: dict[str, Fraction] = {}
+            assets: dict[str, Fraction] = {}
+            for e in entries:
+                value = Fraction(e.credits_exact)
+                for acct_id, delta in ((e.from_account_id, -value), (e.to_account_id, value)):
+                    if acct_id is not None:
+                        replay[acct_id] = replay.get(acct_id, Fraction()) + delta
+                if e.asset_id is not None:
+                    sign = 1 if e.entry_kind == "LockRealBacking" else -1
+                    assets[e.asset_id] = assets.get(e.asset_id, Fraction()) + sign * value
+                try:
+                    valid = rules.check_evidence(session, e)
+                except (ValueError, ZeroDivisionError):
+                    valid = False
+                if not valid:
+                    errors.append(f"Unverified credit entry {e.entry_id}")
+            for a in accounts:
+                if replay.pop(a.account_id, Fraction()) != Fraction(a.balance_exact):
+                    errors.append(f"Balance mismatch {a.account_id}")
+            errors.extend(f"Missing account {k}" for k in replay)
+            for asset, required in assets.items():
+                slot = session.get(CapacitySlotRecord, asset)
+                try:
+                    if slot is None or required < 0 or (required and not slot.physically_available):
+                        raise ValueError
+                    rate = unit_rate(slot.asset_kind, slot.unit)
+                    if (
+                        not required
+                        <= rate * Fraction(slot.reserved_exact)
+                        <= rate * Fraction(slot.total_available_exact)
+                    ):
+                        raise ValueError
+                except ValueError:
+                    errors.append(f"Unreconciled physical reserve {asset}")
+            conserved = non_neg and circulating == net_backing and not errors
 
             return CreditsConservationAudit(
                 total_backing_locked_exact=_frac_str(locked),
@@ -725,7 +468,12 @@ class SiriCreditsLedger:
                 total_member_savings_exact=_frac_str(member_sum),
                 total_escrow_balances_exact=_frac_str(escrow_sum),
                 total_circulating_credits_exact=_frac_str(circulating),
+                historical_entries_excluded=session.scalar(
+                    select(func.count()).select_from(HistoricalCreditEntry)
+                )
+                or 0,
                 strict_conservation_holds=conserved,
+                backing_errors=errors,
                 zero_interest_holds=True,
                 entry_count=len(entries),
                 balances_by_account={a.account_id: a.balance_exact for a in accounts},

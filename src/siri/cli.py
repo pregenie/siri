@@ -74,7 +74,7 @@ from siri.exchange.signed_commitments import (
     SignedCommitmentStore,
     check_signed_commitment_fsm_spec,
 )
-from siri.exchange.siri_credits import SiriCreditsLedger, check_siri_credits_fsm_spec
+from siri.exchange.siri_credits import SiriCreditsLedger
 from siri.exchange.state_machine import (
     TransactionEngine,
     UsuryGuardViolation,
@@ -4330,72 +4330,59 @@ def exchange_direct_demo() -> None:
 
 @exchange_app.command("credits-demo")
 def exchange_credits_demo() -> None:
-    """Demonstrate SIRI Credits savings earned automatically from CPU & storage Work Units."""
-    settings = get_settings()
-    ledger = SiriCreditsLedger(settings.resolved_database_url())
-    tag = int(datetime.now(tz=UTC).timestamp())
-    asset_id = f"marcus-shop-{tag}"
-    job_id = f"job-dryer-opt-{tag}"
+    """Run a signed knowledge project in a disposable demo database."""
+    from siri.exchange.credit_demo import demo
 
-    ledger.register_backing_capacity(
-        asset_id=asset_id,
-        owner_id="marcus",
-        asset_kind="machine_shop_hours",
-        unit="production_credits",
-        total_available=100,
+    typer.echo(demo())
+
+
+@exchange_app.command("credit-benchmark")
+def credit_benchmark(blocks: int = 100, backend: str = "numpy") -> None:
+    """Measure exact reference throughput without issuing any credits."""
+    from siri.exchange.benchmark import run_reference
+    from siri.pool.energy import create_energy_probe
+
+    typer.echo(json.dumps(run_reference(blocks, backend, create_energy_probe("auto")), indent=2))
+
+
+@exchange_app.command("credit-pin")
+def credit_pin(member: str, public_key: str, role: str = "member") -> None:
+    """Pin an independently checked public key and role on this node only."""
+    from pydantic import TypeAdapter
+
+    from siri.exchange.value import Role
+
+    ledger = SiriCreditsLedger(get_settings().resolved_database_url())
+    ledger.pin(member, public_key, TypeAdapter(Role).validate_python(role))
+    typer.echo(f"Registered {member} as {role}")
+
+
+@exchange_app.command("credit-identity")
+def credit_identity(member: str, key_path: Path) -> None:
+    """Create or load a local SIRI key. Share only the displayed public key."""
+    from siri.node.mesh import load_or_create_node_keypair
+
+    key = load_or_create_node_keypair(key_path, key_id=member)
+    if key.key_id != member:
+        raise typer.BadParameter("Existing key belongs to another member")
+    typer.echo(key.public_key_hex)
+
+
+@exchange_app.command("credit-sign")
+def credit_sign(key_path: Path, document: Path) -> None:
+    """Sign the validated terms from a reviewed document and output a JSON envelope."""
+    from pydantic import TypeAdapter
+
+    from siri.exchange.value import Backing, Cancel, Delivery, Quote, Supply
+    from siri.node.mesh import load_or_create_node_keypair
+
+    if not key_path.is_file():
+        raise typer.BadParameter("Create your identity first")
+    payload = TypeAdapter(Backing | Cancel | Delivery | Quote | Supply).validate_json(
+        document.read_bytes()
     )
-    ledger.lock_backing_to_credits(
-        entry_id=f"lock-{tag}",
-        asset_id=asset_id,
-        member_id="marcus",
-        credits=100,
-        verifier_id="sam-verifier",
-    )
-    ledger.fund_job_escrow(
-        entry_id=f"esc-{tag}",
-        job_id=job_id,
-        requester_id="marcus",
-        credits=40,
-    )
-    ledger.credit_verified_work(
-        entry_id=f"cpu-{tag}",
-        job_id=job_id,
-        worker_owner_id="devon",
-        resource_kind="cpu_hours",
-        work_units=12,
-        credits_per_work_unit=1,
-        verifier_id="sam-verifier",
-    )
-    ledger.credit_verified_work(
-        entry_id=f"sto-{tag}",
-        job_id=job_id,
-        worker_owner_id="devon",
-        resource_kind="storage_gb_hours",
-        work_units=6,
-        credits_per_work_unit=1,
-        verifier_id="rosa-verifier",
-    )
-    ledger.spend_savings(
-        entry_id=f"sp-{tag}",
-        from_member_id="devon",
-        to_member_id="marcus",
-        credits=15,
-        notes="Bicycle frame weld repair from saved SIRI Credits",
-    )
-    devon_sav = ledger.get_savings("devon")
-    audit = ledger.audit_conservation()
-    formal = check_siri_credits_fsm_spec()
-    console.print(
-        f"[green]Devon's SIRI Credits Savings:[/green] balance={devon_sav.savings_balance_exact} "
-        f"(earned_compute={devon_sav.earned_from_compute_exact}, "
-        f"earned_storage={devon_sav.earned_from_storage_exact})"
-    )
-    console.print(
-        f"[bold]1:1 Conservation Audit:[/bold] conserved={audit.strict_conservation_holds}, "
-        f"circulating={audit.total_circulating_credits_exact}, "
-        f"locked_backing={audit.net_locked_backing_exact}, "
-        f"formal_ok={formal.all_invariants_hold}"
-    )
+    key = load_or_create_node_keypair(key_path)
+    typer.echo(key.sign_payload(payload.model_dump()).model_dump_json())
 
 
 @crypto_app.command("check-spec")

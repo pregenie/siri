@@ -6,8 +6,8 @@ import csv
 import io
 import json
 import secrets
-from collections.abc import AsyncIterator, Callable, Sequence
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Callable, Iterator, Sequence
+from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -24,7 +24,7 @@ from siri.crypto_gate.exclusion import (
     ProvenExclusionRegistry,
     ViolationKind,
 )
-from siri.crypto_gate.primitives import Ed25519KeyPair
+from siri.crypto_gate.primitives import Ed25519KeyPair, SignedEnvelope
 from siri.crypto_gate.schema import TrustProfile, TruthObservation
 from siri.exchange.catalog import (
     CommunityCatalogAndNegotiation,
@@ -44,10 +44,10 @@ from siri.exchange.signed_commitments import (
 )
 from siri.exchange.siri_credits import (
     CreditIntegrityViolation,
-    ResourceWorkKind,
     SiriCreditsLedger,
 )
 from siri.exchange.state_machine import UsuryGuardViolation
+from siri.exchange.value import Acceptance, Attestation, Fund, Order, reference
 from siri.live import api as live_api
 from siri.live.generation import StreamFn
 from siri.node.artifacts import ContentAddressedArtifactStore
@@ -356,37 +356,6 @@ class RecoveryKitRestoreRequest(BaseModel):
     rotate_and_revoke_old_key: bool = False
 
 
-class CreditLockBackingRequest(BaseModel):
-    """Lock 1:1 real backing capacity into SIRI Credits."""
-
-    entry_id: str
-    asset_id: str
-    member_id: str
-    credits: str
-    verifier_id: str
-
-
-class CreditFundEscrowRequest(BaseModel):
-    """Move SIRI Credits from requester savings into a cooperative job escrow."""
-
-    entry_id: str
-    job_id: str
-    requester_id: str
-    credits: str
-
-
-class CreditVerifiedWorkRequest(BaseModel):
-    """Automatically pay a member's SIRI Credits savings from verified CPU/GPU/storage work."""
-
-    entry_id: str
-    job_id: str
-    worker_owner_id: str
-    resource_kind: ResourceWorkKind = "cpu_hours"
-    work_units: str
-    credits_per_work_unit: str = "1"
-    verifier_id: str
-
-
 class CreditSpendRequest(BaseModel):
     """Spend saved SIRI Credits directly for real goods or services."""
 
@@ -472,6 +441,12 @@ _OPT_IN_HTML = """<!doctype html>
     .wrap { max-width:720px; margin:0 auto; }
     .card { background:var(--card); border:1px solid var(--border); border-radius:12px;
             padding:20px; margin-bottom:16px; }
+    .brand > div { min-width:0; overflow-wrap:anywhere; }
+    .brand .badge { flex-shrink:0; }
+    #communityQuote :is(label,input,select) { min-width:0; max-width:100%; }
+    #communityQuote :is(input,select) { display:block; margin-top:4px; padding:7px;
+      background:#0f172a; color:var(--fg); border:1px solid var(--border); border-radius:6px; }
+    #downloadQuote { color:var(--accent); }
     .brand { display:flex; align-items:center; gap:14px; margin-bottom:10px; }
     .logo { width:56px; height:56px; border-radius:12px; object-fit:cover;
             border:1px solid var(--border); flex-shrink:0; }
@@ -501,7 +476,7 @@ _OPT_IN_HTML = """<!doctype html>
                  gap:10px; margin:12px 0; }
     .stat { background:#0f172a; border:1px solid var(--border); border-radius:10px; padding:10px; }
     .stat-k { font-size:0.78rem; color:var(--muted); }
-    .stat-v { font-size:1.15rem; font-weight:700; }
+    .stat-v { overflow-wrap:anywhere; font-size:1.15rem; font-weight:700; }
     .item-box { background:#0f172a; border:1px solid var(--border); border-radius:10px;
                 padding:12px; margin:8px 0; }
     details summary { cursor:pointer; color:var(--muted); font-size:0.86rem; margin-top:8px; }
@@ -544,9 +519,9 @@ _OPT_IN_HTML = """<!doctype html>
   <div id="tab-value" class="tab-pane active">
     <div class="card">
       <div class="sub" style="margin:0;">SIRI Credits Savings &amp; Computer Work Earnings</div>
-      <div id="heroBalance" class="hero-bal">0 SIRI Credits</div>
+      <div id="heroBalance" class="hero-bal">Node unavailable</div>
       <p id="heroHeadline" class="sub">
-        Verified CPU, GPU &amp; storage Work Units credit your savings automatically (0% fees).
+        Connect to your node to see signed contributions and funded community work.
       </p>
       <div class="stat-grid">
         <div class="stat">
@@ -562,6 +537,55 @@ _OPT_IN_HTML = """<!doctype html>
           <div id="statPhysical" class="stat-v">0</div>
         </div>
       </div>
+      <h2 style="font-size:1rem">Contribution statement</h2>
+      <p class="sub">Credits from useful services, including knowledge, health and independence.
+        Your net benefit covers provider earnings less measured energy and reported costs.
+        Reviewer income and purchases are shown separately.</p>
+      <div id="contributions" class="stat-grid" aria-live="polite">Waiting for node data</div>
+      <p id="usefulWork" class="sub"></p>
+      <details><summary>How credits are calculated</summary>
+        <p>One reference basket contains 250 Wh, 250 compute blocks, 250 GB-hours of
+        storage and 250 MB of transfer. The price multiplier is (1 + pending orders)
+        divided by (1 + available offers), limited to 0.5–2.
+        An additional 5% funds verification.</p>
+        <p>Each community project requires a signed need, a measurable improvement,
+        evidence of AI assistance and acceptance by a beneficiary and independent reviewer.
+        Entertainment, idle capacity and longer runtimes earn nothing.</p>
+      </details>
+      <details>
+        <summary>Plan a community project</summary>
+        <p class="sub">Choose a result someone else can confirm. Your files stay on
+          this device. Only their fingerprints enter the quote. Keep names and
+          health details out of these documents and use private, random identifiers.</p>
+        <form id="communityQuote" onsubmit="event.preventDefault(); previewProject(this)">
+          <div class="row">
+            <label>Goal<select name="purpose" required>
+              <option value="knowledge">A new skill demonstrated</option>
+              <option value="health">Access to care gained</option>
+              <option value="sovereignty">New independent capability</option>
+              <option value="food">Food access</option>
+              <option value="water">Water access</option>
+              <option value="housing">Shelter</option>
+              <option value="energy">Energy access</option>
+              <option value="livelihood">Productive capacity</option>
+            </select></label>
+            <label>Minimum gain in people or households
+              <input type="number" name="target" min="1" value="1" required></label>
+          </div>
+          <div class="row">
+            <label>Project ID<input name="order_id" required></label>
+            <label>Sponsor ID<input name="sponsor" required></label>
+            <label>Contributor ID<input name="provider" required></label>
+            <label>Beneficiary ID<input name="beneficiary" required></label>
+            <label>Reviewer ID<input name="reviewer" required></label>
+          </div>
+          <label>Community need<input type="file" name="need" required></label>
+          <label>Acceptance test<input type="file" name="test" required></label>
+          <div class="row"><button class="btn-primary">Preview price</button>
+            <a id="downloadQuote" download="quote.json" hidden>Save quote for signing</a></div>
+          <p id="previewText" role="status"></p>
+        </form>
+      </details>
       <div class="row">
         <button class="btn-primary" onclick="seedTownDemo()">Load Sample Town Offers</button>
         <button class="btn-warn" onclick="auditCredits()">Verify 1:1 Conservation</button>
@@ -580,7 +604,7 @@ _OPT_IN_HTML = """<!doctype html>
           <button class="btn-primary" onclick="refreshSavings()">Check My SIRI Credits</button>
           <button class="btn-warn" onclick="spendSavings()">Spend Savings</button>
         </div>
-        <pre id="savOut">Verified CPU/GPU/storage Work Units credit savings automatically.</pre>
+        <pre id="savOut">Only accepted work on funded agreements earns credits.</pre>
       </details>
     </div>
   </div>
@@ -1097,22 +1121,103 @@ function pickOfferForNeg(offer){
   const navBtns = document.querySelectorAll('.tab-btn');
   openTab('tab-negotiate', navBtns[2]);
 }
+async function previewProject(form){
+  const output = document.getElementById('previewText');
+  const link = document.getElementById('downloadQuote');
+  link.hidden = true;
+  try {
+    const fields = new FormData(form);
+    const hash = async name => {
+      const file = fields.get(name);
+      if (!file.size) throw Error('Both documents must contain evidence.');
+      const data = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+      return Array.from(new Uint8Array(data), b => b.toString(16).padStart(2,'0')).join('');
+    };
+    const order = {service:'community',target:Number(fields.get('target')),
+      need_sha256:await hash('need'),acceptance_sha256:await hash('test')};
+    for (const name of ['purpose','order_id','sponsor','provider','beneficiary','reviewer'])
+      order[name] = fields.get(name).trim();
+    const response = await fetch('/api/credits/quote', {
+      method:'POST',headers:authHeaders(),body:JSON.stringify(order)
+    });
+    if (!response.ok) throw Error(response.status === 422 ?
+      'Check IDs and keep the reviewer and provider independent.' : 'Connect to a paired node.');
+    const q = await response.json();
+    output.textContent = 'Contributor earns ' + q.reward + ' credits. Reviewer earns ' +
+      q.review + '. Total ' + q.total + ' credits. ' + q.pending + ' funded orders, ' +
+      q.available + ' offers, multiplier ' + q.multiplier + '. No funds moved.';
+    if (link.href) URL.revokeObjectURL(link.href);
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(q)],{type:'application/json'}));
+    link.hidden = false;
+  } catch(e){ output.textContent = e.message; }
+}
+document.getElementById('communityQuote').addEventListener('input', () => {
+  document.getElementById('downloadQuote').hidden = true;
+  document.getElementById('previewText').textContent = '';
+});
 async function refreshDashboard(){
   const m = encodeURIComponent(document.getElementById('activeMember').value || 'devon');
   try {
-    const r = await fetch('/api/value/dashboard/' + m);
+    const box = document.getElementById('contributions');
+    box.textContent = 'Waiting for node data';
+    document.getElementById('heroBalance').textContent = 'Node unavailable';
+    document.getElementById('heroHeadline').textContent = 'Connect to your node to see savings.';
+    for (const id of ['statCompute','statStorage','statPhysical','timelineBox','catalogList'])
+      document.getElementById(id).textContent = '';
+    document.getElementById('usefulWork').textContent = '';
+    const r = await fetch('/api/value/dashboard/' + m, {headers:authHeaders()});
     if (!r.ok) return;
     const d = await r.json();
+    if (m !== encodeURIComponent(document.getElementById('activeMember').value || 'devon')) return;
     const balTxt = `${d.savings_balance_display} SIRI Credits`;
     document.getElementById('heroBalance').textContent = balTxt;
     document.getElementById('heroHeadline').textContent = d.headline;
     document.getElementById('statCompute').textContent = d.earned_compute_display;
     document.getElementById('statStorage').textContent = d.earned_storage_display;
     document.getElementById('statPhysical').textContent = d.earned_physical_display;
+    const a = d.activity;
+    if (a) {
+      box.replaceChildren();
+      for (const [key, title] of Object.entries({earned:'Provider earnings',
+        community:'From community projects', operating_cost:'Operating costs',
+        metered_energy_wh:'Reported Wh', independent_windows:'Independent readings',
+        net_benefit:'Net provider benefit', review:'Review earnings',
+        spent:'Services consumed', reserved:'In escrow'})) {
+        const stat = document.createElement('div');
+        stat.className = 'stat';
+        const label = document.createElement('div');
+        label.className = 'stat-k';
+        label.textContent = title;
+        const value = document.createElement('div');
+        value.className = 'stat-v';
+        value.textContent = a[key] ?? 'Unknown';
+        stat.append(label, value);
+        box.append(stat);
+      }
+      const showUnits = (verb, units) => Object.entries(units).map(([name,n]) => {
+        let label = name.replaceAll('_',' ');
+        if (Number(n) === 1) label = label.replace(' projects',' project')
+          .replace('people ','person ').replace('households ','household ');
+        return verb + ' ' + n + ' ' + label;
+      });
+      document.getElementById('usefulWork').textContent = [
+        a.historical !== '0' && 'Historical balance of ' + a.historical +
+          ' credits is outside the new spendable balance',
+        ...showUnits('Used',a.consumed), ...showUnits('Provided',a.provided),
+        ...showUnits('Confirmed gain of',a.improvements),
+        a.unknown_energy && 'Missing energy on ' + a.unknown_energy + ' receipt(s)',
+        a.incomplete_costs && 'Missing costs on ' + a.incomplete_costs + ' receipt(s)'
+      ].filter(Boolean).join(' · ');
+    }
     const tl = document.getElementById('timelineBox');
-    tl.innerHTML = (d.recent_activity || []).slice(0, 6).map(a =>
-      `<div class="item-box"><strong>${a.headline}</strong></div>`
-    ).join('') || '<div class="sub">No activity yet.</div>';
+    tl.replaceChildren();
+    for (const item of (d.recent_activity || []).slice(0,6)) {
+      const line = document.createElement('div');
+      line.className = 'item-box';
+      line.textContent = item.headline;
+      tl.append(line);
+    }
+    if (!tl.childElementCount) tl.textContent = 'No activity yet.';
     const cat = document.getElementById('catalogList');
     cat.innerHTML = (d.all_offers || []).map(o => {
       const okTxt = `Affordable now: up to ${o.max_affordable_units_display}`;
@@ -1728,7 +1833,7 @@ async function pullPeer(){
 }
 async function refreshSavings(){
   const m = encodeURIComponent(document.getElementById('savMember').value);
-  const r = await fetch('/api/credits/savings/' + m);
+  const r = await fetch('/api/credits/savings/' + m, {headers:authHeaders()});
   document.getElementById('savOut').textContent = JSON.stringify(await r.json(), null, 2);
 }
 async function spendSavings(){
@@ -1745,7 +1850,7 @@ async function spendSavings(){
   document.getElementById('savOut').textContent = JSON.stringify(await r.json(), null, 2);
 }
 async function auditCredits(){
-  const r = await fetch('/api/credits/audit');
+  const r = await fetch('/api/credits/audit', {headers:authHeaders()});
   document.getElementById('savOut').textContent = JSON.stringify(await r.json(), null, 2);
 }
 async function registerAsset(){
@@ -3080,8 +3185,11 @@ def create_node_app(
         return member_keypairs[member_id]
 
     @app.get("/api/value/dashboard/{member_id}")
-    def api_value_dashboard(member_id: str) -> dict[str, Any]:
-        return catalog_engine.get_member_value_dashboard(member_id).model_dump()
+    def api_value_dashboard(member_id: str, request: Request) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
+        data = catalog_engine.get_member_value_dashboard(member_id).model_dump()
+        data["activity"] = credits_ledger.activity(member_id)
+        return data
 
     @app.get("/api/catalog/offers")
     def api_catalog_list(member_id: str | None = None) -> list[dict[str, Any]]:
@@ -3192,78 +3300,70 @@ def create_node_app(
         return view.model_dump()
 
     @app.get("/api/credits/savings/{member_id}")
-    def api_credits_savings(member_id: str) -> dict[str, Any]:
+    def api_credits_savings(member_id: str, request: Request) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
         return credits_ledger.get_savings(member_id).model_dump()
 
     @app.get("/api/credits/audit")
-    def api_credits_audit() -> dict[str, Any]:
+    def api_credits_audit(request: Request) -> dict[str, Any]:
+        _require_control_auth(request, "node:control")
         return credits_ledger.audit_conservation().model_dump()
 
-    @app.post("/api/credits/lock-backing")
-    def api_credits_lock_backing(
-        req: CreditLockBackingRequest, request: Request
-    ) -> dict[str, Any]:
+    @app.get("/api/credits/policy")
+    def credit_policy() -> dict[str, Any]:
+        return reference()
+
+    @contextmanager
+    def credit_request(request: Request) -> Iterator[None]:
         _require_control_auth(request, "node:control")
         try:
-            out = credits_ledger.lock_backing_to_credits(
-                entry_id=req.entry_id,
-                asset_id=req.asset_id,
-                member_id=req.member_id,
-                credits=req.credits,
-                verifier_id=req.verifier_id,
-                signer_keypair=_member_kp(req.member_id),
-            )
-        except ProvenActorExcludedError as exc:
+            yield
+        except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
-        except (
-            CreditIntegrityViolation,
-            FractionalLendingViolation,
-            InsufficientUnreservedCapacityError,
-            UsuryGuardViolation,
-            ValueError,
-        ) as exc:
+        except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return out.model_dump()
+
+    @app.post("/api/credits/lock-backing")
+    def api_credits_lock_backing(req: Attestation, request: Request) -> dict[str, Any]:
+        with credit_request(request):
+            return credits_ledger.apply_backing(req).model_dump()
+
+    @app.post("/api/credits/supply")
+    def api_credits_supply(req: SignedEnvelope, request: Request) -> dict[str, bool]:
+        with credit_request(request):
+            credits_ledger.publish_supply(req)
+            return {"accepted": True}
+
+    @app.post("/api/credits/quote")
+    def api_credits_quote(req: Order, request: Request) -> dict[str, Any]:
+        with credit_request(request):
+            return credits_ledger.quote(req).model_dump()
 
     @app.post("/api/credits/fund-escrow")
-    def api_credits_fund_escrow(
-        req: CreditFundEscrowRequest, request: Request
-    ) -> dict[str, Any]:
-        _require_control_auth(request, "node:control")
-        try:
-            out = credits_ledger.fund_job_escrow(
-                entry_id=req.entry_id,
-                job_id=req.job_id,
-                requester_id=req.requester_id,
-                credits=req.credits,
-            )
-        except ProvenActorExcludedError as exc:
-            raise HTTPException(status_code=403, detail=str(exc)) from exc
-        except (CreditIntegrityViolation, ValueError) as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return out.model_dump()
+    def api_credits_fund_escrow(req: Fund, request: Request) -> dict[str, str]:
+        with credit_request(request):
+            return {"state": credits_ledger.fund(req)}
+
+    @app.get("/api/credits/orders/{order_id}")
+    def api_credits_order(order_id: str, request: Request) -> dict[str, Any]:
+        with credit_request(request):
+            return credits_ledger.receipt(order_id)
+
+    @app.post("/api/credits/orders/{order_id}/cancel")
+    def api_credits_cancel(
+        order_id: str, req: list[SignedEnvelope], request: Request
+    ) -> dict[str, str]:
+        with credit_request(request):
+            return {"state": credits_ledger.cancel(order_id, req)}
+
+    @app.post("/api/credits/orders/{order_id}/accept")
+    def api_credits_accept(order_id: str, req: Acceptance, request: Request) -> dict[str, str]:
+        with credit_request(request):
+            return {"state": credits_ledger.accept(order_id, req)}
 
     @app.post("/api/credits/record-work")
-    def api_credits_record_work(
-        req: CreditVerifiedWorkRequest, request: Request
-    ) -> dict[str, Any]:
-        _require_control_auth(request, "node:control")
-        try:
-            out = credits_ledger.credit_verified_work(
-                entry_id=req.entry_id,
-                job_id=req.job_id,
-                worker_owner_id=req.worker_owner_id,
-                resource_kind=req.resource_kind,
-                work_units=req.work_units,
-                credits_per_work_unit=req.credits_per_work_unit,
-                verifier_id=req.verifier_id,
-                verifier_keypair=_member_kp(req.verifier_id),
-            )
-        except ProvenActorExcludedError as exc:
-            raise HTTPException(status_code=403, detail=str(exc)) from exc
-        except (CreditIntegrityViolation, ValueError) as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return out.model_dump()
+    def api_obsolete_work() -> None:
+        raise HTTPException(410, "Submit signed evidence for a pre-funded order")
 
     @app.post("/api/credits/spend")
     def api_credits_spend(req: CreditSpendRequest, request: Request) -> dict[str, Any]:

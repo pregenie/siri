@@ -8,6 +8,7 @@
 - **[Open Live observations](https://pregenie.github.io/siri/live/)** on a phone, tablet or computer. Use the microphone, camera, available device sensors or external instruments directly in the browser. No pairing is needed. [Device controls, offline models and desktop setup](docs/specs/SIRI_REAL_TIME_DESIGN.md) · [Capability contract](docs/specs/SIRI_REAL_TIME_CONTRACT.md).
 - **Methodology & Epistemic Ledger:** [`docs/methodology.md`](docs/methodology.md)
 - **Self-Improvement Protocol 001:** [`docs/specs/SIRI_SELF_IMPROVEMENT_PROTOCOL_001.md`](docs/specs/SIRI_SELF_IMPROVEMENT_PROTOCOL_001.md)
+- [Community credits and verified outcomes](docs/guides/COMMUNITY_CREDITS.md) covers the reference basket, signed work, independent review and metering.
 - **Plain-Language Field Guide:** [`docs/guides/TOWN_ECONOMY_FIELD_GUIDE.md`](docs/guides/TOWN_ECONOMY_FIELD_GUIDE.md)
 - **[CI workflow](.github/workflows/ci.yml)** covers Linux and macOS, focused Windows media tests and Chromium, Firefox and WebKit browser checks.
 - **Live Hosted 6-Tab PWA:** [`https://pregenie.github.io/siri/`](https://pregenie.github.io/siri/)

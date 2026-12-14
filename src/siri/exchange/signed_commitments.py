@@ -43,6 +43,7 @@ from siri.exchange.reciprocal_settlement import (
     FractionalLendingViolation,
     InsufficientUnreservedCapacityError,
 )
+from siri.exchange.settlement import serialize
 from siri.exchange.state_machine import UsuryGuardViolation
 from siri.pool.verification import FormalCheckReport, check_bounded_fsm
 from siri.provenance import sha256_bytes, utc_now
@@ -269,6 +270,7 @@ class SignedCommitmentStore:
         if qty <= 0:
             raise ValueError("total_available must be positive.")
         with self._session_factory() as session:
+            serialize(session)
             existing = session.get(CapacitySlotRecord, asset_id)
             if existing is None:
                 session.add(
@@ -285,6 +287,13 @@ class SignedCommitmentStore:
                     )
                 )
             else:
+                if (
+                    existing.owner_id != owner_id
+                    or existing.asset_kind != asset_kind
+                    or existing.unit != unit
+                    or _to_frac(existing.total_available_exact) != qty
+                ):
+                    raise ValueError("An existing physical lot cannot be redefined")
                 existing.total_available_exact = _frac_str(qty)
                 existing.updated_at = utc_now()
             session.commit()
@@ -489,6 +498,7 @@ class SignedCommitmentStore:
         _verify_record_self_consistency(record)
 
         with self._session_factory() as session:
+            serialize(session)
             if session.get(SignedExchangeRecordRow, commitment_id) is not None:
                 raise CommitmentIntegrityViolation(
                     f"Commitment '{commitment_id}' already exists."
@@ -526,6 +536,7 @@ class SignedCommitmentStore:
             raise ValueError("Receipt quantity must be positive.")
 
         with self._session_factory() as session:
+            serialize(session)
             existing = session.get(SignedExchangeRecordRow, receipt_id)
             if existing is not None:
                 existing_model = self._row_to_model(existing)
@@ -634,6 +645,7 @@ class SignedCommitmentStore:
             raise ValueError("Offset quantity must be positive.")
 
         with self._session_factory() as session:
+            serialize(session)
             base, remaining = self._remaining_for_commitment(session, commitment_id)
             if qty > remaining:
                 raise CommitmentIntegrityViolation(

@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     DateTime,
     Float,
@@ -858,11 +859,7 @@ class ProvenExclusionRecord(Base):
     )
 
 
-class SiriCreditAccountRecord(Base):
-    """Non-custodial SIRI Credits savings or job-escrow balance (exact Fraction, 0% interest)."""
-
-    __tablename__ = "siri_credit_accounts"
-
+class _CreditAccountFields:
     account_id: Mapped[str] = mapped_column(String(128), primary_key=True)
     account_kind: Mapped[str] = mapped_column(String(32), nullable=False, default="member_savings")
     balance_exact: Mapped[str] = mapped_column(String(64), nullable=False, default="0")
@@ -880,11 +877,17 @@ class SiriCreditAccountRecord(Base):
     )
 
 
-class SiriCreditEntryRecord(Base):
-    """Immutable, idempotent SIRI Credits conservation ledger entry (1:1 backed, zero inflation)."""
+class HistoricalCreditAccount(_CreditAccountFields, Base):
+    """Pre-policy balances, preserved for inspection without implicit conversion."""
 
-    __tablename__ = "siri_credit_entries"
+    __tablename__ = "siri_credit_accounts"
 
+
+class SiriCreditAccountRecord(_CreditAccountFields, Base):
+    __tablename__ = "community_credit_accounts_v1"
+
+
+class _CreditEntryFields:
     entry_id: Mapped[str] = mapped_column(String(128), primary_key=True)
     entry_kind: Mapped[str] = mapped_column(String(48), nullable=False)
     from_account_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
@@ -901,6 +904,14 @@ class SiriCreditEntryRecord(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now
     )
+
+
+class HistoricalCreditEntry(_CreditEntryFields, Base):
+    __tablename__ = "siri_credit_entries"
+
+
+class SiriCreditEntryRecord(_CreditEntryFields, Base):
+    __tablename__ = "community_credit_entries_v1"
 
 
 class CatalogOfferRecord(Base):
@@ -989,3 +1000,44 @@ class ResearchDecisionRow(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now
     )
+
+
+class CreditIdentityRecord(Base):
+    """Locally vetted identity. One public key cannot play two different members."""
+
+    __tablename__ = "credit_identities"
+    member_id: Mapped[str] = mapped_column(String(96), primary_key=True)
+    public_key_hex: Mapped[str] = mapped_column(String(64), unique=True)
+    role: Mapped[str] = mapped_column(String(32))
+
+
+class CreditOrderRecord(Base):
+    """One immutable, pre-funded service, optionally attached to a pool lease."""
+
+    __tablename__ = "credit_orders"
+    order_id: Mapped[str] = mapped_column(String(96), primary_key=True)
+    unit_id: Mapped[str | None] = mapped_column(String(128), unique=True)
+    service: Mapped[str] = mapped_column(String(48), index=True)
+    need_sha256: Mapped[str] = mapped_column(String(64), unique=True)
+    terms: Mapped[dict[str, Any]] = mapped_column(JSON)
+    state: Mapped[str] = mapped_column(String(16), index=True)
+    receipt: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class CreditProofRecord(Base):
+    """Deduplicate across issuances, receipts, projects and resource classifications."""
+
+    __tablename__ = "credit_proofs"
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    entry_id: Mapped[str] = mapped_column(String(128), index=True)
+
+
+class CreditOfferRecord(Base):
+    """One expiring offer of capacity per member and service."""
+
+    __tablename__ = "credit_supply"
+    member_id: Mapped[str] = mapped_column(String(96), primary_key=True)
+    service: Mapped[str] = mapped_column(String(48), primary_key=True)
+    valid_until: Mapped[int] = mapped_column(BigInteger)
+    signed_offer: Mapped[dict[str, Any]] = mapped_column(JSON)

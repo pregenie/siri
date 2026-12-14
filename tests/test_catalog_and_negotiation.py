@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from credit_cases import Town
 from fastapi.testclient import TestClient
 
 from siri.crypto_gate.exclusion import ProvenExclusionRegistry
@@ -37,80 +38,13 @@ def test_member_value_dashboard_catalog_guided_negotiation_and_exclusions(
         # 2. Seed town catalog (Marcus weld 15/job, Elena wheat 1/kg, Priya solar 1/2 per kWh)
         assert client.post("/api/catalog/seed-demo").status_code == 200
 
-        # 3. Marcus locks 100 shop credits, funds job escrow, Devon earns 18 SIRI Credits
-        assert (
-            client.post(
-                "/api/exchange/assets",
-                json={
-                    "asset_id": "shop-1",
-                    "owner_id": "marcus",
-                    "asset_kind": "shop",
-                    "unit": "pc",
-                    "total_available": "100",
-                },
-            ).status_code
-            == 200
-        )
-        assert (
-            client.post(
-                "/api/credits/lock-backing",
-                json={
-                    "entry_id": "lb-1",
-                    "asset_id": "shop-1",
-                    "member_id": "marcus",
-                    "credits": "100",
-                    "verifier_id": "sam",
-                },
-            ).status_code
-            == 200
-        )
-        assert (
-            client.post(
-                "/api/credits/fund-escrow",
-                json={
-                    "entry_id": "fe-1",
-                    "job_id": "j-town",
-                    "requester_id": "marcus",
-                    "credits": "30",
-                },
-            ).status_code
-            == 200
-        )
-        assert (
-            client.post(
-                "/api/credits/record-work",
-                json={
-                    "entry_id": "cpu-12",
-                    "job_id": "j-town",
-                    "worker_owner_id": "devon",
-                    "resource_kind": "cpu_hours",
-                    "work_units": "12",
-                    "credits_per_work_unit": "1",
-                    "verifier_id": "sam",
-                },
-            ).status_code
-            == 200
-        )
-        assert (
-            client.post(
-                "/api/credits/record-work",
-                json={
-                    "entry_id": "sto-6",
-                    "job_id": "j-town",
-                    "worker_owner_id": "devon",
-                    "resource_kind": "storage_gb_hours",
-                    "work_units": "6",
-                    "credits_per_work_unit": "1",
-                    "verifier_id": "rosa",
-                },
-            ).status_code
-            == 200
-        )
-
+        # 3. Signed knowledge and storage projects earn 18 credits.
+        Town(db_url).earn(client)
         # 4. Devon immediately sees value created AND exact affordable local offers!
         dash = client.get("/api/value/dashboard/devon").json()
         assert dash["savings_balance_display"] == "18"
-        assert dash["earned_compute_display"] == "12"
+        assert dash["activity"]["community"] == "12"
+        assert dash["earned_compute_display"] == "0"
         assert dash["earned_storage_display"] == "6"
         assert len(dash["affordable_offers"]) == 3
         solar = next(o for o in dash["affordable_offers"] if o["offer_id"] == "offer-priya-solar")
