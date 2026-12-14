@@ -10,7 +10,7 @@ Companion to [Self-Improvement Protocol 001](SIRI_SELF_IMPROVEMENT_PROTOCOL_001.
 
 Use [the system-wide research method](SIRI_SYSTEM_FAILURE_LIMITS.md) to look for the minimum achievable failure rate across observations, generated outputs, expectations and actions. The study includes a replay of SIRI's truth and trust tasks and a joint forecast and writing example.
 
-First write down the outcome, the people or devices affected, the time horizon, the current result and the smallest gain worth pursuing. Specify what SIRI may observe at decision time, what it can change and what must remain protected. Include privacy, hardware, energy, latency and owner limits. Keep measurement, prediction and control separate. A better forecast may help someone prepare even when SIRI cannot change the event.
+First write down the outcome, the people or devices affected, the time horizon, the current result and the desired long-term success rate and a proposed gain for the next experiment. Specify what SIRI may observe at decision time, what it can change and what must remain protected. Include privacy, hardware, energy, latency and owner limits. Keep measurement, prediction and control separate. A better forecast may help someone prepare even when SIRI cannot change the event.
 
 Check existing evidence before spending compute.
 
@@ -19,11 +19,12 @@ Check existing evidence before spending compute.
 3. **What can we rule out?** Look for an information limit, a physical constraint, a mathematical bound or an exhaustive check of a finite set of choices. State its assumptions and scope. A plateau, a weak model or a history of unsuccessful trials cannot establish an absolute limit.
 4. **Which change could close the gap?** Identify a permitted action and predict what should change if the diagnosis is right. A result from a different method shows what that method achieved. It gives no guarantee that tuning this model will reproduce it.
 
-For a measure where higher is better, compare the minimum worthwhile gain with the best demonstrated gain and the largest gain still possible under a defensible upper bound. Use conservative comparisons when the baseline or gain is uncertain. Keep statistical estimates and hard limits separate.
+For a measure where higher is better, compare the proposed next increment with the best demonstrated gain and the largest gain still possible under a defensible upper bound. Use conservative comparisons when the baseline or gain is uncertain. Keep statistical estimates and hard limits separate.
 
 | Finding | Decision before training |
 | --- | --- |
-| Even the upper bound falls short of the target | Close this route under the stated constraints. Record what would invalidate the bound. |
+| The current limit falls short of the goal but improvement remains | Pursue the attainable increment and investigate what could move the limit. |
+| No improvement remains under the current conditions | Close this route. Keep unmet goals open and record what would invalidate the bound. |
 | A permitted method already delivers the target | Verify the simplest effective method independently. Further training needs its own additional benefit. |
 | The evidence leaves the target open | Fund the smallest test whose possible results lead to different decisions, if the expected benefit of knowing exceeds its cost and the value of competing work. |
 | No useful test is currently available | Suspend with a specific reason and a condition for reopening. Preserve the failure and any mandatory protections. |
@@ -34,7 +35,7 @@ For an unresolved question, write down what each result would cause SIRI to do b
 
 Suppose a fixed test requires a yes or no prediction on 100 equally weighted cases. Five separate pairs have identical permitted inputs within each pair and opposite verified outcomes. A deterministic predictor using only those inputs must give the same answer to both members of each pair. Even with every other answer correct, it can score at most 95 out of 100.
 
-At 94 correct, a gain of three is impossible on that test. At 85 correct, the ceiling alone tells us little. An allowed rule that reproducibly scores 91 demonstrates a gain of six on those cases. Fresh independent cases are still needed to assess transfer. Adding a trustworthy observation that distinguishes the paired cases changes the bound.
+At 94 correct, a gain of three is impossible on that test. The remaining one is still worth investigating. At 85 correct, the ceiling alone tells us little. An allowed rule that reproducibly scores 91 demonstrates a gain of six on those cases. Fresh independent cases are still needed to assess transfer. Adding a trustworthy observation that distinguishes the paired cases changes the bound.
 
 In a real trust decision, two identical histories may hide different outcomes. SIRI can ask for independent evidence or withhold a decision where policy permits. Measure unsupported approvals, valid approvals lost, appropriate deferrals and probability calibration separately so that refusing everyone cannot masquerade as improvement.
 
@@ -62,7 +63,7 @@ At each checkpoint record one decision.
 | Continue | The next bounded increment can settle a named uncertainty or deliver useful progress at a competitive cost within the cap. |
 | Change direction | The predicted effect failed to appear or a different cause now fits the evidence better. Test the new explanation separately. |
 | Suspend | The cap is reached, observations are insufficient or a needed resource is unavailable. State what would justify resuming. |
-| Close this approach | A bound rules out the target, the objective is met elsewhere or further attempts have too little expected benefit. Record which reason applies. |
+| Close this approach | A bound rules out any further gain, the objective is met elsewhere or further attempts have too little expected benefit. Record which reason applies. |
 
 Stop an unsafe trial immediately and retain the accepted version. Record failures as well as gains, assumptions, costs, affected groups, predicted and realized results, and reopening conditions. Reuse that history to estimate which interventions transfer. Check the allocator against a simple alternative under equal budgets, including occasional probes of deferred problems so it can discover mistaken decisions to skip work.
 
@@ -86,11 +87,21 @@ From a configured checkout, run the [example](../../configs/research/limits_exam
 
 All four possibilities show the same evidence. The best permitted report satisfies two of them. The current method already achieves that result, so the remaining gain is zero. A report meeting both preferences or a verified delivery update changes the problem. Record changed conditions and rerun the check.
 
+### Pursue an achievable improvement
+
+```sh
+.venv/bin/siri research limits --study configs/research/truth_progress.json
+```
+
+In this [synthetic truth example](../../configs/research/truth_progress.json), the baseline gets 14 of 20 cases right. Three pairs of identical observations require opposite answers. Even the best fixed rule must miss three cases. A simpler method corrects the other three errors without losing a valid answer. SIRI sends the 70% to 85% improvement for independent verification and keeps the 95% goal open. The remaining ten percentage points require new evidence or changed conditions. With only a ceiling and no demonstrated improvement, the result can justify a pilot, never a claim that the gain has already occurred.
+
+`target_success_rate` records the longer-term objective. `minimum_gain` is the preferred checkpoint increment. The actual `checkpoint_gain` can be smaller when a finite bound, a safe measured gain or the remaining distance to the goal warrants it. The reviewed increment governs research spending. Protected requirements and independent release checks retain their original thresholds. The remaining target gap is measured against the best demonstrated result on these cases, before field verification.
+
 ### What the study must contain
 
 The [shared assessment](../../src/siri/feasibility.py) accepts a local JSON study. Use one row per task. A task can involve writing, observations, trust, code, forecasts, transactions or any other output with independently assessable requirements.
 
-- Declare the task, baseline, conditions, minimum worthwhile reduction in failure rate and the evidence that would justify reopening. A gain of 0.03 means three percentage points. Built-in diagnostics start with that threshold. Protected failures still require investigation.
+- Declare the task, baseline, conditions, desired improvement and the evidence that would justify reopening. A gain of 0.03 means three percentage points. Built-in diagnostics start with that threshold. Protected failures still require investigation.
 - Use an opaque case ID and an observation key representing the complete permitted information at the decision deadline. Keep private inputs local. Equal keys assert that no permitted information distinguishes those cases. Include available history and context.
 - Supply all acceptable result classes and the class actually produced. Several different texts or implementations can satisfy one expectation. For a workflow, score the final independently observed state. Use a null result for a missing response and null acceptable outcomes for unresolved evidence. Record a justified hold separately from successful completion when these are different objectives.
 - Record a group, cause and protected breaches. Multiple breaches of one request count once in the task failure total. Group summaries support diagnosis. Do not infer a person's character from a failure rate.
@@ -108,7 +119,7 @@ The code checks structure and recomputes the results. It cannot independently ce
 
 | Decision | Consequence |
 | --- | --- |
-| `close_route` | The stated finite problem cannot deliver the target. Defer without authorizing hours. |
+| `close_route` | No further gain is possible under the stated finite conditions. Defer without authorizing hours. |
 | `suspend` | Outcomes are pending or statistical evidence supports waiting. Keep the reopening condition. |
 | `change_conditions` | Investigate the source, expectation, interface, execution or protection that needs repair. |
 | `verify_alternative` | Reproduce the matched alternative independently before considering adoption. |

@@ -311,3 +311,61 @@ def test_failed_json_diagnostic_cannot_justify_a_weight_change() -> None:
     panel = challenges.run_panel(bad, "base", "dev", 5)
     study = panel_study(panel, "base", model_only=bad)
     assert assess(study).action == "change_conditions"
+
+
+def test_truth_progress_is_worth_verifying_even_below_the_goal(tmp_path: Path) -> None:
+    s = Study.model_validate_json(Path("configs/research/truth_progress.json").read_bytes())
+    report = assess(s)
+    assert report.current_success_rate == 0.70
+    assert report.target_success_rate == 0.95
+    assert report.success_ceiling == report.best_demonstrated_success_rate == 0.85
+    assert report.maximum_gain == report.demonstrated_gain == report.checkpoint_gain == 0.15
+    assert report.remaining_target_gap == 0.10
+    assert report.action == "verify_alternative"
+    proposal = ProblemProposal(
+        problem_id="truth-progress",
+        title="Truth",
+        objective="Reduce errors",
+        pillars=["Truth"],
+        priority_tier="3_marginal_benefit",
+        intervention_type="weights",
+        estimated_next_increment_hours=1,
+        abs_gain_if_transfers=0.25,
+        study=s,
+    )
+    runner = Mock(return_value=None)
+    daemon = AutonomousResearchDaemon(
+        database_url=f"sqlite:///{tmp_path}/progress.db",
+        proposal_provider=lambda: [proposal],
+        ledger_provider=lambda: [ResourcePoolLedger(pool_kind="cpu_hours", total_device_hours=4)],
+        experiment_runner=runner,
+    )
+    assert daemon.run_tick().decisions_allocated == 1
+    verification = runner.call_args.args[0]
+    assert verification.intervention_type == "diagnostic_probe"
+    assert verification.forecast_gain == 0.15
+
+    # With no successful alternative yet, the same remaining opportunity merits a trial.
+    uncorrected = tuple(c.model_copy(update={"alternative": c.produced}) for c in s.cases)
+    proposal.study = s.model_copy(update={"cases": uncorrected})
+    assert daemon.run_tick().decisions_allocated == 1
+    pilot_decision = runner.call_args.args[0]
+    assert pilot_decision.intervention_type == "weights"
+    assert pilot_decision.feasibility.action == "pilot"
+    assert pilot_decision.feasibility.minimum_gain == 0.25
+    assert pilot_decision.feasibility.checkpoint_gain == pilot_decision.forecast_gain == 0.15
+    assert pilot_decision.feasibility.best_demonstrated_success_rate == 0.70
+
+    # At 85% there is no more room under these conditions. Keep the unmet goal.
+    improved = tuple(c.model_copy(update={"produced": c.alternative}) for c in s.cases)
+    r = assess(s.model_copy(update={"cases": improved}))
+    assert r.action == "close_route" and r.maximum_gain == 0
+    assert r.remaining_target_gap == 0.10 and r.target_success_rate == 0.95
+
+
+def test_partial_progress_on_a_sample_never_claims_a_ceiling() -> None:
+    s = Study.model_validate_json(Path("configs/research/truth_progress.json").read_bytes())
+    r = assess(s.model_copy(update={"mode": "sample"}))
+    assert r.action == "verify_alternative" and r.checkpoint_gain == 0.15
+    assert r.success_ceiling is None and r.maximum_gain is None
+    assert r.remaining_target_gap == 0.10

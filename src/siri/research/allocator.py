@@ -60,15 +60,21 @@ def _screen(p: ProblemProposal, review: Review | None) -> ProblemProposal:
             )
         return p
     reason = review.reason if review else "Measure a baseline and isolate the cause."
+    # Replication competes for diagnostic capacity on the size of the observed gain.
+    replication_gain = (
+        review.demonstrated_gain
+        if review and review.action == "verify_alternative" and review.demonstrated_gain
+        else 0.0
+    )
     return p.model_copy(
         update={
             "intervention_type": "diagnostic_probe",
             "current_level": 1,
             "estimated_next_increment_hours": min(0.1, p.estimated_next_increment_hours),
             "objective": f"Diagnostic only. {reason} No training or deployment.",
-            "abs_gain_if_transfers": 0.0,
+            "abs_gain_if_transfers": replication_gain,
             "gain_uncertainty_low": 0.0,
-            "gain_uncertainty_high": 0.0,
+            "gain_uncertainty_high": replication_gain,
         }
     )
 

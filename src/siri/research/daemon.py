@@ -320,7 +320,11 @@ class AutonomousResearchDaemon:
             authorized_hours=decision.resource_ceilings.max_device_hours,
             spent_hours=receipt.spent_hours,
             observed_gain=observed_gain,
-            min_useful_gain=decision.feasibility.minimum_gain if decision.feasibility else 0.03,
+            min_useful_gain=(
+                decision.feasibility.checkpoint_gain or decision.feasibility.minimum_gain
+            )
+            if decision.feasibility
+            else 0.03,
             decisive_negative=receipt.decisive_negative,
             current_level=decision.processing_level,
         )
@@ -493,7 +497,11 @@ class AutonomousResearchDaemon:
                     authorized_hours=dec.resource_ceilings.max_device_hours,
                     spent_hours=spent_h,
                     observed_gain=observed_gain,
-                    min_useful_gain=dec.feasibility.minimum_gain if dec.feasibility else 0.03,
+                    min_useful_gain=(
+                        dec.feasibility.checkpoint_gain or dec.feasibility.minimum_gain
+                    )
+                    if dec.feasibility
+                    else 0.03,
                     decisive_negative=decisive_neg,
                     current_level=dec.processing_level,
                 )

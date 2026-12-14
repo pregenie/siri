@@ -134,7 +134,8 @@ Run in a configured SIRI checkout. The first command needs no archived weights, 
 
 Let $R$ be the current failure rate, $B$ a defensible lower bound on the best possible rate and $U$ the lowest rate demonstrated by an allowed method, including the current one. For comparable exact quantities, the remaining possible reduction lies between $R-U$ and $R-B$. For estimates use joint uncertainty bounds on the differences. Keep an unmeasured gap open.
 
-* **Close this route** if even the largest possible reduction falls short of the predeclared useful gain. Keep proof separate from a statistical decision to stop funding a trial.
+* **Pursue partial improvements** even when the ultimate goal needs additional evidence. Compare the attainable increment with competing uses of the budget. Verify measured gains independently and retain any unmet goal.
+* **Close this route** if the current result already reaches the finite information limit. Keep proof separate from a statistical decision to stop funding a trial.
 * **Change the system** if better observation, clearer expectations, validation or execution demonstrably helps. Charge for acquiring that information or changing the workflow.
 * **Run a bounded training trial** when the evidence and expectations are adequate, a specific change could close the remaining gap, and it is a better use of the next increment than competing corrections.
 * **Investigate or suspend** when the answer remains unknown. Name the cheapest test that could change the decision and the conditions for returning.

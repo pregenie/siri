@@ -52,7 +52,8 @@ class Study(_Contract):
     baseline: Key
     conditions: Key
     mode: Mode = "sample"
-    minimum_gain: float = Field(gt=0, le=1)
+    target_success_rate: float | None = Field(default=None, gt=0, le=1)
+    minimum_gain: float = Field(default=0.03, gt=0, le=1)
     cases: tuple[Outcome, ...] = Field(min_length=1)
     alternative_method: Key | None = None
     hypothesis: Key | None = None
@@ -98,6 +99,13 @@ class Review(_Contract):
     reason: str
     reopen_when: str
     minimum_gain: float
+    # Optional so historical decisions remain readable, including after a restart.
+    target_success_rate: float | None = None
+    current_success_rate: float | None = None
+    success_ceiling: float | None = None
+    best_demonstrated_success_rate: float | None = None
+    remaining_target_gap: float | None = None
+    checkpoint_gain: float | None = None
     total: int
     pending: int
     failures: int
@@ -124,6 +132,8 @@ def assess(study: Study) -> Review:
     support: dict[str, Counter[str]] = defaultdict(Counter)
     causes: Counter[str] = Counter()
     by_group: Counter[str] = Counter()
+    correct_by_input: Counter[str] = Counter()
+    failed_cases: list[Outcome] = []
     pending = failures = protected = alternative_failures = regressions = 0
     for case in rows:
         protected += bool(case.protected_breaches)
@@ -136,6 +146,9 @@ def assess(study: Study) -> Review:
             failures += 1
             causes[case.cause] += 1
             by_group[case.group] += 1
+            failed_cases.append(case)
+        else:
+            correct_by_input[case.observation] += 1
         if study.alternative_method:
             other = case.alternative not in case.acceptable or bool(case.alternative_breaches)
             alternative_failures += other
@@ -148,8 +161,17 @@ def assess(study: Study) -> Review:
     floor: int | None = None
     estimate: tuple[float, float] | None = None
     gain_interval: tuple[float, float] | None = None
+    actionable = causes
     if not pending and study.mode == "finite":
-        floor = n - sum(max(counts.values()) for counts in support.values())
+        ceiling = {key: max(counts.values()) for key, counts in support.items()}
+        floor = n - sum(ceiling.values())
+        # An unavoidable conflict in one input group must not veto a pilot on
+        # another group. Keep all losses in the record and all protections active.
+        actionable = Counter(
+            c.cause
+            for c in failed_cases
+            if c.protected_breaches or correct_by_input[c.observation] < ceiling[c.observation]
+        )
     elif study.mode == "iid_binary":
         # Fixed-sample two-sided Hoeffding interval, transformed through min(p, 1-p).
         # Never use a confidence interval as a mathematical stop condition.
@@ -165,44 +187,56 @@ def assess(study: Study) -> Review:
             min(1.0, max(0.0, empirical + 2 * radius)),
         )
 
-    target = Fraction(str(study.minimum_gain))
     demonstrated = None
-    if study.alternative_method and not regressions and not pending:
+    if (
+        study.alternative_method
+        and not regressions
+        and not pending
+        and not any(c.alternative_breaches for c in rows)
+    ):
         demonstrated = Fraction(failures - alternative_failures, n)
     maximum = Fraction(failures - floor, n) if floor is not None else None
+    # A goal is an aspiration. A ceiling limits what we can expect in one increment,
+    # while a matched result shows what was attained. Neither replaces the other.
+    current = None if pending else Fraction(n - failures, n)
+    goal = Fraction(str(study.target_success_rate)) if study.target_success_rate else None
+    best = current + max(0, demonstrated or 0) if current is not None else None
+    gap = max(Fraction(0), goal - best) if goal is not None and best is not None else None
+    checkpoint = Fraction(str(study.minimum_gain))
+    for increment in (
+        maximum,
+        demonstrated,
+        goal - current if goal and current is not None else None,
+    ):
+        if increment is not None and increment > 0:
+            checkpoint = min(checkpoint, increment)
     action: Action
     if pending:
         action, reason = "suspend", "Resolve missing outcomes before attributing failure."
-    elif gain_interval is not None and gain_interval[1] < study.minimum_gain:
+    elif gain_interval is not None and gain_interval[1] == 0:
         action = "suspend"
         reason = "Estimated remaining gain is too small. Recheck on a fresh independent sample."
-    elif gain_interval is not None and gain_interval[0] < study.minimum_gain:
+    elif gain_interval is not None and gain_interval[0] == 0:
         action, reason = "diagnose", "Collect independent outcomes to narrow the gain estimate."
-    elif protected and maximum is not None and maximum < target:
+    elif protected and maximum == 0:
         action = "change_conditions"
         reason = "The target is out of reach. Contain the protected failure and change conditions."
-    elif maximum is not None and maximum < target:
+    elif maximum == 0:
         action = "close_route"
-        reason = "The finite information bound rules out this gain under the stated conditions."
-    elif (
-        demonstrated is not None
-        and demonstrated >= target
-        and not any(c.alternative_breaches for c in rows)
-    ):
+        reason = "No gain remains in this finite task. Investigate different conditions."
+    elif demonstrated is not None and demonstrated > 0:
         action, reason = "verify_alternative", "Reproduce the simpler correction on fresh tasks."
     elif study.mode == "iid_binary":
         action, reason = (
             "change_conditions",
             "Test reversing the fixed binary choice before fitting.",
         )
-    elif causes["observation"] or causes["expectation"] or causes["execution"]:
+    elif actionable["observation"] or actionable["expectation"] or actionable["execution"]:
         action = "change_conditions"
         reason = "Repair missing evidence, clarify requirements or fix execution first."
-    elif protected and Fraction(failures, n) < target:
-        action, reason = "change_conditions", "Investigate even rare protected failures."
-    elif Fraction(failures, n) < target:
-        action, reason = "diagnose", "Observed error is below the target. Check broader coverage."
-    elif causes["unknown"] or regressions:
+    elif not failures:
+        action, reason = "diagnose", "No observed error. Check broader coverage."
+    elif actionable["unknown"] or regressions:
         action, reason = "diagnose", "Isolate the cause or investigate lost valid outcomes."
     elif not (
         study.hypothesis
@@ -214,13 +248,23 @@ def assess(study: Study) -> Review:
     else:
         action, reason = "pilot", "Test persistent production errors within the approved cap."
 
+    if gap and goal:
+        reason += f" Keep the {float(goal):.2%} goal open."
     data = study.model_dump(mode="json")
+    if study.target_success_rate is None:
+        data.pop("target_success_rate")  # preserve previous evidence identities
     data["cases"].sort(key=lambda row: row["case_id"])
     digest = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
     return Review(
         evidence_sha256=digest,
         mode=study.mode,
         minimum_gain=study.minimum_gain,
+        target_success_rate=study.target_success_rate,
+        current_success_rate=float(current) if current is not None else None,
+        success_ceiling=float(Fraction(n - floor, n)) if floor is not None else None,
+        best_demonstrated_success_rate=float(best) if best is not None else None,
+        remaining_target_gap=float(gap) if gap is not None else None,
+        checkpoint_gain=float(checkpoint) if action in {"pilot", "verify_alternative"} else None,
         action=action,
         reason=reason,
         reopen_when=study.reopen_when,

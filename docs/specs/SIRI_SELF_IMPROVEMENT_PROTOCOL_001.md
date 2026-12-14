@@ -31,7 +31,7 @@ For example, repeated agreement among agents could be traced to copied source ma
 
 ### 0. Decide whether to attempt an improvement
 
-The [research decision policy](SIRI_RESEARCH_DECISION_POLICY.md) asks what a permitted alternative has already achieved, what constraints rule out and which small test could change the decision. Record the conditions under which a closed or suspended approach deserves another look. A failed attempt alone leaves the system's limits unknown.
+The [research decision policy](SIRI_RESEARCH_DECISION_POLICY.md) asks what a permitted alternative has already achieved, what constraints rule out and which small test could change the decision. Record the conditions under which a closed or suspended approach deserves another look. A failed attempt alone leaves the system's limits unknown. Pursue [useful partial improvements](SIRI_RESEARCH_DECISION_POLICY.md#pursue-an-achievable-improvement) while the longer-term goal remains open.
 
 The [system-wide study of failure limits](SIRI_SYSTEM_FAILURE_LIMITS.md) relates available observations, what SIRI produces and the expectations that define success. It distinguishes a proven limit from a statistical estimate and an unresolved question.
 
