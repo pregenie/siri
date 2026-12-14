@@ -114,27 +114,19 @@ def evaluate_trust_gate(
         else:
             return False, unique_witnesses, f"unresolved_disputes({profile.unresolved_disputes})"
 
-    # Newcomers & early-stage peers (< min witnesses): smooth graduated cap (no first-trade cliff!)
-    if (
-        profile.is_newcomer
-        or profile.total_commitments == 0
-        or unique_witnesses < policy.min_independent_trust_witnesses
-    ):
-        graduated_cap = (
-            policy.newcomer_max_exposure_units
-            + profile.fulfilled_commitments * policy.newcomer_step_bonus_units
-        )
-        if requested_exposure_units <= graduated_cap:
-            return True, unique_witnesses, "graduated_bounded_exposure"
+    from siri.crypto_gate.graduation import ceiling
+
+    tier, limit = ceiling(profile)
+    if tier == "new" or unique_witnesses < policy.min_independent_trust_witnesses:
+        limit = min(limit, policy.newcomer_max_exposure_units)
+    if requested_exposure_units > limit:
         return (
             False,
             unique_witnesses,
-            (
-                f"graduated_exposure_exceeded({requested_exposure_units}>{graduated_cap}, "
-                f"witnesses={unique_witnesses}/{policy.min_independent_trust_witnesses})"
-            ),
+            f"graduated_exposure_exceeded({requested_exposure_units}>{limit}, {tier})",
         )
-
+    if profile.total_commitments == 0:
+        return True, unique_witnesses, "graduated_bounded_exposure"
     # Established peers: credit honest voluntary disclosures & completed fallback remediations!
     shortfalls = max(0, profile.total_commitments - profile.fulfilled_commitments)
     remedied_credit = min(profile.remedied_failures, shortfalls) * policy.remediation_credit_weight
@@ -152,6 +144,8 @@ def evaluate_trust_gate(
             unique_witnesses,
             f"effective_reliability_below_policy({effective_rate:.3f}<{policy.min_fulfillment_rate:.3f})",
         )
+    if tier == "new":
+        return True, unique_witnesses, "graduated_bounded_exposure"
     return True, unique_witnesses, "trust_verified"
 
 
@@ -474,6 +468,20 @@ class CryptoEngagementMachine:
                 triggers.append("evidence_freshness_expired")
 
             if triggers:
+                if rec.capability_envelope_json and (
+                    telemetry.receipt_mutation_detected
+                    or telemetry.probing_requests_per_min > self.policy.max_probing_rate_per_min
+                    or telemetry.behavioral_drift_score > self.policy.max_behavioral_drift_score
+                ):
+                    from siri.crypto_gate import constitution as law
+
+                    env = SignedEnvelope.model_validate(rec.capability_envelope_json)
+                    if env.payload.get("admission"):
+                        law.quarantine(
+                            session,
+                            rec.peer_public_key_hex,
+                            "Device anomaly during authorized session",
+                        )
                 rec.state = "Revoked"
                 rec.revoked_at = ts
                 rec.revocation_reason = "; ".join(triggers)

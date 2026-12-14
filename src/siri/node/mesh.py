@@ -35,6 +35,7 @@ from cryptography.hazmat.primitives.serialization import (
 )
 from pydantic import BaseModel, Field
 
+from siri.crypto_gate import constitution as law
 from siri.crypto_gate.primitives import (
     Ed25519KeyPair,
     SignedEnvelope,
@@ -153,6 +154,8 @@ def block_public_dns() -> Iterator[None]:
 class PeerRecord(BaseModel):
     """Self-signed cryptographic contact card binding PeerID to reachable literal-IP routes."""
 
+    protocol: int = 0
+    build: str = ""
     peer_id: str
     public_key_hex: str
     display_name: str
@@ -179,6 +182,8 @@ def create_signed_peer_record(
     relays = [u.rstrip("/") for u in relay_endpoints if u.strip()]
     caps = sorted({c.strip() for c in capabilities if c.strip()})
     payload = {
+        "protocol": law.PROTOCOL,
+        "build": law.build_digest(),
         "peer_id": peer_id,
         "public_key_hex": keypair.public_key_hex,
         "display_name": display_name,
@@ -189,6 +194,8 @@ def create_signed_peer_record(
     }
     env = keypair.sign_payload(payload)
     return PeerRecord(
+        protocol=law.PROTOCOL,
+        build=law.build_digest(),
         peer_id=peer_id,
         public_key_hex=keypair.public_key_hex,
         display_name=display_name,
@@ -202,6 +209,8 @@ def create_signed_peer_record(
 
 def verify_peer_record(record: PeerRecord) -> bool:
     """Verify Ed25519 self-signature and PeerID-to-pubkey cryptographic binding."""
+    if record.protocol != law.PROTOCOL or record.build != law.build_digest():
+        return False
     if record.peer_id != derive_peer_id(record.public_key_hex):
         return False
     if record.signed_envelope.public_key_hex != record.public_key_hex:
@@ -292,6 +301,7 @@ class PeerAddressBook:
         self._store_path = store_path
         self.admit: Callable[[str, str, SignedEnvelope], None] | None = None
         self.authorized: Callable[[str, str, SignedEnvelope], bool] | None = None
+        self._inactive: list[dict[str, Any]] = []
         self._peers: dict[str, PeerRecord] = {}
         self._relays: list[str] = []
         if store_path is not None and store_path.exists():
@@ -304,6 +314,8 @@ class PeerAddressBook:
             rec = PeerRecord.model_validate(item)
             if verify_peer_record(rec):
                 self._peers[rec.peer_id] = rec
+            else:
+                self._inactive.append(item)
         self._relays = list(raw.get("relays", []))
 
     def _save(self) -> None:
@@ -311,7 +323,7 @@ class PeerAddressBook:
             return
         self._store_path.parent.mkdir(parents=True, exist_ok=True)
         data = {
-            "peers": [p.model_dump(mode="json") for p in self._peers.values()],
+            "peers": self._inactive + [p.model_dump(mode="json") for p in self._peers.values()],
             "relays": self._relays,
         }
         self._store_path.write_text(json.dumps(data, indent=2) + chr(10), encoding="utf-8")
@@ -399,6 +411,8 @@ class PeerAddressBook:
 class ReplicatedExperimentState(BaseModel):
     """Content-addressed, Ed25519-signed experiment & checkpoint record surviving worker loss."""
 
+    protocol: int = 0
+    build: str = ""
     experiment_id: str
     generation: int = Field(default=1, ge=1)
     base_model_sha256: str
@@ -438,6 +452,8 @@ def sign_experiment_state(
     peer_id = derive_peer_id(worker_keypair.public_key_hex)
     mirrors = [m.rstrip("/") for m in checkpoint_mirror_peers if m.strip()]
     payload = {
+        "protocol": law.PROTOCOL,
+        "build": law.build_digest(),
         "experiment_id": experiment_id,
         "generation": generation,
         "base_model_sha256": base_model_sha256,
@@ -455,6 +471,8 @@ def sign_experiment_state(
     }
     env = worker_keypair.sign_payload(payload)
     return ReplicatedExperimentState(
+        protocol=law.PROTOCOL,
+        build=law.build_digest(),
         experiment_id=experiment_id,
         generation=generation,
         base_model_sha256=base_model_sha256,
@@ -475,6 +493,8 @@ def sign_experiment_state(
 
 def verify_experiment_state(state: ReplicatedExperimentState) -> bool:
     """Verify Ed25519 signature and worker PeerID binding on a replicated experiment state."""
+    if state.protocol != law.PROTOCOL or state.build != law.build_digest():
+        return False
     if state.active_worker_peer_id != derive_peer_id(state.signed_envelope.public_key_hex):
         return False
     if not verify_signed_envelope(state.signed_envelope):
@@ -491,6 +511,7 @@ class ReplicatedExperimentLedger:
         self._store_path = store_path
         self.admit: Callable[[str, str, SignedEnvelope], None] | None = None
         self.authorized: Callable[[str, str, SignedEnvelope], bool] | None = None
+        self._inactive: list[dict[str, Any]] = []
         self._states: dict[str, ReplicatedExperimentState] = {}
         if store_path is not None and store_path.exists():
             self._load()
@@ -502,12 +523,14 @@ class ReplicatedExperimentLedger:
             st = ReplicatedExperimentState.model_validate(row)
             if verify_experiment_state(st):
                 self._states[st.experiment_id] = st
+            else:
+                self._inactive.append(row)
 
     def _save(self) -> None:
         if self._store_path is None:
             return
         self._store_path.parent.mkdir(parents=True, exist_ok=True)
-        data = [s.model_dump(mode="json") for s in self._states.values()]
+        data = self._inactive + [s.model_dump(mode="json") for s in self._states.values()]
         self._store_path.write_text(json.dumps(data, indent=2) + chr(10), encoding="utf-8")
 
     def upsert(self, state: ReplicatedExperimentState) -> bool:

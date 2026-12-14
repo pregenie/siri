@@ -53,10 +53,13 @@ def verify_action(
     terms: dict[str, Any],
     *,
     completion: tuple[str, str] | None = None,
+    delivered: tuple[str, Fraction] | None = None,
     exposure: Fraction = Fraction(),
 ) -> None:
     keys = {m: identity(session, m).public_key_hex for m in members}
-    gate.require(session, action, context, keys, terms, exposure, completion=completion)
+    gate.require(
+        session, action, context, keys, terms, exposure, completion=completion, delivered=delivered
+    )
 
 
 def identity(session: Session, member: str) -> CreditIdentityRecord:
@@ -274,7 +277,7 @@ def backing(session: Session, signed: Attestation) -> SiriCreditEntryRecord:
         b.action,
         f"backing/{b.asset_kind}",
         {b.member_id, b.reviewer, slot.owner_id},
-        b.model_dump(),
+        {**b.model_dump(), "risk_units": str(amount)},
     )
     reserve_proof(session, b.evidence_sha256, b.entry_id)
     return _post(
@@ -367,7 +370,7 @@ def fund(session: Session, agreement: Fund) -> CreditOrderRecord:
         "fund",
         f"credits/{o.service}/{o.purpose}",
         {o.provider, o.beneficiary, o.reviewer, o.sponsor},
-        q.model_dump(),
+        {**q.model_dump(), "risk_units": q.total},
     )
     _post(
         session,
@@ -475,7 +478,8 @@ def settle(
         "settle",
         f"credits/{o.service}/{o.purpose}",
         members | {o.sponsor},
-        d.model_dump(),
+        {**d.model_dump(), "risk_units": str(q.reward)},
+        delivered=(o.beneficiary, Fraction(q.reward)),
         completion=(o.provider, digest({"order": o.order_id})),
     )
     key = "pay:" + o.order_id
@@ -519,7 +523,7 @@ def refund(session: Session, row: CreditOrderRecord, proof: dict[str, Any]) -> N
         "refund",
         f"credits/{o.service}/{o.purpose}",
         {o.sponsor, o.provider},
-        {"quote": digest(q.model_dump()), "proof": proof},
+        {"quote": digest(q.model_dump()), "proof": proof, "risk_units": q.total},
     )
     _post(
         session,

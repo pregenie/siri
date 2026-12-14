@@ -209,13 +209,14 @@ def run_three_household_shutdown_drill(
                 status="checkpointed",
             )
             for town in towns:
-                for app in (app_founder, app_b, app_c):
+                for app, signer in ((app_founder, kp_founder), (app_b, kp_b), (app_c, kp_c)):
                     rec = app.state.peer_record
-                    town.mesh("admit_peer", rec.peer_id, rec.signed_envelope)
+                    town.mesh("admit_peer", rec.peer_id, rec.signed_envelope, signer)
                 town.mesh(
                     "accept_checkpoint",
                     step60_state.active_worker_peer_id,
                     step60_state.signed_envelope,
+                    kp_founder,
                 )
             app_founder.state.experiment_ledger.upsert(step60_state)
 
@@ -294,7 +295,7 @@ def run_three_household_shutdown_drill(
 
                 for town in towns:
                     rec = app_d.state.peer_record
-                    town.mesh("admit_peer", rec.peer_id, rec.signed_envelope)
+                    town.mesh("admit_peer", rec.peer_id, rec.signed_envelope, kp_d)
                 with TestClient(app_d) as c_d:
                     live_clients[url_d] = c_d
                     sync_peers_and_experiments(

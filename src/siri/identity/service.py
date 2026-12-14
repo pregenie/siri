@@ -18,6 +18,7 @@ from siri.identity.records import Data, Denied, authority, fields, require, sha,
 from siri.identity.vault import key
 from siri.storage.database import create_session_factory
 from siri.storage.models import WorkspaceItem
+from siri.storage.participation import DeviceRisk
 
 
 def row(session: Session, kind: str, *parts: str) -> WorkspaceItem | None:
@@ -84,6 +85,31 @@ def signed_request(
         "nonce": nonce or secrets.token_hex(18),
     }
     return {"chain": profile["chain"], "proof": sign(key(profile["device"]), request)}
+
+
+def monitor_device(
+    db: Session, public: str, now: int, op: str, previous: WorkspaceItem | None, proof: Data
+) -> None:
+    """Only count authenticated requests. Allow safe withdrawal and locking."""
+    if op in {"lock", "withdraw-device"}:
+        return
+    risk = db.get(DeviceRisk, public)
+    if risk is None:
+        risk = DeviceRisk(public=public, window=now, commands=0, suspended=False, reason="")
+        db.add(risk)
+    require(not risk.suspended, "Device quarantined. Recover with a separate key", "conflict")
+    if now - risk.window >= 60:
+        risk.window, risk.commands = now, 0
+    if not previous:
+        risk.commands += 1
+    conflict = previous is not None and previous.data["digest"] != sha(proof)
+    if conflict or risk.commands > 120:
+        risk.suspended = True
+        risk.window = now
+        risk.reason = "Operation ID conflict" if conflict else "Device request burst"
+        reason = risk.reason
+        db.commit()
+        raise Denied(reason, "conflict")
 
 
 class Commands:
@@ -206,8 +232,8 @@ class Commands:
                 head.data = {"length": len(chain), "digest": cmd["head"]}
             nonce = [owner, device, cmd["nonce"]]
             prev = row(db, "operation", *nonce)
+            monitor_device(db, device, now, op, prev, proof)
             if prev:
-                require(prev.data["digest"] == sha(proof), "Operation ID conflict", "conflict")
                 require(op != "unlock", "Replayed unlock", "stale")
             if op == "unlock":
                 fields(args)

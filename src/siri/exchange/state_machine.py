@@ -521,7 +521,9 @@ class TransactionEngine:
                     "work": rec.work_evidence_json,
                     "reservations": rec.reservation_json,
                     "settled": rec.settlement_sha256,
+                    "risk_units": str(rec.base_agreed_value_units),
                 },
+                delivered=(rec.recipient_id, Fraction(str(rec.base_agreed_value_units))),
                 completion=(rec.provider_id, gate.digest({"tx": tx_id}))
                 if rec.state == "Settled"
                 else None,

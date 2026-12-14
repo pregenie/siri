@@ -13,8 +13,10 @@ from credit_cases import Town
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
+from siri.crypto_gate import constitution as law
 from siri.crypto_gate import participation as gate
 from siri.crypto_gate.primitives import Ed25519KeyPair
+from siri.crypto_gate.rehearsal import Simulation
 from siri.crypto_gate.schema import TrustProfile, TruthObservation
 from siri.crypto_gate.state_machine import CryptoEngagementMachine
 from siri.exchange.signed_commitments import SignedCommitmentStore
@@ -22,26 +24,26 @@ from siri.node.mesh import create_signed_peer_record, sign_experiment_state
 from siri.node.server import create_node_app
 from siri.provenance import utc_now
 from siri.storage.database import create_session_factory
-from siri.storage.participation import Admission, Outcome, PrincipalPin
+from siri.storage.participation import Admission, Outcome
 
 
 class Community:
     def __init__(self, folder: Path):
         self.url = f"sqlite:///{folder}/local.db"
         self.sessions = create_session_factory(self.url)
-        self.keys = {k: Ed25519KeyPair(k) for k in ("provider", "recipient", "one", "two", "three")}
+        self.sim = Simulation()
+        self.keys = {
+            k: Ed25519KeyPair(k) for k in ("provider", "recipient", "one", "two", "three", "four")
+        }
 
     def enroll(self) -> None:
         with self.sessions.begin() as db:
+            self.sim.bootstrap(db, witnesses=False)
             for who, kp in self.keys.items():
-                gate.pin(
-                    db,
-                    who,
-                    kp.public_key_hex,
-                    who,
-                    who,
-                    "*" if who in {"one", "two", "three"} else "",
-                )
+                if not law.head(db, "enrollment", who):
+                    self.sim.join(
+                        db, who, kp, scope="*" if who in {"one", "two", "three", "four"} else ""
+                    )
 
     def sign(
         self,
@@ -53,7 +55,8 @@ class Community:
     ) -> None:
         with self.sessions.begin() as db:
             gate.serialize(db)
-            for who in people:
+            self.sim.approvals(db, intent)
+            for i, who in enumerate(intent["panel"] if len(people) > 1 else people):
                 gate.observe(
                     db,
                     self.keys[who].sign_payload(
@@ -61,11 +64,12 @@ class Community:
                             "purpose": "siri.observation.v1",
                             "witness": who,
                             "claim": gate.digest(intent),
+                            "statement": gate.statement(intent),
                             "source_sha256": gate.digest(
                                 {"source": common or who, "intent": intent}
                             ),
                             "observed": int(utc_now().timestamp()) - age,
-                            "method": "measurement",
+                            "method": "reproduction" if i == 2 else "measurement",
                             "verdict": verdict,
                         }
                     ),
@@ -147,13 +151,6 @@ def test_mandatory_on_small_prepaid_sync_and_completion(node: Community, tmp_pat
 
 @pytest.mark.parametrize("shared", ["controller", "origin", "source", "party", "stale", "conflict"])
 def test_independence_and_contradiction(node: Community, shared: str) -> None:
-    with node.sessions.begin() as db:
-        second = db.get(PrincipalPin, "two")
-        assert second
-        if shared in {"controller", "origin"}:
-            setattr(second, shared, "one")
-        if shared == "party":
-            second.controller = "provider"
     intent = node.held(node.commit)
     node.sign(
         intent,
@@ -164,7 +161,16 @@ def test_independence_and_contradiction(node: Community, shared: str) -> None:
     )
     if shared == "conflict":
         node.sign(intent, "three", verdict="contradicts")
-    assert node.held(node.commit) == intent
+    if shared in {"party", "controller", "origin"}:
+        with node.sessions.begin() as db:
+            second = gate.principal(db, intent["panel"][1])
+            setattr(
+                second,
+                "controller" if shared == "party" else shared,
+                "provider" if shared == "party" else intent["panel"][0],
+            )
+    with pytest.raises(gate.Held):
+        node.commit()
     assert SignedCommitmentStore(node.url).audit_store().record_count == 0
     with node.sessions() as db:
         assert not db.scalar(select(Admission))
@@ -192,7 +198,7 @@ def test_controlled_newcomer_and_signed_history(node: Community) -> None:
             profile.remedied_failures,
         ) == (1, 0, 1)
         assert db.scalar(select(func.count()).select_from(Outcome)) == 2
-    with pytest.raises(gate.Held, match="DeniedTrust for recipient"):
+    with pytest.raises(gate.Held, match="DeniedTrust"):
         node.commit(qty=11)
 
 
@@ -309,7 +315,7 @@ def test_capability_revoked_on_witness_loss(node: Community) -> None:
     )
     assert result.engaged and machine.is_capability_active("first")
     with node.sessions.begin() as db:
-        gate.principal(db, "two").active = False
+        gate.principal(db, intent["panel"][0]).active = False
     assert not machine.is_capability_active("first")
 
 
@@ -332,10 +338,10 @@ def test_no_automatic_verified_answer_or_peer_admission(node: Community) -> None
         assert not app.state.peer_book.get_peer(rec.peer_id)
         worker = node.keys["three"]
         rec = create_signed_peer_record(
-            keypair=Ed25519KeyPair("new"), display_name="worker", direct_endpoints=[]
+            keypair=(new := Ed25519KeyPair("new")), display_name="worker", direct_endpoints=[]
         )
         with node.sessions.begin() as db:
-            gate.pin(db, rec.peer_id, rec.public_key_hex, "new", "new")
+            node.sim.join(db, rec.peer_id, new)
         args = {"peers": [rec.model_dump(mode="json")]}
         challenge = cli.post(url, json=args)
         assert challenge.status_code == 403
@@ -363,7 +369,7 @@ def test_no_automatic_verified_answer_or_peer_admission(node: Community) -> None
         assert not app.state.experiment_ledger.get("exp")
         assert app.state.peer_book.get_peer(rec.peer_id)
         with node.sessions.begin() as db:
-            gate.principal(db, "one").active = False
+            gate.principal(db, challenge.json()["intent"]["panel"][0]).active = False
         assert not app.state.peer_book.get_peer(rec.peer_id)
 
 
@@ -384,7 +390,9 @@ def test_local_operators_sign_real_observations(
         assert result.exit_code == code, (result.stdout, result.exception)
         return result.stdout
 
-    for who in ["west", "east", "courier"]:
+    sim = Simulation()
+    sessions = create_session_factory(f"sqlite:///{tmp_path}/receipts.db")
+    for who in ["west", "east", "north", "courier"]:
         kp = load_or_create_node_keypair(tmp_path / who, key_id=who)
         run(
             "pin",
@@ -394,17 +402,20 @@ def test_local_operators_sign_real_observations(
             who,
             *(["--scope", "delivery"] if who != "courier" else []),
         )
+        with sessions.begin() as db:
+            sim.bootstrap(db, witnesses=False)
+            sim.join(db, who, kp, scope="delivery" if who != "courier" else "")
     action = ("outcome", "courier", "delivery", "package-01", "fulfilled")
     challenge = json.loads(run(*action, code=2))["intent"]
     target = tmp_path / "intent.json"
     target.write_text(json.dumps(challenge))
-    for who in ["west", "east"]:
+    for i, who in enumerate(challenge["panel"]):
         approval = run(
             "attest",
             str(tmp_path / who),
             str(target),
             gate.digest({"doc": who}),
-            "receipt",
+            "reproduction" if i == 2 else "receipt",
             "supports",
             str(int(utc_now().timestamp())),
         )
@@ -457,7 +468,7 @@ def test_live_mesh_identification_does_not_replace_verification(node: Community)
 
     peer = Ed25519KeyPair("participant", pq_keypair=MerkleWOTSKeyPair(tree_height=3))
     with node.sessions.begin() as db:
-        gate.pin(db, peer.key_id, peer.public_key_hex, "participant", "participant")
+        node.sim.join(db, peer.key_id, peer)
     args = {"action": "admit_peer", "exposure": 4}
     req = {
         "action": "admit_peer",
@@ -487,7 +498,7 @@ def test_replaying_evidence_does_not_inflate_reliability(node: Community) -> Non
     for tag in ("job-1", "job-2"):
         intent = node.held(finish, tag)
         with node.sessions.begin() as db:
-            for name in ("one", "two"):
+            for i, name in enumerate(intent["panel"]):
                 gate.observe(
                     db,
                     node.keys[name].sign_payload(
@@ -495,8 +506,9 @@ def test_replaying_evidence_does_not_inflate_reliability(node: Community) -> Non
                             "purpose": "siri.observation.v1",
                             "witness": name,
                             "claim": gate.digest(intent),
+                            "statement": gate.statement(intent),
                             "source_sha256": gate.digest({"receipt": name}),
-                            "method": "receipt",
+                            "method": "reproduction" if i == 2 else "receipt",
                             "verdict": "supports",
                             "observed": int(utc_now().timestamp()),
                         }
@@ -537,6 +549,7 @@ def test_claim_verified_only_for_exact_cited_answer(node: Community) -> None:
     answer = {"answer": "6", "epistemic_status": "verified_fact", "cited_records": ["receipt-001"]}
     app = create_node_app(
         database_url=node.url,
+        home_keypair=(home := Ed25519KeyPair("engine")),
         active_backend_name="test-engine",
         active_model_label="example",
         live_answer_rich_fn=lambda q: dict(answer),
@@ -544,7 +557,7 @@ def test_claim_verified_only_for_exact_cited_answer(node: Community) -> None:
     peer = app.state.peer_record
     args = {"question": "How many?"}
     with node.sessions.begin() as db:
-        gate.pin(db, peer.peer_id, peer.public_key_hex, "owner", "engine")
+        node.sim.join(db, peer.peer_id, home)
         intent = gate.intent_for(
             db,
             "verify_answer",

@@ -644,6 +644,7 @@ class ReciprocalSettlementMachine:
                     "balance": ob.remaining_principal_exact,
                     "agreement": ob.truth_evidence_ref,
                     "id": settlement_id,
+                    "risk_units": ob.principal_exact,
                     "event": event_kind,
                     "verifier": verifier_id,
                     "quantity": str(undisputed_qty),
@@ -651,6 +652,7 @@ class ReciprocalSettlementMachine:
                     "asset": asset_id,
                     "notes": notes,
                 },
+                delivered=(ob.creditor_id, Fraction(ob.principal_exact)),
                 completion=(ob.debtor_id, gate.digest({"obligation": obligation_id}))
                 if ob.state == "Settled" and credited > 0
                 else None,

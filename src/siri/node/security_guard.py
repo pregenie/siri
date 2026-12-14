@@ -491,6 +491,11 @@ def run_security_audit_and_benchmark() -> SecurityAuditBenchmarkReport:
         is_newcomer=False,
         total_commitments=10,
         fulfilled_commitments=10,
+        counted_successes=10,
+        active_days=10,
+        history_days=35,
+        counterparties=4,
+        demonstrated_units=12,
         independent_witness_origins=["household-a", "household-c", "household-d"],
     )
     guard._evaluate(

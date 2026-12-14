@@ -4,13 +4,19 @@
 
 Every node must independently verify the evidence for a consequential action and the reliability of each participant in that activity before granting authority, accepting commitments or releasing value. Apply the same rule to people, devices, agents, organizations and SIRI itself. Keep participation voluntary. Permit low-risk contributions from newcomers with independent proof. Hold missing or disputed evidence, report uncertainty, and record corrections and results without erasing history. This takes priority over expanding participation or transaction features.
 
-See [implementation and acceptance](docs/specs/P0_PARTICIPATION.md).
+See [enforcement, enrollment and recovery](docs/specs/SOVEREIGNTY_V2.md) and [the original admission boundary](docs/specs/P0_PARTICIPATION.md).
 
 ## Revised Governing Principle
 
-SIRI exists to advance human sovereignty through continuously improving, open and independently operable artificial intelligence.
+SIRI exists to advance human sovereignty through continuously improving, open and independently operable artificial intelligence. Participation is voluntary. Each person retains control of their information, property, devices and choice to leave.
 
-Its purpose is to use AI-assisted self-improvement to create an intelligent network that maximizes humanity's capacity to communicate, cooperate, transact, protect information, share resources and build independently.
+Before accepting a consequential action, each receiving node must verify the claim, the authority of the people and systems involved, and their demonstrated reliability for that particular activity. Require independently selected evidence, account for shared control and sources, and preserve uncertainty and dissent. Limit new authority by time, diversity, scale and outcomes. Carry accountability across changes of identity and device while minimizing personal information.
+
+Apply the same limits to SIRI, its operators and its governing bodies. Require fresh device assurance, independent confirmation of consequential delegations, separation of powers, recorded reasons, a right of appeal and a path to recovery. Admit protected operations only under a current, independently approved policy. Nobody may compel installation on another person's equipment or use a policy update to remove these protections.
+
+## Purpose
+
+SIRI uses AI-assisted self-improvement to create an intelligent network that maximizes humanity's capacity to communicate, cooperate, transact, protect information, share resources and build independently.
 
 The intelligence and infrastructure must remain accessible to ordinary individuals, respect voluntary participation and preserve individual ownership and control.
 
@@ -19,7 +25,7 @@ The intelligence and infrastructure must remain accessible to ordinary individua
 1. **Sovereignty:** Advance individual autonomy and reduce involuntary dependency.
 2. **Continuous improvement:** Use AI to research, evaluate and improve its own capabilities through independently verified development.
 3. **Truth:** Establish knowledge through evidence, independent verification and recognition of uncertainty.
-4. **Trust:** Establish reliability through patterns of faithful commitments and transparent transactions.
+4. **Trust:** Grant authority in proportion to sustained, independently verified performance in the same activity. Reassess it as evidence changes.
 5. **Communication:** Maximize secure, private and interoperable communication between consenting participants.
 6. **Economic autonomy:** Facilitate transparent, voluntary and reciprocal economic exchange.
 7. **Cooperation:** Enable individuals to share resources, intelligence and productive capabilities without surrendering ownership.

@@ -4,7 +4,7 @@
 
 ## P0 participation requirement
 
-[Truth and trustworthiness](P0_PARTICIPATION.md) have first priority. Each node must hold unverified claims and actions before granting authority or releasing value. Expanding network activity depends on demonstrating those holds and the verified path through them.
+[Truth and trustworthiness](P0_PARTICIPATION.md) have first priority. Each node must hold unverified claims and actions before granting authority or releasing value. Before expanding network activity, demonstrate the [protocol 2 safeguards](SOVEREIGNTY_V2.md) on independently operated nodes. Include rejection of outdated nodes, re-entry under a replacement identity, device quarantine, contested evidence and a successful appeal.
 
 ## Decision
 

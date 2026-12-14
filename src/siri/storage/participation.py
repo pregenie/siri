@@ -64,3 +64,65 @@ class Agreement(Base):
     __tablename__ = "participation_agreements"
     digest: Mapped[str] = mapped_column(String(64), primary_key=True)
     envelope: Mapped[dict[str, Any]] = mapped_column(JSON)
+
+
+class Directive(Base):
+    """Signed governance and qualification events. Prior revisions remain inspectable."""
+
+    __tablename__ = "participation_directives"
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    stream: Mapped[str] = mapped_column(String(64), index=True)
+    previous: Mapped[str] = mapped_column(String(64), unique=True)
+    body: Mapped[dict[str, Any]] = mapped_column(JSON)
+    signatures: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    recorded: Mapped[int]
+
+
+class AuthorityHead(Base):
+    __tablename__ = "participation_authority_heads"
+    stream: Mapped[str] = mapped_column(String(64), primary_key=True)
+    digest: Mapped[str] = mapped_column(String(64))
+
+
+class Reservation(Base):
+    """An enrollment can rotate its keys but cannot transfer its identifiers."""
+
+    __tablename__ = "participation_identifiers"
+    tag: Mapped[str] = mapped_column(String(64), primary_key=True)
+    actor: Mapped[str] = mapped_column(String(160))
+
+
+class LocalSecret(Base):
+    __tablename__ = "participation_selection"
+    slot: Mapped[int] = mapped_column(primary_key=True)
+    seed: Mapped[str] = mapped_column(String(64))
+
+
+class ObservationTime(Base):
+    __tablename__ = "participation_observed_at"
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    received: Mapped[int]
+    objection: Mapped[str | None] = mapped_column(String(64), index=True)
+
+
+class DeviceRisk(Base):
+    __tablename__ = "participation_device_risk"
+    public: Mapped[str] = mapped_column(String(64), primary_key=True)
+    window: Mapped[int]
+    commands: Mapped[int]
+    suspended: Mapped[bool]
+    reason: Mapped[str] = mapped_column(String(160))
+
+
+class WitnessUse(Base):
+    __tablename__ = "participation_witness_uses"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    party: Mapped[str] = mapped_column(String(160), index=True)
+    witness: Mapped[str] = mapped_column(String(160), index=True)
+    recorded: Mapped[int]
+
+
+class DecisionIndex(Base):
+    __tablename__ = "participation_decision_index"
+    terms: Mapped[str] = mapped_column(String(64), primary_key=True)
+    admission: Mapped[str] = mapped_column(String(64))

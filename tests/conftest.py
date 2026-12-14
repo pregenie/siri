@@ -10,11 +10,12 @@ from typing import Any
 import pytest
 from sqlalchemy.orm import Session
 
+from siri.crypto_gate import constitution as law
 from siri.crypto_gate import participation as gate
 from siri.crypto_gate.primitives import Ed25519KeyPair
-from siri.provenance import utc_now
+from siri.crypto_gate.rehearsal import Simulation
 from siri.storage.models import CreditIdentityRecord
-from siri.storage.participation import Admission, PrincipalPin
+from siri.storage.participation import Admission, ObservationTime, PrincipalPin
 
 
 @pytest.fixture
@@ -23,7 +24,15 @@ def signed_scenario(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def prepare_witnesses(monkeypatch: pytest.MonkeyPatch) -> None:
-    witnesses = [Ed25519KeyPair("test-inspector-" + str(i)) for i in range(2)]
+    sim = Simulation()
+    generated: dict[str, Ed25519KeyPair] = {}
+    init = Ed25519KeyPair.__init__
+
+    def remember(self: Ed25519KeyPair, *args: Any, **kwargs: Any) -> None:
+        init(self, *args, **kwargs)
+        generated[self.public_key_hex] = self
+
+    monkeypatch.setattr(Ed25519KeyPair, "__init__", remember)
     intent_for, sources = gate.intent_for, gate._sources
 
     def enroll(
@@ -34,40 +43,27 @@ def prepare_witnesses(monkeypatch: pytest.MonkeyPatch) -> None:
         terms: dict[str, Any],
         exposure: Fraction = Fraction(),
     ) -> dict[str, Any]:
-        for kp in witnesses:
-            gate.pin(db, kp.key_id, kp.public_key_hex, kp.key_id, kp.key_id, "*")
-        for actor, public in parties.items():
-            if not db.get(PrincipalPin, actor):
-                credit = db.get(CreditIdentityRecord, actor)
-                key = public or (
-                    credit.public_key_hex if credit else Ed25519KeyPair(actor).public_key_hex
-                )
-                gate.pin(db, actor, key, actor, actor)
-            if exposure > 10 and action != "engage":
-                gate.outcome(db, actor, context, gate.digest({"prior": actor}), "fulfilled")
+        if not law.head(db, "policy"):
+            sim.bootstrap(db)
+        if law.current(db).body["network"] == sim.network:
+            for actor, public in parties.items():
+                if not law.head(db, "enrollment", actor):
+                    credit = db.get(CreditIdentityRecord, actor)
+                    key = public or (credit.public_key_hex if credit else "")
+                    kp = generated[key] if key else Ed25519KeyPair(actor)
+                    sim.join(db, actor, kp, context=context)
+                if exposure > 10 and action != "engage":
+                    sim.history(db, actor, context)
         return intent_for(db, action, context, parties, terms, exposure)
 
     def collect(
         db: Session, intent: gate.Data, *, historical: Admission | None = None
     ) -> list[tuple[gate.Attestation, PrincipalPin, str]]:
-        if historical is None:
-            for witness in witnesses:
-                gate.observe(
-                    db,
-                    witness.sign_payload(
-                        {
-                            "purpose": "siri.observation.v1",
-                            "witness": witness.key_id,
-                            "claim": gate.digest(intent),
-                            "observed": int(utc_now().timestamp()),
-                            "method": "inspection",
-                            "verdict": "supports",
-                            "source_sha256": gate.digest(
-                                {"signed_test": intent, "by": witness.key_id}
-                            ),
-                        }
-                    ),
-                )
+        if historical is None and law.current(db).body["network"] == sim.network:
+            sim.supply(db, intent)
+            if intent["critical"]:
+                for stamp in db.query(ObservationTime):
+                    stamp.received = min(stamp.received, law.now() - 31)
         return sources(db, intent, historical=historical)
 
     monkeypatch.setattr(gate, "intent_for", enroll)
@@ -117,8 +113,13 @@ def prepare_deposits(market: Any, monkeypatch: pytest.MonkeyPatch) -> None:
                 # Real history exists before checkout. Keep historical setup writes
                 # outside the UI test's per-statement crash and recovery exercise.
                 for member in ("devon", "marcus", "learner"):
-                    gate.outcome(
-                        db, member, "credits/market", gate.digest({"prior": member}), "fulfilled"
+                    gate.intent_for(
+                        db,
+                        "SpendSavings",
+                        "credits/market",
+                        {member: m.t.keys[member].public_key_hex},
+                        {},
+                        Fraction(15),
                     )
             sender = escrow if source == escrow.key_id else m.t.keys[source]
             entry = secrets.token_hex(12)

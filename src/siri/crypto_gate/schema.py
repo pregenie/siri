@@ -47,6 +47,11 @@ class TrustProfile(BaseModel):
     remedied_failures: int = Field(default=0, ge=0)
     unresolved_disputes: int = Field(default=0, ge=0)
     is_newcomer: bool = False
+    counted_successes: int = Field(default=0, ge=0)
+    history_days: int = Field(default=0, ge=0)
+    active_days: int = Field(default=0, ge=0)
+    counterparties: int = Field(default=0, ge=0)
+    demonstrated_units: float = Field(default=0, ge=0, allow_inf_nan=False)
 
 
 class AdaptiveDefensePolicy(BaseModel):

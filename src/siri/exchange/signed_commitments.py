@@ -405,9 +405,11 @@ class SignedCommitmentStore:
                 "commitment": base.content_digest,
                 "tranches": count,
                 "fallback_inspection": high,
+                "risk_units": base.quantity_exact,
             },
             exposure,
             completion=completion,
+            delivered=(base.beneficiary_id, _to_frac(base.quantity_exact)),
         )
         if creating:
             observations = gate.evidence(session, decision)

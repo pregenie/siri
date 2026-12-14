@@ -2404,7 +2404,8 @@ def create_node_app(
         direct_endpoints=self_direct,
         relay_endpoints=configured_relays,
     )
-    from siri.storage.participation import Admission
+    from siri.crypto_gate import constitution as law
+    from siri.storage.participation import Admission, DecisionIndex
 
     verification = create_session_factory(database_url)
 
@@ -2431,11 +2432,14 @@ def create_node_app(
             return True
         with verification() as db:
             try:
-                intent = gate.intent_for(
-                    db, action, "mesh/" + action, {actor: env.public_key_hex}, env.payload
-                )
-                decision = db.get(Admission, gate.digest(intent))
-                if not decision:
+                idx = db.get(DecisionIndex, gate.mesh_index(action, actor, env.payload))
+                decision = db.get(Admission, idx.admission) if idx else None
+                if (
+                    not decision
+                    or decision.intent["parties"] != {actor: env.public_key_hex}
+                    or decision.intent["action"] != action
+                    or decision.intent["terms_sha256"] != gate.digest(env.payload)
+                ):
                     return False
                 gate.revalidate(db, decision)
             except (gate.Held, ValueError):
@@ -2580,6 +2584,11 @@ def create_node_app(
     @app.get("/api/p2p/security/damper")
     def api_p2p_security_damper() -> dict[str, Any]:
         return damper.snapshot().model_dump(mode="json")
+
+    @app.get("/api/p2p/policy")
+    def participation_policy() -> dict[str, Any]:
+        with verification() as db:
+            return law.status(db)
 
     @app.get("/api/p2p/identity")
     def api_p2p_identity() -> dict[str, Any]:

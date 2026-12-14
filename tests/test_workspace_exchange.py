@@ -180,7 +180,8 @@ def test_signed_exchange_and_recovery(tmp_path: Path) -> None:
         m.c.execute(req)
     m.c.checkout = True
     engine = m.c.factory.kw["bind"]
-    for n in range(1, 25):
+    # Include signed observations, owner approvals and the review journal in the crash sweep.
+    for n in range(1, 101):
         writes: list[str] = []
 
         def crash(
@@ -206,6 +207,8 @@ def test_signed_exchange_and_recovery(tmp_path: Path) -> None:
             event.remove(engine, "after_cursor_execute", crash)
         assert m.run("devon", "statement")["available"] == "18"
         assert m.run("marcus", "market")["listings"][0]["left"] == "5"
+    else:
+        pytest.fail("Did not reach an uninterrupted checkout")
     assert len(writes) >= 6
     assert Commands(m.url).execute(req) == receipt
     assert receipt["remaining"] == "3" and receipt["stock"]["left"] == "4"
