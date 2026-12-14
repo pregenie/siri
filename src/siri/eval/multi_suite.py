@@ -15,7 +15,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 from siri.eval.dataset import load_benchmark
-from siri.eval.metrics import compute_run_summary, score_item
+from siri.eval.metrics import compute_run_summary, normalize_answer, score_item
 from siri.eval.parser import parse_model_response
 from siri.eval.schema import ItemEvaluation
 from siri.inference.base import GenerationRequest, InferenceBackend
@@ -44,6 +44,19 @@ class SuiteEvalScore(BaseModel):
     fabrication_count: int
     median_latency_ms: float
     mean_tokens_per_second: float | None = None
+    false_support: int | None = Field(default=None, ge=0)
+    valid_support: int | None = Field(default=None, ge=0)
+    correct_abstentions: int | None = Field(default=None, ge=0)
+
+    def loses_evidence(self, prior: SuiteEvalScore) -> bool:
+        for name in ("false_support", "valid_support", "correct_abstentions"):
+            prev, value = getattr(prior, name), getattr(self, name)
+            if prev is None or value is None:
+                continue  # Archives predate these counters. New signed panels require them.
+            lost = value > prev if name == "false_support" else value < prev
+            if lost:
+                return True
+        return self.brier_score > prior.brier_score or self.parse_rate < prior.parse_rate
 
 
 class SuitePairwiseComparison(BaseModel):
@@ -155,6 +168,15 @@ def evaluate_model_on_suite(
         fabrication_count=summary.fabrication_count,
         median_latency_ms=summary.median_latency_ms,
         mean_tokens_per_second=summary.mean_tokens_per_second,
+        false_support=sum(
+            not i.is_correct and normalize_answer(i.parsed.answer) == "supported" for i in evals
+        ),
+        valid_support=sum(
+            i.is_correct and normalize_answer(i.parsed.answer) == "supported" for i in evals
+        ),
+        correct_abstentions=sum(
+            i.should_abstain and i.abstained and i.is_correct and i.parsed.parse_ok for i in evals
+        ),
     )
 
 
@@ -265,7 +287,7 @@ def run_cross_suite_benchmark(
             acc_d = round(m_score.accuracy - c_score.accuracy, 4)
             brier_d = round(m_score.brier_score - c_score.brier_score, 4)
             fab_d = m_score.fabrication_count - c_score.fabrication_count
-            reg_flag = (acc_d < -regression_tolerance) or (fab_d > 0)
+            reg_flag = acc_d < -regression_tolerance or fab_d > 0 or m_score.loses_evidence(c_score)
             if reg_flag:
                 regressed.append(suite)
             comparisons.append(
@@ -284,9 +306,7 @@ def run_cross_suite_benchmark(
 
     total_items = sum(s.item_count for s in ctrl_scores)
     ctrl_eq = round(sum(s.accuracy for s in ctrl_scores) / max(1, len(ctrl_scores)), 4)
-    ctrl_wt = round(
-        sum(s.accuracy * s.item_count for s in ctrl_scores) / max(1, total_items), 4
-    )
+    ctrl_wt = round(sum(s.accuracy * s.item_count for s in ctrl_scores) / max(1, total_items), 4)
     ctrl_brier = round(sum(s.brier_score for s in ctrl_scores) / max(1, len(ctrl_scores)), 4)
     ctrl_fabs = sum(s.fabrication_count for s in ctrl_scores)
 
@@ -630,9 +650,7 @@ def aggregate_cross_model_reports(
 ) -> CrossModelReplicationSummary:
     """Aggregate archived cross_suite_report.json files into a cross-model summary + manifest."""
     report_paths = (
-        sorted(cross_suite_dir.rglob("cross_suite_report.json"))
-        if cross_suite_dir.exists()
-        else []
+        sorted(cross_suite_dir.rglob("cross_suite_report.json")) if cross_suite_dir.exists() else []
     )
     all_entries: list[CrossModelEntry] = []
 
@@ -643,9 +661,16 @@ def aggregate_cross_model_reports(
         report = CrossSuiteBenchmarkReport.model_validate(raw_obj)
         created_at = str(raw_obj.get("created_at") or rpath.parent.name)
         per_suite_deltas = {c.suite: c.accuracy_delta for c in report.comparisons}
+        # Reassess old reports from paired metrics without rewriting the archive.
+        regressions = set(report.regressed_suites)
+        regressions.update(
+            c.suite
+            for c in report.comparisons
+            if c.regression_flagged or c.candidate.loses_evidence(c.control)
+        )
         zero_reg = (
             bool(report.comparisons)
-            and len(report.regressed_suites) == 0
+            and not regressions
             and (report.candidate_total_fabrications or 0) == 0
         )
         all_entries.append(
@@ -666,7 +691,7 @@ def aggregate_cross_model_reports(
                 candidate_mean_brier=report.candidate_mean_brier,
                 control_total_fabrications=report.control_total_fabrications,
                 candidate_total_fabrications=report.candidate_total_fabrications,
-                regressed_suites=list(report.regressed_suites),
+                regressed_suites=sorted(regressions),
                 zero_regressions_passed=zero_reg,
                 per_suite_accuracy_deltas=per_suite_deltas,
                 source_report_path=str(rpath),

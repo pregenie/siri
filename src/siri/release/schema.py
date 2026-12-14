@@ -62,6 +62,7 @@ class ReleaseVerificationReport(BaseModel):
     failed_mandatory_tests: list[str] = Field(default_factory=list)
     passed_all_criteria: bool = True
     suite_results: list[dict[str, object]] = Field(default_factory=list)
+    evidence_trials: list[dict[str, object]] = Field(default_factory=list)
 
 
 class ReleaseReplayResult(BaseModel):

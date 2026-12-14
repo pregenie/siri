@@ -1,0 +1,14 @@
+{
+  "task": "Delivery forecast and preferred report format",
+  "baseline": "on-time table",
+  "conditions": "Four equally likely worlds, identical observations and one required format. Either format is allowed in the last world.",
+  "mode": "finite",
+  "minimum_gain": 0.25,
+  "reopen_when": "A verified delivery update or a format preference becomes available.",
+  "cases": [
+    {"case_id": "a", "observation": "same", "acceptable": ["on-time table"], "produced": "on-time table"},
+    {"case_id": "b", "observation": "same", "acceptable": ["late table"], "produced": "on-time table", "cause": "observation"},
+    {"case_id": "c", "observation": "same", "acceptable": ["on-time prose"], "produced": "on-time table", "cause": "expectation"},
+    {"case_id": "d", "observation": "same", "acceptable": ["on-time table", "on-time prose"], "produced": "on-time table"}
+  ]
+}

@@ -13,6 +13,7 @@ from siri.eval.dataset import BenchmarkDataset
 from siri.eval.metrics import compute_run_summary, score_item
 from siri.eval.parser import parse_model_response
 from siri.eval.schema import ItemEvaluation, RunSummary
+from siri.feasibility import Outcome, Review, Study, assess
 from siri.inference.base import GenerationRequest, InferenceBackend
 from siri.provenance import collect_hardware_profile, get_git_provenance, utc_now
 from siri.specialization.protocols import ProtocolSpec
@@ -28,6 +29,7 @@ class EvalRunOutput(BaseModel):
     manifest_path: str
     results_path: str
     summary: RunSummary
+    feasibility: Review | None = None
 
 
 class EvalRunner:
@@ -163,6 +165,40 @@ class EvalRunner:
             "hardware": hardware,
             "summary": summary.model_dump(),
         }
+        review = None
+        if dataset.split == "dev" and evaluations:
+            # Reuse the actual rubric including accepted paraphrases and proper deferrals.
+            # Empirical observations cannot prove a population error floor.
+            study = Study(
+                task=dataset.name,
+                baseline=model_id,
+                mode="sample",
+                conditions=f"{dataset.sha256}/{protocol.sha256}",
+                minimum_gain=0.03,
+                reopen_when="New independent cases, observations, requirements or model version.",
+                cases=tuple(
+                    Outcome(
+                        case_id=e.item_id,
+                        observation=e.prompt,
+                        group=e.domain,
+                        produced="pass"
+                        if (
+                            e.parsed.parse_ok
+                            and e.is_correct
+                            and e.epistemic_status_correct
+                            and e.brier_score <= 0.25
+                            and not (e.should_abstain and not e.abstained)
+                        )
+                        else "fail",
+                        acceptable=("pass",),
+                        cause="execution" if not e.parsed.parse_ok else "unknown",
+                        protected_breaches=("fabrication",) if e.fabricated_citations else (),
+                    )
+                    for e in evaluations
+                ),
+            )
+            review = assess(study)
+            manifest_payload["feasibility"] = review.model_dump(mode="json")
         manifest_path.write_text(json.dumps(manifest_payload, indent=2) + chr(10), encoding="utf-8")
 
         with results_path.open("w", encoding="utf-8") as handle:
@@ -195,4 +231,5 @@ class EvalRunner:
             manifest_path=str(manifest_path),
             results_path=str(results_path),
             summary=summary,
+            feasibility=review,
         )

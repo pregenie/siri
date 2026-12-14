@@ -5,8 +5,8 @@ target_model_id: siri-qwen25-15b-multi-suite-mlx-lora
 base_model_ref: mlx-community/Qwen2.5-1.5B-Instruct-4bit
 attribute: truth
 specialization_mode: joint
-dataset_dir: artifacts/datasets/multi_suite_joint_v1
-output_dir: artifacts/adapters/siri-qwen25-15b-multi-suite-mlx-lora
+dataset_dir: artifacts/datasets/multi_suite_joint_v2_clean
+output_dir: artifacts/adapters/siri-qwen25-15b-multi-suite-mlx-lora-clean-v2
 hyperparameters:
   iters: 180
   batch_size: 2

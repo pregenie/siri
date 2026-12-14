@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from siri.eval.compare import ComparisonReport
+from siri.feasibility import Review
 from siri.specialization.dataset_builder import SftSeedExample
 
 FailureCategory = Literal[
@@ -59,6 +60,10 @@ class FailureDiagnosis(BaseModel):
     counts_by_category: dict[str, int] = Field(default_factory=dict)
     counts_by_domain: dict[str, int] = Field(default_factory=dict)
     cases: list[FailureCase] = Field(default_factory=list)
+    challenge_failures: dict[str, list[str]] = Field(default_factory=dict)
+    challenge_seed: int | None = None
+    next_experiments: dict[str, str] = Field(default_factory=dict)
+    feasibility: dict[str, Review] = Field(default_factory=dict)
 
 
 class ImprovementProposal(BaseModel):
@@ -93,5 +98,8 @@ class SelfImprovementCycleResult(BaseModel):
     release_id: str | None = None
     double_checked_proof_sha256: str | None = None
     comparison: ComparisonReport | None = None
+    evaluated_change: Literal["none", "protocol", "adapter"] = "none"
+    challenge_failures: list[str] = Field(default_factory=list)
+    challenge_sha256: str | None = None
     promotion_status: PromotionStatus
     artifact_dir: str

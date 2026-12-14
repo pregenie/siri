@@ -199,10 +199,16 @@ class ReleaseController:
         candidate: FrozenCandidate,
         report: ReleaseVerificationReport,
     ) -> list[str]:
-        from siri.release.cross_suite import VERSION, validate_report
+        from siri.release.cross_suite import SCORER, V2, VERSION, validate_report
 
         failures: list[str] = []
-        if contract.contract_version == VERSION and not validate_report(contract, report):
+        if contract.contract_version == V2:
+            failures.append("archived_panel_requires_v3_refreeze")
+        if (
+            contract.contract_version == VERSION
+            or contract.scoring_version == SCORER
+            or "evidence" in (contract.panel_manifest or {})
+        ) and not validate_report(contract, report):
             failures.append("invalid_paired_panel")
         if contract.contract_version == "cross-suite-4x-n156-v1" and report.role == "reproducer":
             failures.append("legacy_unsigned_panel_requires_v2_refreeze")

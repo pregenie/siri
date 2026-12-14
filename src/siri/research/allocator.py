@@ -6,8 +6,11 @@ import uuid
 from collections.abc import Sequence
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
+from siri.feasibility import Review, assess
+from siri.provenance import sha256_bytes
 from siri.research.schema import (
     AllocationPlan,
     AllocatorComparisonReport,
@@ -28,6 +31,46 @@ _TIER_RANK = {
     "3_marginal_benefit": 2,
     "4_probe_blind_spot": 3,
 }
+
+
+def _screen(p: ProblemProposal, review: Review | None) -> ProblemProposal:
+    """Unmeasured proposals can earn a diagnostic, never a commitment to change weights."""
+    if review and review.action in {"suspend", "close_route"}:
+        return p.model_copy(update={"awaiting_external_observation": True})
+    if p.intervention_type == "diagnostic_probe":
+        return p
+    if review is None and p.intervention_type != "weights":
+        # Preserve owner budgets for existing instrumentation and incident investigations.
+        return p.model_copy(
+            update={
+                "intervention_type": "diagnostic_probe",
+                "current_level": min(p.current_level, 1),
+                "objective": f"Measure current failures and isolate the cause. {p.objective}",
+            }
+        )
+    if review and review.action == "pilot":
+        if review.maximum_gain is not None:
+            cap = review.maximum_gain
+            return p.model_copy(
+                update={
+                    "abs_gain_if_transfers": min(cap, p.abs_gain_if_transfers),
+                    "gain_uncertainty_low": min(cap, p.gain_uncertainty_low),
+                    "gain_uncertainty_high": min(cap, p.gain_uncertainty_high),
+                }
+            )
+        return p
+    reason = review.reason if review else "Measure a baseline and isolate the cause."
+    return p.model_copy(
+        update={
+            "intervention_type": "diagnostic_probe",
+            "current_level": 1,
+            "estimated_next_increment_hours": min(0.1, p.estimated_next_increment_hours),
+            "objective": f"Diagnostic only. {reason} No training or deployment.",
+            "abs_gain_if_transfers": 0.0,
+            "gain_uncertainty_low": 0.0,
+            "gain_uncertainty_high": 0.0,
+        }
+    )
 
 
 def rank_problem_queue(proposals: Sequence[ProblemProposal]) -> list[ProblemProposal]:
@@ -188,7 +231,7 @@ class ResearchAllocatorController:
         self,
         database_url: str,
         *,
-        policy_version: str = "protocol-001-v0.3",
+        policy_version: str = "protocol-001-v0.5",
     ) -> None:
         self.database_url = database_url
         self.policy_version = policy_version
@@ -203,7 +246,38 @@ class ResearchAllocatorController:
         persist: bool = True,
     ) -> AllocationPlan:
         """Allocate across separate CPU/accelerator ledgers while reserving verification hours."""
-        ranked = rank_problem_queue(proposals)
+        if len({p.problem_id for p in proposals}) != len(proposals):
+            raise ValueError("Duplicate research problem")
+        reviews = {p.problem_id: assess(p.study) for p in proposals if p.study}
+        needs_evidence = {
+            p.problem_id
+            for p in proposals
+            if p.intervention_type != "diagnostic_probe" and not p.study
+        }
+        screened = [_screen(p, reviews.get(p.problem_id)) for p in proposals]
+        keys: dict[str, str] = {}
+        for prop in screened:
+            review = reviews.get(prop.problem_id)
+            if review or prop.problem_id in needs_evidence:
+                fingerprint = review.evidence_sha256 if review else "missing"
+                keys[prop.problem_id] = "review-" + sha256_bytes(
+                    f"{prop.problem_id}/{prop.intervention_type}/{fingerprint}".encode()
+                )
+            else:
+                keys[prop.problem_id] = f"rdec-{uuid.uuid4().hex[:10]}"
+        # Suppress repeat attempts before ranking. A settled priority job should
+        # not indefinitely starve unrelated work in the same pool.
+        previous: set[str] = set()
+        if persist and keys:
+            with self._session_factory() as session:
+                previous = set(
+                    session.scalars(
+                        select(ResearchDecisionRow.decision_id).where(
+                            ResearchDecisionRow.decision_id.in_(list(keys.values()))
+                        )
+                    )
+                )
+        ranked = rank_problem_queue([p for p in screened if keys[p.problem_id] not in previous])
         remaining_by_pool: dict[ResourcePoolKind, float] = {
             lg.pool_kind: lg.allocatable_experiment_hours for lg in ledgers
         }
@@ -212,7 +286,7 @@ class ResearchAllocatorController:
         }
 
         selected: list[ResearchDecisionRecord] = []
-        deferred: list[str] = []
+        deferred = [p.problem_id for p in screened if keys[p.problem_id] in previous]
         pools_used: list[ResourcePoolKind] = []
         reversal_triggered = False
         reversal_note: str | None = None
@@ -233,16 +307,43 @@ class ResearchAllocatorController:
         }
 
         for idx, prop in enumerate(ranked):
+            review = reviews.get(prop.problem_id)
+            key = keys[prop.problem_id]
             if prop.awaiting_external_observation:
                 deferred.append(prop.problem_id)
+                if review and persist and review.action in {"close_route", "suspend"}:
+                    self._reserve(
+                        ResearchDecisionRecord(
+                            decision_id=key,
+                            problem_id=prop.problem_id,
+                            objective=prop.objective,
+                            why_now=review.reason,
+                            best_alternative_passed_over="idle_reserve",
+                            evidence_and_uncertainty=review.mode,
+                            priority_tier=prop.priority_tier,
+                            intervention_type=prop.intervention_type,
+                            processing_level=0,
+                            resource_ceilings=ResourceAllocationCeiling(
+                                resource_pool=prop.scarce_pool,
+                                max_device_hours=0,
+                                reserved_verification_hours=0,
+                            ),
+                            next_checkpoint=review.reopen_when,
+                            stop_condition=review.reason,
+                            verifier_id=verifier_id,
+                            feasibility=review,
+                            verdict="stop_limit"
+                            if review.action == "close_route"
+                            else "park_waiting",
+                            outcome_summary="Deferred before allocation. No hours authorized.",
+                            policy_version=self.policy_version,
+                        )
+                    )
                 continue
 
             pool = prop.scarce_pool
             avail = remaining_by_pool.get(pool, 0.0)
-            if (
-                pool in has_broken_req_pools
-                and prop.priority_tier != "1_restore_requirement"
-            ):
+            if pool in has_broken_req_pools and prop.priority_tier != "1_restore_requirement":
                 deferred.append(prop.problem_id)
                 continue
 
@@ -296,7 +397,8 @@ class ResearchAllocatorController:
             )
 
             decision = ResearchDecisionRecord(
-                decision_id=f"rdec-{uuid.uuid4().hex[:10]}",
+                decision_id=key,
+                feasibility=review,
                 problem_id=prop.problem_id,
                 objective=prop.objective,
                 why_now=why_now,
@@ -318,17 +420,17 @@ class ResearchAllocatorController:
                 policy_version=self.policy_version,
                 mission_impact=prop.mission_impact,
             )
+            if persist and not self._reserve(decision):
+                deferred.append(prop.problem_id)
+                continue
             selected.append(decision)
             remaining_by_pool[pool] = round(avail - prop.estimated_next_increment_hours, 4)
             if pool not in pools_used:
                 pools_used.append(pool)
 
-        if persist:
-            for dec in selected:
-                self.record_decision(dec)
-
         return AllocationPlan(
             policy_version=self.policy_version,
+            feasibility=reviews,
             selected_decisions=selected,
             concurrent_pools_used=pools_used,
             ranking_reversal_diagnostic_triggered=reversal_triggered,
@@ -339,10 +441,22 @@ class ResearchAllocatorController:
             ),
         )
 
-    def record_decision(self, record: ResearchDecisionRecord) -> ResearchDecisionRecord:
+    def _reserve(self, record: ResearchDecisionRecord) -> bool:
+        try:
+            self.record_decision(record, create_only=True)
+        except IntegrityError:
+            with self._session_factory() as session:
+                if session.get(ResearchDecisionRow, record.decision_id) is None:
+                    raise
+            return False
+        return True
+
+    def record_decision(
+        self, record: ResearchDecisionRecord, *, create_only: bool = False
+    ) -> ResearchDecisionRecord:
         """Persist or update a ResearchDecisionRecord in SQLite/PostgreSQL."""
         with self._session_factory() as session:
-            existing = session.get(ResearchDecisionRow, record.decision_id)
+            existing = None if create_only else session.get(ResearchDecisionRow, record.decision_id)
             total_spend = round(
                 record.actual_spend_hours + record.failed_and_verification_spend_hours,
                 4,
@@ -394,7 +508,8 @@ def compare_allocator_vs_equal_split(
     is_simulation: bool = True,
 ) -> AllocatorComparisonReport:
     """Protocol 001 Section 5 supporting test: Protocol 001 allocator vs naive equal-split."""
-    eligible = [p for p in proposals if not p.awaiting_external_observation]
+    screened = [_screen(p, assess(p.study) if p.study else None) for p in proposals]
+    eligible = [p for p in screened if not p.awaiting_external_observation]
     if not eligible:
         raise ValueError("Cannot compare allocators on an empty eligible proposal queue.")
 

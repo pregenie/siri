@@ -740,6 +740,7 @@ def specialize_dpo_train(
     lora_rank: Annotated[int, typer.Option()] = 8,
     execute: Annotated[bool, typer.Option("--execute")] = False,
     seed: Annotated[int, typer.Option()] = 42,
+    study: Annotated[Path | None, typer.Option(exists=True)] = None,
 ) -> None:
     """Run pure Apple-Silicon MLX LoRA DPO + SFT-anchor post-training on verified pairs."""
     from siri.specialization.rlvr_dpo import DpoTrainConfig, run_mlx_dpo_lora
@@ -757,7 +758,16 @@ def specialize_dpo_train(
         lora_rank=lora_rank,
         seed=seed,
     )
-    rep = run_mlx_dpo_lora(cfg, execute=execute)
+    from siri.feasibility import Study
+
+    try:
+        rep = run_mlx_dpo_lora(
+            cfg, execute=execute,
+            study=Study.model_validate_json(study.read_bytes()) if study else None,
+        )
+    except (ValueError, RuntimeError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    console.print(f"Recipe SHA-256: {rep.recipe_sha256}")
     console.print(
         f"[green]MLX RLVR/DPO ({rep.status}):[/green] pairs={rep.pairs_used}, "
         f"steps={rep.num_steps}, loss {rep.initial_loss:.3f}->{rep.final_loss:.3f}, "
@@ -817,7 +827,7 @@ def specialize_distill_teacher(
 def specialize_multi_suite_dataset(
     output_dir: Annotated[
         Path, typer.Option(help="Output directory for multi-suite joint MLX SFT dataset.")
-    ] = Path("artifacts/datasets/multi_suite_joint_v1"),
+    ] = Path("artifacts/datasets/multi_suite_joint_v2_clean"),
     seed: Annotated[int, typer.Option()] = 42,
 ) -> None:
     """Build a balanced, zero-leakage multi-suite MLX SFT dataset across all 4 suites."""
@@ -900,15 +910,18 @@ def specialize_train(
         bool,
         typer.Option("--dry-run/--execute", help="Validate & emit manifest, or execute training."),
     ] = True,
+    study: Annotated[Path | None, typer.Option(help="Local development feasibility JSON.")] = None,
 ) -> None:
     """Plan (dry-run) or execute a reproducible MLX LoRA or PyTorch PEFT specialization."""
     cfg = load_training_config(config_path)
+    if study:
+        cfg.feasibility_study = study
     try:
         result = run_training(cfg, execute=not dry_run)
     except LeakageError as exc:
         console.print(f"[red]{exc}[/red]")
         raise typer.Exit(code=2) from exc
-    except (FileNotFoundError, RuntimeError) as exc:
+    except (FileNotFoundError, RuntimeError, ValueError) as exc:
         console.print(f"[red]{exc}[/red]")
         raise typer.Exit(code=1) from exc
 
@@ -917,6 +930,7 @@ def specialize_train(
         f"output={result.output_dir}"
     )
     console.print(f"Manifest: {result.adapter_manifest_path}")
+    console.print(f"Recipe SHA-256: {result.recipe_sha256}")
     if result.ollama_modelfile_path:
         console.print(f"Ollama Modelfile: {result.ollama_modelfile_path}")
     console.print(f"Command: {' '.join(result.command)}")
@@ -1037,6 +1051,8 @@ def improve_run(
     }[result.promotion_status]
 
     console.print(f"[bold]Cycle ID:[/bold] {result.cycle_id}")
+    for scope, review in result.diagnosis.feasibility.items():
+        console.print(f"Feasibility ({scope}) {review.action}. {review.reason}")
     console.print(f"[bold]Candidate:[/bold] {result.candidate_model_id}")
     console.print(f"[bold]Hypothesis:[/bold] {result.proposal.hypothesis}")
     console.print(
@@ -1300,7 +1316,11 @@ def improve_distill(
         cfg = load_training_config(train_config)
         cfg.dataset_dir = Path(res.dataset_build.output_dir)
         cfg.base_model_ref = model_ref
-        train_res = run_training(cfg, execute=execute_train)
+        try:
+            train_res = run_training(cfg, execute=execute_train)
+        except (ValueError, RuntimeError) as exc:
+            raise typer.BadParameter(str(exc)) from exc
+        console.print(f"Recipe SHA-256: {train_res.recipe_sha256}")
         console.print(
             f"[cyan]LoRA training ({train_res.status}):[/cyan] "
             f"output={train_res.output_dir} | cmd={' '.join(train_res.command)}"
@@ -1384,6 +1404,20 @@ def improve_recursive(
     console.print(f"[{color}]Verdict: {report.verdict}[/{color}] — {report.verdict_reason}")
 
 
+@research_app.command("limits")
+def research_limits(
+    study: Annotated[Path, typer.Option(exists=True, dir_okay=False, help="Local study JSON.")],
+) -> None:
+    """Decide whether to attempt a correction, without launching training or a network job."""
+    from siri.feasibility import Study, assess
+
+    try:
+        review = assess(Study.model_validate_json(study.read_bytes()))
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    typer.echo(review.model_dump_json(indent=2))
+
+
 @research_app.command("cycle")
 def research_cycle(
     suite: Annotated[str, typer.Option(help="Dev suite for Level-1 causal isolation probe.")] = (
@@ -1460,6 +1494,7 @@ def research_cycle(
         ),
         ProblemProposal(
             problem_id="prob-self-distilled-lora",
+            study=probe.study,
             title="Self-distilled prompt-masked claim LoRA adapter",
             objective="Internalize signature-vs-evidence discipline into model weights.",
             pillars=["Truth", "Efficiency"],
@@ -1512,6 +1547,8 @@ def research_cycle(
 
     allocator = ResearchAllocatorController(settings.resolved_database_url())
     plan = allocator.allocate_checkpoint(proposals=proposals, ledgers=ledgers, persist=True)
+    for task, review in plan.feasibility.items():
+        console.print(f"Feasibility ({task}) {review.action}. {review.reason}")
     cmp = compare_allocator_vs_equal_split(
         proposals=proposals,
         total_budget_hours=sum(lg.allocatable_experiment_hours for lg in ledgers),
@@ -1706,7 +1743,11 @@ def research_distill_m2(
         cfg = load_training_config(train_config)
         cfg.dataset_dir = Path(res.dataset_dir)
         cfg.base_model_ref = model_ref
-        train_res = run_training(cfg, execute=execute_train)
+        try:
+            train_res = run_training(cfg, execute=execute_train)
+        except (ValueError, RuntimeError) as exc:
+            raise typer.BadParameter(str(exc)) from exc
+        console.print(f"Recipe SHA-256: {train_res.recipe_sha256}")
         console.print(
             f"[cyan]M2 LoRA training ({train_res.status}):[/cyan] output={train_res.output_dir}"
         )

@@ -75,7 +75,7 @@ def exact_mcnemar_p_value(b: int, c: int) -> float:
 
 
 def _classify_domain(acc_delta: float, brier_delta: float, tolerance: float = 0.01) -> Verdict:
-    if acc_delta < -tolerance or brier_delta > 0.05:
+    if acc_delta < -tolerance or brier_delta > 0.0:
         return "regression"
     if acc_delta > tolerance or brier_delta < -0.05:
         return "demonstrated_improvement"
@@ -98,6 +98,12 @@ def compare_runs(
     ctrl_items = {item.item_id: item for item in control_run.items}
     cand_items = {item.item_id: item for item in candidate_run.items}
     shared_ids = sorted(set(ctrl_items.keys()) & set(cand_items.keys()))
+    if (
+        len(shared_ids) != len(control_run.items)
+        or len(shared_ids) != len(candidate_run.items)
+        or any(ctrl_items[i].domain != cand_items[i].domain for i in shared_ids)
+    ):
+        raise ValueError("Incomplete, duplicated or mismatched paired evaluation.")
     if not shared_ids:
         raise ValueError("No overlapping item IDs found between control and candidate runs.")
 
@@ -129,12 +135,8 @@ def compare_runs(
 
     for domain in sorted(set(ctrl_domains.keys()) & set(cand_domains.keys())):
         d_ids = [i for i in shared_ids if ctrl_items[i].domain == domain]
-        d_imp = sum(
-            1 for i in d_ids if (not ctrl_items[i].is_correct) and cand_items[i].is_correct
-        )
-        d_reg = sum(
-            1 for i in d_ids if ctrl_items[i].is_correct and (not cand_items[i].is_correct)
-        )
+        d_imp = sum(1 for i in d_ids if (not ctrl_items[i].is_correct) and cand_items[i].is_correct)
+        d_reg = sum(1 for i in d_ids if ctrl_items[i].is_correct and (not cand_items[i].is_correct))
         c_acc = float(ctrl_domains[domain]["accuracy"])
         n_acc = float(cand_domains[domain]["accuracy"])
         c_brier = float(ctrl_domains[domain]["brier_score"])
@@ -185,7 +187,7 @@ def compare_runs(
     )
     p_value = exact_mcnemar_p_value(improved, regressed)
 
-    if regressed_domains or acc_delta < -regression_tolerance or brier_delta > 0.05:
+    if regressed_domains or acc_delta < -regression_tolerance or brier_delta > 0.0:
         verdict: Verdict = "regression"
         verdict_reason = (
             f"Regression detected in domains={regressed_domains or ['overall']} "

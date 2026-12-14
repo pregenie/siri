@@ -8,9 +8,12 @@ from pathlib import Path
 
 import yaml
 
+from siri.eval import challenges
 from siri.eval.compare import compare_runs
 from siri.eval.dataset import load_benchmark
+from siri.eval.limits import panel_study
 from siri.eval.runner import EvalRunner
+from siri.feasibility import assess
 from siri.inference.base import InferenceBackend
 from siri.inference.mock import MockBackend
 from siri.provenance import sha256_bytes, utc_now
@@ -21,8 +24,10 @@ from siri.release.schema import (
 )
 from siri.release.state_machine import ReleaseController
 from siri.self_improve.analyzer import diagnose_dev_run
+from siri.self_improve.lessons import SPECIALISTS, lessons, write_regressions
 from siri.self_improve.proposer import AIImprovementProposer
 from siri.self_improve.schema import (
+    ImprovementProposal,
     ImprovementStrategy,
     PromotionStatus,
     SelfImprovementCycleResult,
@@ -95,6 +100,58 @@ class SelfImprovementEngine:
             raise RuntimeError(f"Failed to reload dev run {dev_out.run_id}")
         diagnosis = diagnose_dev_run(dev_run)
 
+        dev_panel = challenges.run_panel(
+            eval_backend, eval_model_ref, "dev", seed, base_protocol.system_prompt
+        )
+        (cycle_dir / "dev_panel.json").write_text(dev_panel.model_dump_json(indent=2))
+        gaps = write_regressions(cycle_dir, dev_panel)
+        diagnosis.challenge_seed = seed
+        diagnosis.challenge_failures = gaps
+        diagnosis.next_experiments = {k: SPECIALISTS[k] for k in gaps}
+        diagnosis.feasibility["evidence"] = assess(panel_study(dev_panel, parent_model_id))
+        if dev_out.feasibility is not None:
+            diagnosis.feasibility["benchmark"] = dev_out.feasibility
+        (cycle_dir / "feasibility.json").write_text(
+            json.dumps(
+                {k: v.model_dump(mode="json") for k, v in diagnosis.feasibility.items()}, indent=2
+            )
+        )
+        if dev_out.feasibility and not dev_out.feasibility.failures and not gaps:
+            # Leave the parent untouched. No researcher call, registration or holdout access.
+            result = SelfImprovementCycleResult(
+                cycle_id=cycle_id,
+                parent_model_id=parent_model_id,
+                candidate_model_id=parent_model_id,
+                strategy=strategy,
+                dev_run_id=dev_out.run_id,
+                diagnosis=diagnosis,
+                proposal=ImprovementProposal(
+                    strategy=strategy, hypothesis="Seek broader coverage before proposing changes."
+                ),
+                leakage_passed=True,
+                promotion_status="inconclusive_no_promotion",
+                artifact_dir=str(cycle_dir),
+            )
+            self._persist_cycle(
+                result=result,
+                researcher_backend=researcher_backend.name,
+                researcher_model_ref=researcher_model_ref,
+                cycle_dir=cycle_dir,
+            )
+            return result
+        # Freeze the two fresh batches before a researcher sees the development diagnosis.
+        trial_seed = int(sha256_bytes(cycle_id.encode())[:7], 16)
+        (cycle_dir / "trial_manifest.json").write_text(
+            json.dumps(
+                {
+                    "seed": trial_seed,
+                    "batches": {
+                        s: challenges.case_digest(s, trial_seed) for s in challenges.QUALIFICATION
+                    },
+                }
+            )
+        )
+
         # Step 2: AI researcher proposes a falsifiable improvement
         proposer = AIImprovementProposer(
             backend=researcher_backend,
@@ -107,6 +164,10 @@ class SelfImprovementEngine:
             seed=seed,
         )
 
+        if strategy in {"sft_data", "hybrid"}:
+            proposal.proposed_sft_examples.extend(lessons(set(gaps), seed))
+        protected = sorted(set(self.benchmarks_dir.glob("*/*held_out.jsonl")) | {held_out_path})
+
         # Step 3: Enforce held-out leakage gate on BOTH proposed prompt and proposed SFT examples
         candidate_model_id = f"{parent_model_id}-si-{cycle_id[-6:]}"
         self.repository.register_model(
@@ -114,9 +175,7 @@ class SelfImprovementEngine:
             family=parent.family,
             base_model=parent.base_model,
             role="candidate",
-            specialization_mode=(
-                "independent" if parent.role == "control" else "cumulative"
-            ),
+            specialization_mode=("independent" if parent.role == "control" else "cumulative"),
             attributes=sorted(set(parent.attributes) | {"truth"}),
             parent_model_id=parent_model_id,
             hardware_tier=parent.hardware_tier,
@@ -132,7 +191,7 @@ class SelfImprovementEngine:
         for ex in proposal.proposed_sft_examples:
             leakage_prompts.append((ex.id, ex.prompt))
 
-        leak_report = check_dataset_leakage(leakage_prompts, [held_out_path])
+        leak_report = check_dataset_leakage(leakage_prompts, protected)
         if not leak_report.passed:
             result = SelfImprovementCycleResult(
                 cycle_id=cycle_id,
@@ -191,7 +250,7 @@ class SelfImprovementEngine:
                     input_path=combined_seed,
                     output_dir=dataset_dir,
                     protocol=candidate_protocol,
-                    held_out_paths=[held_out_path],
+                    held_out_paths=protected,
                     dataset_format="mlx",
                     seed=seed,
                 )
@@ -218,11 +277,45 @@ class SelfImprovementEngine:
                 )
                 return result
 
+        # Writing examples does not change the parent model. Never score it as a new adapter.
+        if protocol_path is None or candidate_protocol.system_prompt == base_protocol.system_prompt:
+            result = SelfImprovementCycleResult(
+                cycle_id=cycle_id,
+                parent_model_id=parent_model_id,
+                candidate_model_id=candidate_model_id,
+                strategy=strategy,
+                dev_run_id=dev_out.run_id,
+                diagnosis=diagnosis,
+                proposal=proposal,
+                leakage_passed=True,
+                dataset_dir=str(dataset_dir) if dataset_dir else None,
+                promotion_status="inconclusive_no_promotion",
+                artifact_dir=str(cycle_dir),
+            )
+            self._persist_cycle(
+                result=result,
+                researcher_backend=researcher_backend.name,
+                researcher_model_ref=researcher_model_ref,
+                cycle_dir=cycle_dir,
+            )
+            return result
+
         # Step 5: Independent held-out evaluation (control vs candidate)
         if control_held_out_run_id is not None:
             ctrl_held_out_run = self.repository.get_run(control_held_out_run_id)
             if ctrl_held_out_run is None:
                 raise ValueError(f"Control held-out run '{control_held_out_run_id}' not found.")
+            if (
+                ctrl_held_out_run.model_id != parent_model_id
+                or ctrl_held_out_run.model_ref != eval_model_ref
+                or ctrl_held_out_run.dataset.split != "held_out"
+                or ctrl_held_out_run.dataset.sha256 != held_out_dataset.sha256
+                or ctrl_held_out_run.protocol_sha256 != base_protocol.sha256
+                or ctrl_held_out_run.seed != seed
+                or ctrl_held_out_run.temperature != temperature
+                or ctrl_held_out_run.model_digest != dev_run.model_digest
+            ):
+                raise ValueError("Stored control does not match this model, protocol or panel.")
         else:
             ctrl_ho_out = self.eval_runner.run(
                 model_id=parent_model_id,
@@ -257,12 +350,28 @@ class SelfImprovementEngine:
             raise RuntimeError("Failed to reload candidate held-out run.")
 
         comparison = compare_runs(ctrl_held_out_run, cand_held_out_run)
+        pairs = challenges.compare_panels(
+            eval_backend,
+            eval_model_ref,
+            candidate_backend,
+            eval_model_ref,
+            trial_seed,
+            base_protocol.system_prompt,
+            candidate_protocol.system_prompt,
+        )
+        challenge_failures = challenges.failures(pairs, trial_seed)
+        evidence = json.dumps([pair.model_dump() for pair in pairs], sort_keys=True)
+        (cycle_dir / "qualification.json").write_text(evidence)
+        challenge_sha = sha256_bytes(evidence.encode())
         reproducer_run_id: str | None = None
         release_id: str | None = None
         proof_sha: str | None = None
 
-        if comparison.verdict == "demonstrated_improvement":
-            if auto_evolve_on_verified_proof:
+        if challenge_failures:
+            promotion_status: PromotionStatus = "rejected_regression"
+        elif comparison.verdict == "demonstrated_improvement":
+            # A second call to one runtime is only a rehearsal. Real releases need signed peers.
+            if auto_evolve_on_verified_proof and isinstance(eval_backend, MockBackend):
                 # Independent double-check pass (Reproducer #2) on identical frozen held_out
                 repro_out = self.eval_runner.run(
                     model_id=candidate_model_id,
@@ -378,6 +487,7 @@ class SelfImprovementEngine:
                                 "release_id": release_id,
                                 "dataset_sha256": held_out_dataset.sha256,
                                 "artifact_sha256": artifact_sha,
+                                "evidence_sha256": challenge_sha,
                                 "v_acc": comparison.accuracy_delta,
                                 "r_acc": repro_cmp.accuracy_delta,
                             },
@@ -389,7 +499,7 @@ class SelfImprovementEngine:
                         proof_sha256=proof_sha,
                         standing_policy_ref=standing_policy_ref,
                     )
-                    promotion_status: PromotionStatus = "auto_evolved_on_verified_proof"
+                    promotion_status = "auto_evolved_on_verified_proof"
                 else:
                     promotion_status = "inconclusive_no_promotion"
             else:
@@ -417,6 +527,9 @@ class SelfImprovementEngine:
             release_id=release_id,
             double_checked_proof_sha256=proof_sha,
             comparison=comparison,
+            evaluated_change="protocol",
+            challenge_failures=challenge_failures,
+            challenge_sha256=challenge_sha,
             promotion_status=promotion_status,
             artifact_dir=str(cycle_dir),
         )
@@ -439,6 +552,11 @@ class SelfImprovementEngine:
         report_path = cycle_dir / "cycle_report.json"
         report_path.write_text(result.model_dump_json(indent=2) + chr(10), encoding="utf-8")
 
+        payload = json.loads(result.model_dump_json())
+        panel = challenges.Panel.model_validate_json((cycle_dir / "dev_panel.json").read_bytes())
+        payload["evidence_study"] = panel_study(panel, result.parent_model_id).model_dump(
+            mode="json"
+        )
         record = ProposalRecord(
             cycle_id=result.cycle_id,
             parent_model_id=result.parent_model_id,
@@ -451,9 +569,15 @@ class SelfImprovementEngine:
             control_held_out_run_id=result.control_held_out_run_id,
             candidate_held_out_run_id=result.candidate_held_out_run_id,
             leakage_passed=result.leakage_passed,
-            verdict=result.comparison.verdict if result.comparison else None,
+            verdict=(
+                "regression"
+                if result.challenge_failures
+                else result.comparison.verdict
+                if result.comparison
+                else None
+            ),
             promotion_status=result.promotion_status,
             artifact_dir=result.artifact_dir,
-            payload_json=json.loads(result.model_dump_json()),
+            payload_json=payload,
         )
         self.repository.save_proposal(record)

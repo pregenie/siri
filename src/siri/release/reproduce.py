@@ -26,7 +26,9 @@ from siri.release.cross_suite import (
     LEGACY_BUNDLE,
     LEGACY_PANEL,
     PROTOCOLS,
+    V2,
     VERSION,
+    archived_manifest,
     evaluate_panel,
     freeze,
     validate_panel,
@@ -125,12 +127,17 @@ def reproduce_and_cosign_bundle(
     else:
         raise ValueError("Provide either peer_urls (P2P pull) or artifact_dir (local disk).")
 
-    legacy = bundle.bundle_sha256 == LEGACY_BUNDLE
+    from siri.observations.streams import canonical_digest
+
+    legacy = bundle.bundle_sha256 == LEGACY_BUNDLE or contract.contract_version == V2
     if legacy or contract.contract_version == VERSION:
         panel = (
             freeze(benchmarks_dir, contract.baseline_version, protocols_dir) if legacy else contract
         )
-        if legacy and panel.protected_dataset_sha256 != LEGACY_PANEL:
+        if (
+            legacy
+            and canonical_digest(archived_manifest(benchmarks_dir, protocols_dir)) != LEGACY_PANEL
+        ):
             raise BundleIntegrityViolation("Published four-suite inputs or protocols changed.")
         validate_panel(panel, benchmarks_dir, base_model_ref, seed, protocols_dir)
         adapter, adapter_ref = adapter_backend_factory(resolved_adapter_dir)
@@ -156,7 +163,7 @@ def reproduce_and_cosign_bundle(
                     "scoring_version": contract.scoring_version,
                     "protected_dataset_sha256": contract.protected_dataset_sha256,
                     "passed_all_criteria": False,
-                    "failed_mandatory_tests": ["legacy_unsigned_panel_requires_v2_refreeze"],
+                    "failed_mandatory_tests": ["archived_panel_requires_v3_refreeze"],
                 }
             )
         base_acc = results.control_item_weighted_accuracy

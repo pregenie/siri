@@ -215,6 +215,21 @@ class SiriRepository:
             if model is None:
                 raise ValueError(f"Unknown model_id '{model_id}'")
 
+            if decision == "approved":
+                proposal = session.scalar(
+                    select(ProposalRecord).where(ProposalRecord.candidate_model_id == model_id)
+                )
+                if proposal and (
+                    proposal.promotion_status != "queued_for_human_approval"
+                    or proposal.control_held_out_run_id != control_run_id
+                    or proposal.candidate_held_out_run_id != candidate_run_id
+                    or proposal.payload_json.get("challenge_failures")
+                    or not proposal.payload_json.get("challenge_sha256")
+                ):
+                    raise ValueError(
+                        "Approval requires the passing paired challenge and matching runs."
+                    )
+
             record = ApprovalRecord(
                 model_id=model_id,
                 control_run_id=control_run_id,

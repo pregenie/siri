@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import json
-import random
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel
 
 from siri.provenance import sha256_file, utc_now
+from siri.specialization.groups import partitions
 from siri.specialization.leakage import LeakageReport, check_dataset_leakage
 from siri.specialization.protocols import ProtocolSpec
 
@@ -35,6 +35,12 @@ class SftSeedExample(BaseModel):
     epistemic_status: str
     confidence: float
     reasoning: str
+    scenario_id: str | None = None
+    event_id: str | None = None
+    origin_id: str | None = None
+    controller_id: str | None = None
+    device_id: str | None = None
+    participant_id: str | None = None
 
 
 class DatasetBuildResult(BaseModel):
@@ -62,13 +68,15 @@ def build_sft_dataset(
     ngram_threshold: float = 0.55,
 ) -> DatasetBuildResult:
     """Validate zero held-out leakage and emit train/valid chat JSONL files."""
+    rows: list[dict[str, object]] = []
     examples: list[SftSeedExample] = []
     with input_path.open("r", encoding="utf-8") as handle:
         for line in handle:
             stripped = line.strip()
             if not stripped:
                 continue
-            examples.append(SftSeedExample.model_validate_json(stripped))
+            rows.append(json.loads(stripped))
+            examples.append(SftSeedExample.model_validate(rows[-1]))
 
     if not examples:
         raise ValueError(f"No training examples found in {input_path}")
@@ -82,13 +90,9 @@ def build_sft_dataset(
     if not leakage_report.passed:
         raise LeakageError(leakage_report)
 
-    shuffled = list(examples)
-    rng = random.Random(seed)
-    rng.shuffle(shuffled)
-
-    valid_count = max(1, int(round(len(shuffled) * valid_ratio))) if len(shuffled) > 1 else 0
-    valid_rows = shuffled[:valid_count]
-    train_rows = shuffled[valid_count:]
+    train_ids, valid_ids = partitions(rows, held_out_paths, seed, valid_ratio)
+    train_rows = [examples[i] for i in train_ids]
+    valid_rows = [examples[i] for i in valid_ids]
 
     output_dir.mkdir(parents=True, exist_ok=True)
     train_path = output_dir / "train.jsonl"
@@ -135,6 +139,7 @@ def build_sft_dataset(
         "seed": seed,
         "train_count": len(train_rows),
         "valid_count": len(valid_rows),
+        "grouped_split": {"train_indices": train_ids, "valid_indices": valid_ids},
         "train_sha256": train_sha,
         "valid_sha256": valid_sha,
         "held_out_guard": [str(p) for p in held_out_paths],

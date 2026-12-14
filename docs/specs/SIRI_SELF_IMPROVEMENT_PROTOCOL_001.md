@@ -1,13 +1,19 @@
 # SIRI Self-Improvement Protocol 001
 ## How SIRI produces and tests its own successors
 
-**Design specification · December 11, 2026 · version 0.3**
+**Design specification · December 14, 2026 · version 0.5**
 
 **Primary objective.** Each accepted generation of SIRI should help produce a successor that solves real problems more effectively and can itself improve the following generation. Shared compute funds the experiments. Outcomes for sovereign individuals and communities test whether the gains are useful.
 
 **Directive.** SIRI autonomously selects the problem, explains its priority, allocates processing, designs and executes the experiment, measures the result across the network, and promotes, defers or reverses the change. This authority covers SIRI's models, programs, workload placement, research allocator and evaluation methods. A research cycle can begin with zero incoming user requests. Participating devices enforce their owners' standing limits on resources and data throughout the cycle.
 
 **Meaning of effectiveness.** Measure two outcomes separately: capability on fresh network tasks and ability to produce a better successor from a given research budget. Use matched trials to determine the gain attributable to the researcher model. Serving efficiency frees capacity for this work and remains a service-level measure. Track truthfulness, calibrated uncertainty, access on modest hardware, capability breadth, fulfilled commitments, energy and latency separately. For bounded live answers the deadline is one minute. Learning jobs receive their own time limits. Changes to how SIRI measures effectiveness are themselves experiments.
+
+### P0 · Discover and retain evidence of failure
+
+Before an improvement earns authority, test changes that should preserve the answer and changes that should reverse or suspend it. Preserve each violation with its version, inputs and outcome. Learn from development examples and independently resolved observations. Keep the final evaluation separate. Record failed experiments with their cost and retain the accepted version whenever the evidence is incomplete or any mandatory protection regresses. Count valid claims lost alongside false endorsements prevented.
+
+The [automatic evidence trials](SIRI_AUTOMATIC_EVIDENCE_TRIALS.md) specify the executable checks, authorized resource limits, signed evaluation and remaining conditions for field use.
 
 ### The first recursive experiment
 
@@ -22,6 +28,12 @@
 On startup, SIRI constructs a baseline from available, permitted observations and AI-generated probes. Record what the network can establish about its capabilities, where measurements disagree, which device and domain groups lack coverage, and what it costs to resolve the largest uncertainties. If the records are sparse, assign short probes across diverse available hardware and problem families. The first substantive research assignment comes from this evidence. At each checkpoint the AI records **the problem, why it matters now, the next processing budget, and what result would change the decision**.
 
 For example, repeated agreement among agents could be traced to copied source material. SIRI can create a controlled test with known source lineage and run it on several machines. Give the current model the correct lineage directly. If this repairs the error, test retrieval code that preserves provenance. If the error persists, compare verification or model changes. If another problem has a larger evidenced effect, allocate the next increment there. This example illustrates a possible discovery. The protocol gives the network the choice of its first problem.
+
+### 0. Decide whether to attempt an improvement
+
+The [research decision policy](SIRI_RESEARCH_DECISION_POLICY.md) asks what a permitted alternative has already achieved, what constraints rule out and which small test could change the decision. Record the conditions under which a closed or suspended approach deserves another look. A failed attempt alone leaves the system's limits unknown.
+
+The [system-wide study of failure limits](SIRI_SYSTEM_FAILURE_LIMITS.md) relates available observations, what SIRI produces and the expectations that define success. It distinguishes a proven limit from a statistical estimate and an unresolved question.
 
 ### 1. Decide what matters most
 

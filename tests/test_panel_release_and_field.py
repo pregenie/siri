@@ -43,13 +43,17 @@ BENCH = Path("benchmarks")
 
 
 @pytest.mark.usefixtures("signed_scenario")
-def test_v2_panel_signed_local_peer_replay_and_rollback(tmp_path: Path) -> None:
+def test_v3_panel_signed_local_peer_replay_and_rollback(tmp_path: Path) -> None:
     tree = tmp_path / "tree"
     tree.mkdir()
     (tree / "adapter.json").write_text('{"purpose":"fixture"}')
     artifact = compute_artifact_tree_sha256(tree)
     contract = freeze(BENCH, "fixture-control")
-    assert contract.protected_dataset_sha256 == LEGACY_PANEL
+    from siri.observations.streams import canonical_digest
+    from siri.release.cross_suite import archived_manifest
+
+    assert canonical_digest(archived_manifest(BENCH)) == LEGACY_PANEL
+    assert contract.protected_dataset_sha256 != LEGACY_PANEL
     candidate = FrozenCandidate(
         candidate_version="fixture-candidate",
         artifact_sha256=artifact.tree_sha256,

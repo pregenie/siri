@@ -6,6 +6,12 @@ Every node must independently verify the evidence for a consequential action and
 
 See [enforcement, enrollment and recovery](docs/specs/SOVEREIGNTY_V2.md) and [the original admission boundary](docs/specs/P0_PARTICIPATION.md).
 
+## P0 · Governing Principle for Self-Improvement
+
+SIRI shall continuously seek evidence of its own deficiencies, investigate their causes and compare competing corrections. Before training, assess what can be observed, what SIRI produces and what the task requires. Distinguish proven limits from estimates and unknowns. When a limit blocks improvement, investigate changes to those conditions. Preserve each demonstrated failure as a regression test and verify proposed improvements independently on fresh cases. A higher average cannot excuse weaker truthfulness, trustworthiness, sovereignty or protection of an affected group. Retain the accepted version when evidence is insufficient. Neither a model nor its evaluator may grant itself authority.
+
+[Automatic evidence trials and release checks](docs/specs/SIRI_AUTOMATIC_EVIDENCE_TRIALS.md) implement this duty under Self-Improvement Protocol 001.
+
 ## Revised Governing Principle
 
 SIRI exists to advance human sovereignty through continuously improving, open and independently operable artificial intelligence. Participation is voluntary. Each person retains control of their information, property, devices and choice to leave.

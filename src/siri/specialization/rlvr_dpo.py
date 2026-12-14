@@ -22,8 +22,9 @@ from siri.eval.dataset import BenchmarkDataset
 from siri.eval.metrics import score_item
 from siri.eval.parser import parse_model_response
 from siri.eval.schema import BenchmarkItem
+from siri.feasibility import Review, Study, require_pilot
 from siri.inference.base import GenerationRequest, InferenceBackend
-from siri.provenance import utc_now
+from siri.provenance import sha256_bytes, sha256_file, utc_now
 from siri.specialization.protocols import ProtocolSpec
 
 
@@ -107,6 +108,8 @@ class DpoTrainReport(BaseModel):
     final_reward_margin: float
     preference_accuracy: float
     elapsed_seconds: float
+    recipe_sha256: str
+    feasibility: Review | None = None
 
 
 def compute_epistemic_verifiable_reward(
@@ -293,8 +296,17 @@ def run_mlx_dpo_lora(
     config: DpoTrainConfig,
     *,
     execute: bool = False,
+    study: Study | None = None,
 ) -> DpoTrainReport:
     """Run pure Apple-Silicon MLX LoRA DPO + SFT-anchor post-training on verified pairs."""
+    recipe = config.model_dump(mode="json", exclude={"output_dir"})
+    inputs = [config.pairs_path]
+    for folder in (Path(config.base_model_ref), config.init_adapter_path):
+        if folder and folder.is_dir():
+            inputs.extend(sorted(folder.glob("*.safetensors")))
+            inputs.extend(sorted(folder.glob("*config.json")))
+    recipe["files"] = {str(f): sha256_file(f) for f in inputs}
+    digest = sha256_bytes(json.dumps(recipe, sort_keys=True, allow_nan=False).encode())
     pairs = load_preference_pairs(config.pairs_path)
     if not pairs:
         raise ValueError(f"No preference pairs found at {config.pairs_path}")
@@ -302,6 +314,7 @@ def run_mlx_dpo_lora(
     if not execute:
         return DpoTrainReport(
             status="planned",
+            recipe_sha256=digest,
             base_model_ref=config.base_model_ref,
             init_adapter_path=str(config.init_adapter_path) if config.init_adapter_path else None,
             output_dir=str(config.output_dir),
@@ -316,6 +329,10 @@ def run_mlx_dpo_lora(
             preference_accuracy=0.0,
             elapsed_seconds=0.0,
         )
+
+    if (config.output_dir / "adapters.safetensors").exists():
+        raise RuntimeError("Keep the trained adapter. Use a new output directory.")
+    review = require_pilot(study, "dpo", config.base_model_ref, digest, config.output_dir)
 
     import time
 
@@ -482,6 +499,8 @@ def run_mlx_dpo_lora(
     init_window = max(1, min(10, len(step_losses)))
     report = DpoTrainReport(
         status="completed",
+        recipe_sha256=digest,
+        feasibility=review,
         base_model_ref=config.base_model_ref,
         init_adapter_path=str(config.init_adapter_path) if config.init_adapter_path else None,
         output_dir=str(config.output_dir),

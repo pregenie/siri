@@ -13,7 +13,14 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, Field
 
-from siri.provenance import collect_hardware_profile, get_git_provenance, sha256_file, utc_now
+from siri.feasibility import Study, assess, require_pilot
+from siri.provenance import (
+    collect_hardware_profile,
+    get_git_provenance,
+    sha256_bytes,
+    sha256_file,
+    utc_now,
+)
 from siri.specialization.dataset_builder import LeakageError
 from siri.specialization.leakage import (
     check_dataset_leakage,
@@ -37,6 +44,7 @@ class TrainingConfig(BaseModel):
     output_dir: Path
     hyperparameters: dict[str, Any] = Field(default_factory=dict)
     held_out_guard: list[Path] = Field(default_factory=list)
+    feasibility_study: Path | None = None
 
 
 class TrainingExecutionResult(BaseModel):
@@ -49,6 +57,22 @@ class TrainingExecutionResult(BaseModel):
     adapter_manifest_path: str
     ollama_modelfile_path: str | None = None
     missing_dependencies: list[str] = Field(default_factory=list)
+    recipe_sha256: str
+
+
+def recipe_digest(config: TrainingConfig) -> str:
+    """Bind the development decision to this recipe, model reference and actual input files."""
+    recipe = config.model_dump(mode="json", exclude={"output_dir", "feasibility_study"})
+    inputs = [config.dataset_dir / name for name in ("train.jsonl", "valid.jsonl")]
+    inputs.extend(config.held_out_guard)
+    base = Path(config.base_model_ref)
+    if base.is_dir():
+        inputs.extend(sorted(base.glob("*.safetensors")))
+        inputs.append(base / "config.json")
+    if resume := config.hyperparameters.get("resume_adapter_file"):
+        inputs.append(Path(str(resume)))
+    recipe["files"] = {str(f): sha256_file(f) if f.is_file() else None for f in inputs}
+    return sha256_bytes(json.dumps(recipe, sort_keys=True, allow_nan=False).encode())
 
 
 def load_training_config(path: Path) -> TrainingConfig:
@@ -186,6 +210,7 @@ def run_training(
     config: TrainingConfig,
     *,
     execute: bool = False,
+    study: Study | None = None,
 ) -> TrainingExecutionResult:
     """Validate dataset leakage, emit reproducible adapter manifest, and optionally execute."""
     train_file = config.dataset_dir / "train.jsonl"
@@ -251,12 +276,19 @@ def run_training(
         ["mlx_lm"] if config.trainer == "mlx_lora" else ["torch", "transformers", "peft"]
     )
     missing = _missing_modules(required_modules)
+    digest = recipe_digest(config)
+    if config.feasibility_study:
+        if study is not None:
+            raise ValueError("Supply a single development study")
+        study = Study.model_validate_json(config.feasibility_study.read_bytes())
+    review = assess(study) if study else None
 
     if execute:
         if not train_file.exists():
             raise FileNotFoundError(
                 f"Prepared dataset missing at {train_file}. Run `siri specialize prepare` first."
             )
+        review = require_pilot(study, config.name, config.base_model_ref, digest, config.output_dir)
         if missing:
             extra_hint = "train-mlx" if config.trainer == "mlx_lora" else "train-torch"
             raise RuntimeError(
@@ -285,6 +317,8 @@ def run_training(
         "train_jsonl_sha256": sha256_file(train_file) if train_file.exists() else None,
         "hyperparameters": config.hyperparameters,
         "command": command,
+        "recipe_sha256": digest,
+        "feasibility": review.model_dump(mode="json") if review else None,
         "git": get_git_provenance(),
         "hardware": collect_hardware_profile(),
     }
@@ -303,4 +337,5 @@ def run_training(
         adapter_manifest_path=str(manifest_path),
         ollama_modelfile_path=str(modelfile_path) if modelfile_path else None,
         missing_dependencies=missing,
+        recipe_sha256=digest,
     )

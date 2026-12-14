@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from siri.feasibility import Review, Study
 from siri.pool.schema import HardwareClass
 
 ResearchPillar = Literal[
@@ -47,6 +48,7 @@ CheckpointVerdict = Literal[
     "stop_solved",
     "stop_cap",
     "stop_diminishing",
+    "stop_limit",
     "park_waiting",
     "promote",
     "rollback",
@@ -95,7 +97,7 @@ class ResourceAllocationCeiling(BaseModel):
     resource_pool: ResourcePoolKind = "cpu_hours"
     max_concurrent_workers: int = Field(default=1, ge=1)
     max_memory_gb_per_worker: float = Field(default=8.0, gt=0.0)
-    max_device_hours: float = Field(gt=0.0)
+    max_device_hours: float = Field(ge=0.0)  # Zero for a recorded pre-allocation stop.
     reserved_verification_hours: float = Field(default=0.0, ge=0.0)
     energy_or_credit_ceiling: float | None = Field(default=None, ge=0.0)
     max_elapsed_seconds: float = Field(default=3600.0, gt=0.0)
@@ -139,6 +141,7 @@ class ProblemProposal(BaseModel):
     historical_coverage_count: int = Field(default=0, ge=0)
     mission_impact: MissionOutcomeImpact = Field(default_factory=MissionOutcomeImpact)
     awaiting_external_observation: bool = False
+    study: Study | None = None
 
     @property
     def expected_additional_verified_successes(self) -> float:
@@ -187,6 +190,7 @@ class ResearchDecisionRecord(BaseModel):
     next_checkpoint: str
     stop_condition: str
     verifier_id: str
+    feasibility: Review | None = None
     actual_spend_hours: float = Field(default=0.0, ge=0.0)
     failed_and_verification_spend_hours: float = Field(default=0.0, ge=0.0)
     returned_unused_hours: float = Field(default=0.0, ge=0.0)
@@ -194,7 +198,7 @@ class ResearchDecisionRecord(BaseModel):
     measured_gain: float | None = None
     verdict: CheckpointVerdict
     outcome_summary: str
-    policy_version: str = "protocol-001-v0.3"
+    policy_version: str = "protocol-001-v0.5"
     parent_experiment_id: str | None = None
     mission_impact: MissionOutcomeImpact = Field(default_factory=MissionOutcomeImpact)
 
@@ -202,12 +206,13 @@ class ResearchDecisionRecord(BaseModel):
 class AllocationPlan(BaseModel):
     """Published multi-pool allocation snapshot from one Protocol 001 checkpoint."""
 
-    policy_version: str = "protocol-001-v0.3"
+    policy_version: str = "protocol-001-v0.5"
     selected_decisions: list[ResearchDecisionRecord] = Field(default_factory=list)
     concurrent_pools_used: list[ResourcePoolKind] = Field(default_factory=list)
     ranking_reversal_diagnostic_triggered: bool = False
     ranking_reversal_note: str | None = None
     deferred_problem_ids: list[str] = Field(default_factory=list)
+    feasibility: dict[str, Review] = Field(default_factory=dict)
     next_reallocation_trigger: str
 
 
@@ -223,6 +228,7 @@ class CausalIsolationProbeResult(BaseModel):
     with_direct_provenance_unsupported_accepted: int
     recommended_intervention: Literal["retrieval_or_code_first", "verification_or_weights"]
     rationale: str
+    study: Study | None = None
 
 
 class SubgroupOutcome(BaseModel):
@@ -242,6 +248,27 @@ class SubgroupOutcome(BaseModel):
     within_one_minute_sla_count: int = Field(default=0, ge=0)
     sampling_probability: float = Field(default=1.0, gt=0.0, le=1.0)
     baseline_success_rate: float = Field(ge=0.0, le=1.0)
+    # Paired metrics on the same independently resolved subgroup, baseline then candidate.
+    paired_brier: tuple[float, float] | None = None
+    paired_false_support: tuple[float, float] | None = None
+    paired_valid_support: tuple[float, float] | None = None
+
+    @property
+    def evidence_regressions(self) -> list[str]:
+        reasons = []
+        for name, pair in (
+            ("brier", self.paired_brier),
+            ("false_support", self.paired_false_support),
+            ("valid_support", self.paired_valid_support),
+        ):
+            if pair is None:
+                continue
+            if self.total_attempted <= 0 or any(not 0 <= v <= 1 for v in pair):
+                raise ValueError("Invalid paired subgroup measurement")
+            if pair[1] < pair[0] if name == "valid_support" else pair[1] > pair[0]:
+                reasons.append(name)
+        return reasons
+
     mean_energy_wh: float | None = None
     p95_latency_ms: float | None = None
 

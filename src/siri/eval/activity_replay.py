@@ -18,6 +18,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from siri.observations.episodes import EpisodeBatch, EpisodeClassifier
+from siri.research.specialists import sensor_comparison
 
 ARCHIVE = "c00b803081a5c797cd5e4b83700a9810b38d53d9d84e01917e090e1fdbc81031"
 FloatArray = NDArray[np.float64]
@@ -136,6 +137,9 @@ def run_activity_replay(source: Path, out: Path, shuffles: int = 100) -> dict[st
         "identical_raw_shuffles": shuffles,
         "target": "walking or stairs versus sitting, standing or lying",
         "pooled": _metrics((ref <= 3).astype(np.int64), p),
+        "movement_challenges": sensor_comparison(
+            train, (labels <= 3).astype(np.int64), test, (ref <= 3).astype(np.int64), vectors=True
+        ),
         "sitting_vs_standing": {
             "target": "sitting (positive) versus standing (negative), activities 4 and 5 only",
             "train_cycles": len(posture_idx),

@@ -20,6 +20,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from siri.eval import challenges
+from siri.feasibility import Study
+from siri.observations.streams import canonical_digest
 from siri.pool.state_machine import PoolScheduler
 from siri.release.state_machine import ReleaseController
 from siri.research.allocator import (
@@ -34,6 +37,8 @@ from siri.research.schema import (
     StratifiedNetworkImpact,
     SubgroupOutcome,
 )
+from siri.self_improve.lessons import SPECIALISTS
+from siri.storage.repository import SiriRepository
 
 ExperimentLifecycleStage = Literal["proposed", "running", "measured", "reproduced"]
 
@@ -44,6 +49,7 @@ class ExperimentEvidenceReceipt(BaseModel):
     experiment_id: str
     decision_id: str
     input_sha256: str
+    output_sha256: str | None = None
     worker_receipt_id: str
     spent_hours: float = Field(ge=0.0)
     baseline_version: str
@@ -58,6 +64,37 @@ class ExperimentEvidenceReceipt(BaseModel):
     @property
     def measured_gain(self) -> float:
         return round(self.candidate_accuracy - self.baseline_accuracy, 4)
+
+
+def evidence_input(decision: ResearchDecisionRecord, baseline: str, candidate: str) -> str:
+    seed = int(canonical_digest(decision.decision_id)[:7], 16)
+    return canonical_digest(
+        dict(
+            decision=decision.decision_id,
+            baseline=baseline,
+            candidate=candidate,
+            cases=[challenges.case_digest(stage, seed) for stage in challenges.QUALIFICATION],
+        )
+    )
+
+
+def evidence_result(
+    decision: ResearchDecisionRecord, rows: list[dict[str, Any]]
+) -> tuple[float, float, bool]:
+    """Recompute evidence metrics on receipt. One worker cannot attest to reproduction."""
+    pairs = [challenges.MatchedPair.model_validate(row) for row in rows]
+    trial_seed = int(canonical_digest(decision.decision_id)[:7], 16)
+    failed = challenges.failures(pairs, trial_seed)
+
+    def accuracy(arms: list[challenges.Panel]) -> float:
+        correct = sum(s.correct for p in arms for s in p.scores().values())
+        return correct / (len(arms) * len(challenges.TOPICS) * 3 * len(challenges.ORDERS))
+
+    return (
+        accuracy([p.control for p in pairs]),
+        accuracy([p.candidate for p in pairs]),
+        bool(failed),
+    )
 
 
 class ResearchTickOutcome(BaseModel):
@@ -102,6 +139,8 @@ class AutonomousResearchDaemon:
         self.pool_scheduler = pool_scheduler or PoolScheduler(database_url=database_url)
         self.release_controller = release_controller or ReleaseController(database_url=database_url)
         self.allocator = ResearchAllocatorController(database_url=database_url)
+        self._repository = SiriRepository(database_url)
+        self._matured: tuple[str, int] | None = None
         self._proposal_provider = proposal_provider
         self._ledger_provider = ledger_provider
         self._subgroup_monitor = subgroup_monitor
@@ -117,9 +156,7 @@ class AutonomousResearchDaemon:
     def _active_pool_jobs(self) -> int:
         jobs = self.pool_scheduler.list_jobs()
         return sum(
-            1
-            for j in jobs
-            if j.state not in {"Completed", "Failed", "Cancelled", "Retired"}
+            1 for j in jobs if j.state not in {"Completed", "Failed", "Cancelled", "Retired"}
         )
 
     def _live_available_devices_and_ledgers(self) -> tuple[int, list[ResourcePoolLedger]]:
@@ -139,8 +176,7 @@ class AutonomousResearchDaemon:
             # 4-hour daily spare horizon per available enrolled slot (after reserves -> 1.5h)
             slots = float(max(1, dev.max_concurrent_units)) * 4.0
             has_accel = (
-                dev.policy.accelerator_kind != "none"
-                or dev.hardware_class == "gpu_workstation"
+                dev.policy.accelerator_kind != "none" or dev.hardware_class == "gpu_workstation"
             )
             if has_accel:
                 accel_hours += slots
@@ -170,8 +206,66 @@ class AutonomousResearchDaemon:
             )
         return len(active_avail), ledgers
 
+    def _discovered_problems(self) -> list[ProblemProposal]:
+        # Send only categories and counts to workers, never prompts or participant records.
+        problems = []
+        seen = set()
+        done = {
+            d.problem_id
+            for d in self.allocator.list_decisions(limit=256)
+            if d.measured_gain is not None or d.verdict == "stop_cap"
+        }
+        for record in self._repository.list_proposals(limit=50):
+            if not record.leakage_passed or record.parent_model_id in seen:
+                continue
+            diagnosis = record.payload_json.get("diagnosis", {})
+            if "challenge_failures" not in diagnosis:
+                continue
+            seen.add(record.parent_model_id)
+            topics = sorted(set(diagnosis["challenge_failures"]) & SPECIALISTS.keys())
+            key = f"evidence-{record.cycle_id}"
+            if topics and key not in done:
+                problems.append(
+                    ProblemProposal(
+                        problem_id=key,
+                        title="Reproduce failures on fresh paired evidence",
+                        objective="Compare evidence handling for "
+                        + ", ".join(topics)
+                        + ". Check false support, lost valid answers and missing evidence.",
+                        pillars=["Truth", "Trust", "Evaluation"],
+                        priority_tier="1_restore_requirement",
+                        intervention_type="diagnostic_probe",
+                        study=Study.model_validate(record.payload_json["evidence_study"])
+                        if record.payload_json.get("evidence_study")
+                        else None,
+                        current_level=1,
+                        eligible_cases=3 * len(topics),
+                        broken_requirement_detail=f"{len(topics)} failing development families",
+                        estimated_next_increment_hours=0.1,
+                    )
+                )
+        if self._matured:
+            identity, count = self._matured
+            key = "outcome-" + identity
+            if key not in done:
+                problems.append(
+                    ProblemProposal(
+                        problem_id=key,
+                        title="Investigate resolved high-loss forecasts",
+                        objective="Check calibration and horizon on a new time period.",
+                        pillars=["Evaluation", "Truth"],
+                        priority_tier="1_restore_requirement",
+                        intervention_type="diagnostic_probe",
+                        current_level=1,
+                        eligible_cases=count,
+                        broken_requirement_detail=f"{count} high-loss verified outcomes",
+                        estimated_next_increment_hours=0.1,
+                    )
+                )
+        return problems
+
     def _default_proposals(self) -> list[ProblemProposal]:
-        return [
+        return self._discovered_problems() + [
             ProblemProposal(
                 problem_id="auto-provenance-probe",
                 title="Autonomous Level-1 provenance & blind-spot probe",
@@ -198,10 +292,27 @@ class AutonomousResearchDaemon:
         """Record a verifiable experiment receipt once (idempotent on worker_receipt_id)."""
         if receipt.worker_receipt_id in self._seen_receipt_ids:
             return False, decision
+        if receipt.decision_id != decision.decision_id:
+            raise ValueError("Receipt does not match the allocated decision")
+        if decision.resource_ceilings.max_device_hours <= 0:
+            raise ValueError("A deferred decision cannot receive experiment results")
         if not receipt.per_case_outcomes:
             raise ValueError(
                 "ExperimentEvidenceReceipt requires non-empty per_case_outcomes before scaling."
             )
+        if decision.problem_id.startswith("evidence-"):
+            baseline, candidate, negative = evidence_result(decision, receipt.per_case_outcomes)
+            if (
+                receipt.input_sha256
+                != evidence_input(decision, receipt.baseline_version, receipt.candidate_version)
+                or receipt.output_sha256 != canonical_digest(receipt.per_case_outcomes)
+                or receipt.experiment_id != decision.problem_id
+                or receipt.baseline_accuracy != baseline
+                or receipt.candidate_accuracy != candidate
+                or receipt.decisive_negative != negative
+                or receipt.independently_reproduced
+            ):
+                raise ValueError("Unverified evidence receipt summary")
         self._seen_receipt_ids.add(receipt.worker_receipt_id)
 
         observed_gain = receipt.measured_gain
@@ -209,12 +320,12 @@ class AutonomousResearchDaemon:
             authorized_hours=decision.resource_ceilings.max_device_hours,
             spent_hours=receipt.spent_hours,
             observed_gain=observed_gain,
-            min_useful_gain=0.03,
+            min_useful_gain=decision.feasibility.minimum_gain if decision.feasibility else 0.03,
             decisive_negative=receipt.decisive_negative,
             current_level=decision.processing_level,
         )
         # Do not advance above Level 2 without independent reproduction
-        if next_lvl > 2 and not receipt.independently_reproduced:
+        if verdict == "scale" and next_lvl > 2 and not receipt.independently_reproduced:
             next_lvl = 2
             verdict = "continue"
             note = (
@@ -350,10 +461,27 @@ class AutonomousResearchDaemon:
         settled = 0
         for dec in plan.selected_decisions:
             self._experiment_stages[dec.decision_id] = "running"
-            raw_res = self._experiment_runner(dec)
+            try:
+                raw_res = self._experiment_runner(dec)
+            except TimeoutError:
+                self.allocator.record_decision(
+                    dec.model_copy(
+                        update={
+                            "verdict": "stop_cap",
+                            "outcome_summary": "Worker deadline expired. No gain recorded.",
+                        }
+                    )
+                )
+                self._experiment_stages.pop(dec.decision_id, None)
+                settled += 1
+                continue
             if raw_res is None:
                 # Worker went offline or job still running: leave measurement empty & resumable
                 continue
+            if dec.problem_id.startswith("evidence-") and not isinstance(
+                raw_res, ExperimentEvidenceReceipt
+            ):
+                raise ValueError("Evidence challenges require a complete measured receipt")
             if isinstance(raw_res, ExperimentEvidenceReceipt):
                 accepted, updated = self.record_experiment_receipt(dec, raw_res)
                 if accepted:
@@ -365,10 +493,14 @@ class AutonomousResearchDaemon:
                     authorized_hours=dec.resource_ceilings.max_device_hours,
                     spent_hours=spent_h,
                     observed_gain=observed_gain,
-                    min_useful_gain=0.03,
+                    min_useful_gain=dec.feasibility.minimum_gain if dec.feasibility else 0.03,
                     decisive_negative=decisive_neg,
                     current_level=dec.processing_level,
                 )
+                if verdict == "scale":
+                    verdict = "continue"
+                    next_lvl = dec.processing_level
+                    note = "A summary alone cannot justify scaling. Supply paired outcomes."
                 self._experiment_stages[dec.decision_id] = "measured"
                 updated = dec.model_copy(
                     update={
@@ -418,6 +550,10 @@ class AutonomousResearchDaemon:
     ) -> dict[str, Any]:
         """Pull matured high-loss outcomes from TemporalClaimLedger into OutcomeLearningLoop."""
         ingested = int(outcome_loop.ingest_matured_outcomes(claim_ledger))
+        events = sorted(
+            str(item["score_event_id"]) for item in outcome_loop.matured_failure_summaries
+        )
+        self._matured = (canonical_digest(events)[:24], len(events)) if events else None
         rec = outcome_loop.recommend_next_operator(candidate_operators=candidate_operators)
         return {
             "newly_ingested_failures": ingested,
@@ -428,6 +564,7 @@ class AutonomousResearchDaemon:
 
     def status_dict(self) -> dict[str, Any]:
         return {
+            "pending_discoveries": len(self._discovered_problems()),
             "running": self._task is not None and not self._task.done(),
             "tick_count": self.tick_count,
             "poll_interval_s": self.poll_interval_s,
@@ -446,7 +583,7 @@ class AutonomousResearchDaemon:
         async def _loop() -> None:
             while True:
                 with contextlib.suppress(Exception):
-                    self.run_tick()
+                    await asyncio.to_thread(self.run_tick)
                 await asyncio.sleep(self.poll_interval_s)
 
         self._task = asyncio.create_task(_loop())

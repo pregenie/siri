@@ -83,7 +83,7 @@ def test_qwen25_3b_config_uses_multi_suite_joint_dataset_and_guards() -> None:
     cfg = load_training_config(Path("configs/training/mlx_lora_qwen25_3b_claim.yaml"))
     assert cfg.base_model_ref == "mlx-community/Qwen2.5-3B-Instruct-4bit"
     assert cfg.specialization_mode == "joint"
-    assert str(cfg.dataset_dir) == "artifacts/datasets/multi_suite_joint_v1"
+    assert str(cfg.dataset_dir) == "artifacts/datasets/multi_suite_joint_v2_clean"
     guard_set = {str(p) for p in cfg.held_out_guard}
     assert "benchmarks/truth_v1/held_out.jsonl" in guard_set
     assert "benchmarks/trust_v1/held_out.jsonl" in guard_set

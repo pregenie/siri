@@ -43,8 +43,7 @@ def compute_stratified_network_impact(
     if total_attempted > 0:
         ww_cand = round(total_verified_successes / total_attempted, 4)
         ww_base = round(
-            sum(s.baseline_success_rate * s.total_attempted for s in subgroups)
-            / total_attempted,
+            sum(s.baseline_success_rate * s.total_attempted for s in subgroups) / total_attempted,
             4,
         )
         overall_sla = round(total_within_sla / total_attempted, 4)
@@ -66,6 +65,10 @@ def compute_stratified_network_impact(
 
     regressed: list[str] = []
     for s in subgroups:
+        for metric in s.evidence_regressions:
+            regressed.append(
+                f"{s.domain}/{s.hardware_class}/{s.locality}/{s.connection_quality}/{metric}"
+            )
         if s.delta_vs_baseline < -max_subgroup_regression:
             regressed.append(
                 f"{s.domain}/{s.hardware_class}/{s.locality}/{s.connection_quality}"
@@ -165,12 +168,8 @@ def validate_candidate_evaluator(
         if incumbent_judge(c.model_output_json) != candidate_judge(c.model_output_json)
     )
 
-    no_regressions = (
-        cand_seeded >= inc_seeded and cand_mem >= inc_mem and cand_del >= inc_del
-    )
-    strictly_better = (
-        cand_seeded > inc_seeded or cand_mem > inc_mem or cand_del > inc_del
-    )
+    no_regressions = cand_seeded >= inc_seeded and cand_mem >= inc_mem and cand_del >= inc_del
+    strictly_better = cand_seeded > inc_seeded or cand_mem > inc_mem or cand_del > inc_del
     promoted = no_regressions and strictly_better
 
     if promoted:

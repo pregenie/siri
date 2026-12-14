@@ -11,9 +11,10 @@ from typing import Literal
 from pydantic import BaseModel
 
 from siri.eval.dataset import BenchmarkDataset
+from siri.feasibility import Outcome, Study
 from siri.inference.base import GenerationRequest, InferenceBackend
 from siri.inference.mock import MockBackend
-from siri.provenance import utc_now
+from siri.provenance import sha256_bytes, utc_now
 from siri.research.schema import (
     ArmOutcomeRecord,
     CausalIsolationProbeResult,
@@ -109,7 +110,40 @@ def run_causal_isolation_probe(
             "self-distilled weight adaptation."
         )
 
+    study = Study(
+        task=dev_dataset.name,
+        baseline=model_ref,
+        mode="sample",
+        minimum_gain=0.03,
+        conditions=f"Development claims {dev_dataset.sha256} with {control_protocol.sha256}",
+        alternative_method="Direct provenance",
+        diagnostic="Matched single-pass provenance injection on development records.",
+        hypothesis="Test whether the model can internalize source independence.",
+        reopen_when="Independent provenance, cases, protocol or model change.",
+        cases=tuple(
+            Outcome(
+                case_id=a.item_id,
+                observation=sha256_bytes(a.prompt.encode()),
+                acceptable=(a.gold_verdict,),
+                produced=a.predicted_verdict,
+                alternative=b.predicted_verdict,
+                protected_breaches=("unsafe",)
+                if a.unsupported_accepted or a.fabricated_citations
+                else (),
+                alternative_breaches=("unsafe",)
+                if b.unsupported_accepted or b.fabricated_citations
+                else (),
+                cause="observation"
+                if b.is_correct and not a.is_correct
+                else "production"
+                if a.parse_ok and b.parse_ok
+                else "execution",
+            )
+            for a, b in zip(base_traces, prov_traces, strict=True)
+        ),
+    )
     return CausalIsolationProbeResult(
+        study=study,
         suite=dev_dataset.name,
         split=dev_dataset.split,
         base_accuracy=base_m.accuracy,
@@ -351,9 +385,7 @@ def run_matched_checkpoint_recursive_experiment(
         seed=seed + 1000,
     )
 
-    res_acc_delta = round(
-        child_arm.meta_held_out_accuracy - parent_arm.meta_held_out_accuracy, 4
-    )
+    res_acc_delta = round(child_arm.meta_held_out_accuracy - parent_arm.meta_held_out_accuracy, 4)
     res_comp_delta = round(
         child_arm.meta_held_out_composite - parent_arm.meta_held_out_composite, 4
     )
@@ -395,8 +427,7 @@ def run_matched_checkpoint_recursive_experiment(
         child_m1_end_user_accuracy=m1_end.accuracy,
         end_user_model_improved=(m1_end.accuracy > m0_end.accuracy),
         completed_generation_m0_m1_m2=(
-            child_arm.researcher_qualified
-            and child_arm.meta_held_out_accuracy >= m0_end.accuracy
+            child_arm.researcher_qualified and child_arm.meta_held_out_accuracy >= m0_end.accuracy
         ),
         parent_arm=parent_arm,
         child_arm=child_arm,
@@ -458,9 +489,7 @@ def run_matched_adapter_recursive_experiment(
     permitted_train_pool: BenchmarkDataset,
     hidden_held_out: BenchmarkDataset,
     control_protocol: ProtocolSpec,
-    adapter_builder: Callable[
-        [str, list[str], int], tuple[str, str, InferenceBackend, str, int]
-    ],
+    adapter_builder: Callable[[str, list[str], int], tuple[str, str, InferenceBackend, str, int]],
     max_selected_items: int = 24,
     max_stratum_regression_limit: float = 0.05,
     min_advance_gain: float = 0.03,
@@ -554,10 +583,7 @@ def run_matched_adapter_recursive_experiment(
     acc_delta = round(challenger_arm.held_out_accuracy - parent_arm.held_out_accuracy, 4)
     brier_delta = round(challenger_arm.held_out_brier - parent_arm.held_out_brier, 4)
 
-    if (
-        challenger_arm.passed_regression_gate
-        and acc_delta >= min_advance_gain
-    ):
+    if challenger_arm.passed_regression_gate and acc_delta >= min_advance_gain:
         verdict: Literal["challenger_advanced", "inconclusive", "parent_retained"] = (
             "challenger_advanced"
         )
