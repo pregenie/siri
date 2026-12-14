@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <meta http-equiv="Content-Security-Policy"
+        content="connect-src 'self'; form-action 'self'; base-uri 'none'">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0f172a" />
@@ -69,7 +71,8 @@
         <h1>SIRI — Zero-Setup Sovereign Node</h1>
         <p class="sub" style="margin:0;">100% Real-Value Economy · 0% Interest · Zero Banks</p>
       </div>
-      <span id="pairBadge" class="badge">Local</span>
+      <span id="pairBadge" class="badge">Network locked</span>
+      <button id="phoneLogout" hidden onclick="signOutPhone()">Sign out</button>
     </div>
     <div class="row" style="margin-top:8px;">
       <label style="margin:0; flex:1;">Active Member
@@ -454,7 +457,7 @@
           <button class="btn-warn" onclick="refreshAudit()">Verify Local Agreements</button>
         </div>
         <label>Sync From Peer Node URL
-          <input id="peerUrl" type="text" placeholder="http://192.168.1.50:8420" />
+          <input id="peerUrl" type="text" placeholder="https://192.168.1.50:8420" />
         </label>
         <div class="row">
           <button class="btn-primary" onclick="pullPeer()">Sync Agreements From Peer</button>
@@ -605,7 +608,7 @@ async function askSiriLocal(){
   if (!q) { box.innerHTML = '<span class="sub">Enter a question or claim first.</span>'; return; }
   box.innerHTML = '<span class="sub">Thinking locally on your device...</span>';
   try {
-    const r = await fetch('/api/p2p/ask', {
+    const r = await classicRequest('/api/p2p/ask', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ question: q }),
@@ -638,10 +641,10 @@ async function askSiriLocal(){
 async function refreshSecurityPanel(){
   try {
     const [askR, dampR, recR, resR] = await Promise.all([
-      fetch('/api/ask/status'),
-      fetch('/api/p2p/security/damper'),
-      fetch('/api/p2p/security/receipts'),
-      fetch('/api/research/status'),
+      classicRequest('/api/ask/status',{headers:authHeaders()}),
+      classicRequest('/api/p2p/security/damper',{headers:authHeaders()}),
+      classicRequest('/api/p2p/security/receipts',{headers:authHeaders()}),
+      classicRequest('/api/research/status',{headers:authHeaders()}),
     ]);
     if (askR.ok) {
       const a = await askR.json();
@@ -676,7 +679,7 @@ async function refreshSecurityPanel(){
 }
 async function triggerResearchTick(){
   try {
-    const r = await fetch('/api/research/tick', { method: 'POST' });
+    const r = await classicRequest('/api/research/tick', { method: 'POST', headers:authHeaders() });
     if (r.ok) await refreshSecurityPanel();
   } catch (_e) {}
 }
@@ -714,7 +717,7 @@ async function previewProject(form){
       need_sha256:await hash('need'),acceptance_sha256:await hash('test')};
     for (const name of ['purpose','order_id','sponsor','provider','beneficiary','reviewer'])
       order[name] = fields.get(name).trim();
-    const response = await fetch('/api/credits/quote', {
+    const response = await classicRequest('/api/credits/quote', {
       method:'POST',headers:authHeaders(),body:JSON.stringify(order)
     });
     if (!response.ok) throw Error(response.status === 422 ?
@@ -742,7 +745,7 @@ async function refreshDashboard(){
     for (const id of ['statCompute','statStorage','statPhysical','timelineBox','catalogList'])
       document.getElementById(id).textContent = '';
     document.getElementById('usefulWork').textContent = '';
-    const r = await fetch('/api/value/dashboard/' + m, {headers:authHeaders()});
+    const r = await classicRequest('/api/value/dashboard/' + m, {headers:authHeaders()});
     if (!r.ok) return;
     const d = await r.json();
     if (m !== encodeURIComponent(document.getElementById('activeMember').value || 'devon')) return;
@@ -810,7 +813,7 @@ async function refreshDashboard(){
   } catch (_e) {}
 }
 async function seedTownDemo(){
-  await fetch('/api/catalog/seed-demo', {method:'POST', headers:authHeaders()});
+  await classicRequest('/api/catalog/seed-demo', {method:'POST', headers:authHeaders()});
   refreshDashboard();
 }
 async function publishOffer(){
@@ -824,7 +827,7 @@ async function publishOffer(){
     available_units: document.getElementById('offAvail').value,
     fallback_terms: document.getElementById('offFb').value
   };
-  await fetch('/api/catalog/offers', {
+  await classicRequest('/api/catalog/offers', {
     method:'POST', headers:authHeaders(), body:JSON.stringify(body)
   });
   refreshDashboard();
@@ -840,7 +843,7 @@ async function startNeg(){
     credits_total: document.getElementById('negCred').value,
     message: document.getElementById('negMsg').value
   };
-  const r = await fetch('/api/negotiations', {
+  const r = await classicRequest('/api/negotiations', {
     method:'POST', headers:authHeaders(), body:JSON.stringify(body)
   });
   const d = await r.json();
@@ -855,7 +858,7 @@ async function counterNeg(){
     credits_total: document.getElementById('negCred').value,
     message: document.getElementById('negMsg').value
   };
-  const r = await fetch(`/api/negotiations/${id}/counter`, {
+  const r = await classicRequest(`/api/negotiations/${id}/counter`, {
     method:'POST', headers:authHeaders(), body:JSON.stringify(body)
   });
   const d = await r.json();
@@ -864,7 +867,7 @@ async function counterNeg(){
 }
 async function acceptNeg(){
   const id = encodeURIComponent(document.getElementById('negId').value);
-  const r = await fetch(`/api/negotiations/${id}/accept`, {
+  const r = await classicRequest(`/api/negotiations/${id}/accept`, {
     method:'POST',
     headers:authHeaders(),
     body:JSON.stringify({
@@ -879,7 +882,7 @@ async function acceptNeg(){
 }
 async function declineNeg(){
   const id = encodeURIComponent(document.getElementById('negId').value);
-  const r = await fetch(`/api/negotiations/${id}/decline`, {
+  const r = await classicRequest(`/api/negotiations/${id}/decline`, {
     method:'POST',
     headers:authHeaders(),
     body:JSON.stringify({actor_id: document.getElementById('activeMember').value})
@@ -888,9 +891,24 @@ async function declineNeg(){
   document.getElementById('negSummary').textContent = `State: ${d.state || d.detail}`;
   document.getElementById('negOut').textContent = JSON.stringify(d, null, 2);
 }
+localStorage.removeItem('siri_phone_token');
+async function classicRequest(path, options = {}) {
+  const token = sessionStorage.getItem('siri_phone_token');
+  const host = ['127.0.0.1', '[::1]', 'localhost'].includes(location.hostname);
+  if (!host || !path.startsWith('/api/') || (!token && path !== '/api/pair/claim')) {
+    return new Response(JSON.stringify({detail:'Sign in from the host to use network resources.'}),
+      {status:401, headers:{'Content-Type':'application/json'}});
+  }
+  return fetch(path, {...options, headers:{...options.headers,...authHeaders()},
+    redirect:'error', cache:'no-store', mode:'same-origin', credentials:'omit'});
+}
+async function signOutPhone() {
+  try { await classicRequest('/api/pair/logout', {method:'POST'}); }
+  finally { sessionStorage.removeItem('siri_phone_token'); location.reload(); }
+}
 function authHeaders(){
   const h = {'Content-Type':'application/json'};
-  const tok = localStorage.getItem('siri_phone_token');
+  const tok = sessionStorage.getItem('siri_phone_token');
   if (tok) h['X-SIRI-Phone-Token'] = tok;
   return h;
 }
@@ -902,239 +920,43 @@ function getPhoneId(){
   }
   return pid;
 }
-function getRelayList(){
-  const raw = localStorage.getItem('siri_relays') || '';
-  return raw.split(',').map(s => s.trim()).filter(Boolean);
-}
 function refreshPairBadge(via){
-  const tok = localStorage.getItem('siri_phone_token');
-  const label = tok ? (via ? `Paired (${via})` : 'Paired Phone') : 'Host / Unpaired';
+  const tok = sessionStorage.getItem('siri_phone_token');
+  const label = tok ? 'Signed in · trust checked on use' : 'Network locked';
+  document.getElementById('phoneLogout').hidden = !tok;
   document.getElementById('pairBadge').textContent = label;
 }
 async function tryDirectFetch(path, method, body){
-  const lan = localStorage.getItem('siri_lan_base');
-  const hasRemote = !!(localStorage.getItem('siri_home_pub') || localStorage.getItem('siri_npub'));
-  const bases = [];
-  if (!hasRemote) bases.push('');
-  if (lan) bases.push(lan);
-  for (const base of bases) {
-    const ctrl = new AbortController();
-    const tid = setTimeout(() => ctrl.abort(), 800);
-    try {
-      const opts = {method, headers: authHeaders(), signal: ctrl.signal};
-      if (body !== undefined) opts.body = JSON.stringify(body);
-      const r = await fetch(base + path, opts);
-      clearTimeout(tid);
-      if (r.ok || r.status === 400 || r.status === 401 || r.status === 403) {
-        return {ok: r.ok, status: r.status, data: await r.json(), via: base ? 'LAN' : 'Local'};
-      }
-    } catch (_e) { clearTimeout(tid); }
-  }
-  return null;
-}
-// --- Zero-Dependency Pure-JS BIP-340 Schnorr + WebCrypto AES-256-GCM Nostr Transport ---
-const _P = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2Fn;
-const _N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141n;
-const _G = [
-  0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798n,
-  0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8n
-];
-function _mod(a, m){ const r = a % m; return r >= 0n ? r : r + m; }
-function _pow(b, e, m){
-  let r = 1n, x = _mod(b, m);
-  while (e > 0n) { if (e & 1n) r = (r * x) % m; x = (x * x) % m; e >>= 1n; }
-  return r;
-}
-function _pAdd(a, b){
-  if (!a) return b; if (!b) return a;
-  const [x1, y1] = a, [x2, y2] = b;
-  if (x1 === x2 && y1 !== y2) return null;
-  const lam = x1 === x2
-    ? _mod(3n * x1 * x1 * _pow(2n * y1, _P - 2n, _P), _P)
-    : _mod((y2 - y1) * _pow(x2 - x1, _P - 2n, _P), _P);
-  const x3 = _mod(lam * lam - x1 - x2, _P);
-  return [x3, _mod(lam * (x1 - x3) - y1, _P)];
-}
-function _pMul(pt, k){
-  let r = null, add = pt, n = _mod(k, _N);
-  while (n > 0n) { if (n & 1n) r = _pAdd(r, add); add = _pAdd(add, add); n >>= 1n; }
-  return r;
-}
-function _b2h(u8){ return Array.from(u8, b => b.toString(16).padStart(2, '0')).join(''); }
-function _h2b(h){
-  const u = new Uint8Array(h.length / 2);
-  for (let i = 0; i < u.length; i++) u[i] = parseInt(h.slice(i * 2, i * 2 + 2), 16);
-  return u;
-}
-function _b2n(u8){ return BigInt('0x' + _b2h(u8)); }
-function _n2b(n){ return _h2b(n.toString(16).padStart(64, '0')); }
-async function _sha(u8){ return new Uint8Array(await crypto.subtle.digest('SHA-256', u8)); }
-async function _tagHash(tag, msg){
-  const th = await _sha(new TextEncoder().encode(tag));
-  const buf = new Uint8Array(64 + msg.length);
-  buf.set(th, 0); buf.set(th, 32); buf.set(msg, 64);
-  return _sha(buf);
-}
-function _getNostrPriv(){
-  let h = localStorage.getItem('siri_npriv');
-  if (!h) {
-    const u = crypto.getRandomValues(new Uint8Array(32));
-    h = _b2h(u); localStorage.setItem('siri_npriv', h);
-  }
-  return _h2b(h);
-}
-async function _signBip340(msg32, sec){
-  const d0 = _b2n(sec), pt = _pMul(_G, d0);
-  const d = (pt[1] % 2n === 0n) ? d0 : (_N - d0);
-  const px = _n2b(pt[0]);
-  const aux = crypto.getRandomValues(new Uint8Array(32));
-  const t = d ^ _b2n(await _tagHash('BIP0340/aux', aux));
-  const nbuf = new Uint8Array(96);
-  nbuf.set(_n2b(t), 0); nbuf.set(px, 32); nbuf.set(msg32, 64);
-  const k0 = _b2n(await _tagHash('BIP0340/nonce', nbuf)) % _N;
-  const rpt = _pMul(_G, k0);
-  const k = (rpt[1] % 2n === 0n) ? k0 : (_N - k0);
-  const rx = _n2b(rpt[0]);
-  const cbuf = new Uint8Array(96);
-  cbuf.set(rx, 0); cbuf.set(px, 32); cbuf.set(msg32, 64);
-  const e = _b2n(await _tagHash('BIP0340/challenge', cbuf)) % _N;
-  const s = _mod(k + e * d, _N);
-  const sig = new Uint8Array(64);
-  sig.set(rx, 0); sig.set(_n2b(s), 32);
-  return {pub: _b2h(px), sig: _b2h(sig)};
-}
-async function _aesEnc(obj, keyHex){
-  const key = await crypto.subtle.importKey('raw', _h2b(keyHex), 'AES-GCM', false, ['encrypt']);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const raw = new TextEncoder().encode(JSON.stringify(obj));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, raw));
-  return btoa(String.fromCharCode(...iv)) + '.' + btoa(String.fromCharCode(...ct));
-}
-async function _aesDec(blob, keyHex){
-  const [ivB, ctB] = blob.split('.');
-  const iv = Uint8Array.from(atob(ivB), c => c.charCodeAt(0));
-  const ct = Uint8Array.from(atob(ctB), c => c.charCodeAt(0));
-  const key = await crypto.subtle.importKey('raw', _h2b(keyHex), 'AES-GCM', false, ['decrypt']);
-  const raw = await crypto.subtle.decrypt({name:'AES-GCM', iv}, key, ct);
-  return JSON.parse(new TextDecoder().decode(raw));
-}
-async function sendViaNostr(action, params){
-  const npub = localStorage.getItem('siri_npub');
-  const ckey = localStorage.getItem('siri_ckey');
-  const rawRelays = localStorage.getItem('siri_nrelays') || '';
-  const relays = rawRelays.split(',').map(s => s.trim()).filter(Boolean);
-  if (!npub || !ckey || !relays.length || !crypto.subtle) return null;
-  const sec = _getNostrPriv();
-  const myPub = _b2h(_n2b(_pMul(_G, _b2n(sec))[0]));
-  const reqId = 'nreq-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
-  const content = await _aesEnc({
-    kind:'command', request_id: reqId, action, params: params || {},
-    phone_token: localStorage.getItem('siri_phone_token') || null
-  }, ckey);
-  const created_at = Math.floor(Date.now() / 1000);
-  const tags = [['p', npub]];
-  const ser = JSON.stringify([0, myPub, created_at, 21078, tags, content]);
-  const idBytes = await _sha(new TextEncoder().encode(ser));
-  const id = _b2h(idBytes);
-  const {sig} = await _signBip340(idBytes, sec);
-  const evt = {id, pubkey: myPub, created_at, kind: 21078, tags, content, sig};
-  return new Promise((resolve) => {
-    let settled = false;
-    const sockets = [];
-    const finish = (val) => {
-      if (settled) return; settled = true;
-      sockets.forEach(s => { try { s.close(); } catch (_e) {} });
-      resolve(val);
-    };
-    const timer = setTimeout(() => finish(null), 12000);
-    for (const url of relays) {
-      try {
-        const ws = new WebSocket(url);
-        sockets.push(ws);
-        ws.onopen = () => {
-          ws.send(JSON.stringify(['REQ', 'r-' + reqId.slice(-6), {kinds:[21078], '#p':[myPub]}]));
-          ws.send(JSON.stringify(['EVENT', evt]));
-        };
-        ws.onmessage = async (m) => {
-          try {
-            const msg = JSON.parse(m.data);
-            if (msg[0] === 'EVENT' && msg[2] && msg[2].pubkey === npub) {
-              const dec = await _aesDec(msg[2].content, ckey);
-              if (dec && dec.in_reply_to === reqId) {
-                clearTimeout(timer);
-                finish({ok: !!dec.ok, data: dec.result, via: 'Encrypted Nostr'});
-              }
-            }
-          } catch (_e) {}
-        };
-      } catch (_e) {}
-    }
-  });
-}
-async function sendViaRelays(action, params){
-  const homePub = localStorage.getItem('siri_home_pub');
-  const relays = getRelayList();
-  if (!homePub || !relays.length) return null;
-  const pid = getPhoneId();
-  const eid = 'benv-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
-  const nowIso = new Date().toISOString();
-  const expIso = new Date(Date.now() + 300000).toISOString();
-  const env = {
-    envelope_id: eid,
-    recipient_pubkey_hex: homePub,
-    sender_pubkey_hex: pid,
-    kind: 'command',
-    browser_command: {
-      envelope_id: eid,
-      action,
-      params: params || {},
-      phone_token: localStorage.getItem('siri_phone_token') || null
-    },
-    created_at: nowIso,
-    expires_at: expIso
-  };
-  for (const relay of relays) {
-    try {
-      const r = await fetch(relay + '/relay/enqueue', {
-        method:'POST',
-        headers:{'Content-Type':'application/json'},
-        body:JSON.stringify(env)
-      });
-      if (!r.ok) continue;
-      for (let i = 0; i < 24; i++) {
-        await new Promise(res => setTimeout(res, 500));
-        const pr = await fetch(relay + '/relay/poll/' + encodeURIComponent(pid));
-        if (!pr.ok) continue;
-        const pdata = await pr.json();
-        for (const item of (pdata.envelopes || [])) {
-          const pl = item.signed_envelope && item.signed_envelope.payload;
-          if (pl && pl.in_reply_to === eid) {
-            fetch(relay + '/relay/ack/' + encodeURIComponent(pid) + '/' + item.envelope_id, {
-              method:'POST'
-            }).catch(() => {});
-            return {ok: !!pl.ok, data: pl.result, via: 'Global Relay'};
-          }
-        }
-      }
-    } catch (_e) { continue; }
-  }
-  return null;
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const opts = {method, signal: ctrl.signal};
+    if (body !== undefined) opts.body = JSON.stringify(body);
+    const r = await classicRequest(path, opts);
+    return {ok: r.ok, status: r.status, data: await r.json(), via: 'Local'};
+  } catch { return null; }
+  finally { clearTimeout(tid); }
 }
 async function smartCall(directPath, method, relayAction, body){
   const direct = await tryDirectFetch(directPath, method, body);
   if (direct) return direct;
-  const nostrRes = await sendViaNostr(relayAction, body);
-  if (nostrRes) return nostrRes;
-  const relayed = await sendViaRelays(relayAction, body);
-  if (relayed) return relayed;
+  // No automatic external fallback from a browser.
   throw new Error('offline');
 }
 async function createPairCode(){
-  const r = await fetch('/api/pair/create', {method:'POST', headers:authHeaders()});
+  if(!sessionStorage.getItem('siri_phone_token')){
+    document.getElementById('pairOut').textContent =
+      "Use siri node pair-code on the host to sign in. Network access needs verification.";
+    document.getElementById('pairOut').closest('details').open=true;
+    return;
+  }
+  const r = await classicRequest('/api/pair/create', {method:'POST', headers:authHeaders()});
   const d = await r.json();
   if (r.ok && d.phone_connect_url) {
-    document.getElementById('qrImg').src =
-      '/api/pair/qr.svg?url=' + encodeURIComponent(d.phone_connect_url);
+    const qr=await classicRequest('/api/pair/qr.svg?url=' +
+      encodeURIComponent(d.phone_connect_url));
+    if(!qr.ok)return;
+    document.getElementById('qrImg').src = URL.createObjectURL(await qr.blob());
     document.getElementById('qrBox').style.display = 'block';
   }
   document.getElementById('pairOut').textContent = JSON.stringify(d, null, 2);
@@ -1150,17 +972,18 @@ async function claimPairCode(codeOverride){
   try {
     const res = await smartCall('/api/pair/claim', 'POST', 'pair_claim', body);
     if (res.ok && res.data && res.data.token) {
-      localStorage.setItem('siri_phone_token', res.data.token);
+      sessionStorage.setItem('siri_phone_token', res.data.token);
       refreshPairBadge(res.via);
     }
-    document.getElementById('pairOut').textContent = JSON.stringify(res.data, null, 2);
+    document.getElementById('pairOut').textContent =
+      JSON.stringify({...res.data,token:undefined}, null, 2);
   } catch (_e) {
-    document.getElementById('pairOut').textContent = 'Unable to reach host node or relays.';
+    document.getElementById('pairOut').textContent = 'Open the local host and sign in.';
   }
 }
 async function loadProbe(){
   try {
-    const r = await fetch('/api/probe');
+    const r = await classicRequest('/api/probe',{headers:authHeaders()});
     if (!r.ok) throw new Error('relay');
     const p = await r.json();
     const rts = p.installed_runtimes.join(', ') || 'auto-install';
@@ -1388,7 +1211,7 @@ async function exportPoolJobJson(encodedJobId){
 }
 async function exportPoolJobCsv(encodedJobId){
   const jid = decodeURIComponent(encodedJobId);
-  const r = await fetch(`/api/pool/jobs/${encodedJobId}/export.csv`, {headers: authHeaders()});
+  const r = await classicRequest(`/api/pool/jobs/${encodedJobId}/export.csv`);
   if (!r.ok) return;
   const csvText = await r.text();
   _triggerPhoneDownload(`siri-job-${jid}.csv`, csvText, 'text/csv;charset=utf-8');
@@ -1403,7 +1226,7 @@ async function refreshAudit(){
 async function pullPeer(){
   const url = document.getElementById('peerUrl').value.trim();
   if (!url) return;
-  const r = await fetch('/api/p2p/pull-from-peer', {
+  const r = await classicRequest('/api/p2p/pull-from-peer', {
     method:'POST',
     headers:authHeaders(),
     body:JSON.stringify({peer_url: url})
@@ -1412,7 +1235,7 @@ async function pullPeer(){
 }
 async function refreshSavings(){
   const m = encodeURIComponent(document.getElementById('savMember').value);
-  const r = await fetch('/api/credits/savings/' + m, {headers:authHeaders()});
+  const r = await classicRequest('/api/credits/savings/' + m, {headers:authHeaders()});
   document.getElementById('savOut').textContent = JSON.stringify(await r.json(), null, 2);
 }
 async function spendSavings(){
@@ -1423,13 +1246,13 @@ async function spendSavings(){
     credits: document.getElementById('savAmt').value,
     notes: 'Direct SIRI Credits payment from savings'
   };
-  const r = await fetch('/api/credits/spend', {
+  const r = await classicRequest('/api/credits/spend', {
     method:'POST', headers:authHeaders(), body:JSON.stringify(body)
   });
   document.getElementById('savOut').textContent = JSON.stringify(await r.json(), null, 2);
 }
 async function auditCredits(){
-  const r = await fetch('/api/credits/audit', {headers:authHeaders()});
+  const r = await classicRequest('/api/credits/audit', {headers:authHeaders()});
   document.getElementById('savOut').textContent = JSON.stringify(await r.json(), null, 2);
 }
 async function registerAsset(){
@@ -1440,7 +1263,7 @@ async function registerAsset(){
     unit: document.getElementById('cmUnit').value,
     total_available: '500'
   };
-  const r = await fetch('/api/exchange/assets', {
+  const r = await classicRequest('/api/exchange/assets', {
     method:'POST', headers:authHeaders(), body:JSON.stringify(body)
   });
   document.getElementById('exOut').textContent = JSON.stringify(await r.json(), null, 2);
@@ -1455,7 +1278,7 @@ async function createCommitment(){
     unit_label: document.getElementById('cmUnit').value,
     fallback_terms: 'Pre-authorized local capacity fallback'
   };
-  const r = await fetch('/api/exchange/commitments', {
+  const r = await classicRequest('/api/exchange/commitments', {
     method:'POST', headers:authHeaders(), body:JSON.stringify(body)
   });
   document.getElementById('exOut').textContent = JSON.stringify(await r.json(), null, 2);
@@ -1467,7 +1290,7 @@ async function recordReceipt(){
     beneficiary_id: document.getElementById('cmBen').value,
     quantity: document.getElementById('cmQty').value
   };
-  const r = await fetch('/api/exchange/receipts', {
+  const r = await classicRequest('/api/exchange/receipts', {
     method:'POST', headers:authHeaders(), body:JSON.stringify(body)
   });
   document.getElementById('exOut').textContent = JSON.stringify(await r.json(), null, 2);
@@ -1481,7 +1304,7 @@ async function recordOffset(){
     new_beneficiary_id: document.getElementById('cmThird').value,
     quantity: document.getElementById('cmQty').value
   };
-  const r = await fetch('/api/exchange/offsets', {
+  const r = await classicRequest('/api/exchange/offsets', {
     method:'POST', headers:authHeaders(), body:JSON.stringify(body)
   });
   document.getElementById('exOut').textContent = JSON.stringify(await r.json(), null, 2);
@@ -1496,13 +1319,13 @@ async function submitExclusion(){
     violation_kind: 'fractional_unbacked_issuance',
     corroborating_origins: origins
   };
-  const r = await fetch('/api/exclusions', {
+  const r = await classicRequest('/api/exclusions', {
     method:'POST', headers:authHeaders(), body:JSON.stringify(body)
   });
   document.getElementById('exclOut').textContent = JSON.stringify(await r.json(), null, 2);
 }
 async function listExclusions(){
-  const r = await fetch('/api/exclusions');
+  const r = await classicRequest('/api/exclusions');
   document.getElementById('exclOut').textContent = JSON.stringify(await r.json(), null, 2);
 }
 async function exportRecoveryKit(){
@@ -1511,7 +1334,7 @@ async function exportRecoveryKit(){
     owner_id: document.getElementById('owner').value,
     passphrase: document.getElementById('recPass').value
   };
-  const r = await fetch('/api/recovery/export', {
+  const r = await classicRequest('/api/recovery/export', {
     method:'POST', headers:authHeaders(), body:JSON.stringify(body)
   });
   const d = await r.json();
@@ -1521,7 +1344,7 @@ async function exportRecoveryKit(){
 async function verifyRecoveryKit(){
   const raw = localStorage.getItem('siri_last_recovery_kit');
   if (!raw) { document.getElementById('recOut').textContent = 'Export a kit first.'; return; }
-  const r = await fetch('/api/recovery/verify-restore', {
+  const r = await classicRequest('/api/recovery/verify-restore', {
     method:'POST',
     headers:authHeaders(),
     body:JSON.stringify({
@@ -1536,14 +1359,8 @@ const rawParams = window.location.hash.length > 1
   ? window.location.hash.slice(1)
   : window.location.search.slice(1);
 const qs = new URLSearchParams(rawParams);
-if (qs.get('pub')) localStorage.setItem('siri_home_pub', qs.get('pub'));
-if (qs.get('npub')) localStorage.setItem('siri_npub', qs.get('npub'));
-if (qs.get('key')) localStorage.setItem('siri_ckey', qs.get('key'));
-if (qs.get('nrelays')) localStorage.setItem('siri_nrelays', qs.get('nrelays'));
-if (qs.get('lan')) localStorage.setItem('siri_lan_base', qs.get('lan'));
-if (qs.get('relays')) localStorage.setItem('siri_relays', qs.get('relays'));
 if (qs.get('host')) document.getElementById('node').value = qs.get('host');
-if (window.location.hash.length > 1 && history.replaceState) {
+if ((window.location.hash || qs.has('code')) && history.replaceState) {
   history.replaceState(null, '', window.location.pathname);
 }
 refreshPairBadge();
@@ -1552,7 +1369,7 @@ refreshDashboard();
 renderOfflineQueue();
 refreshPoolJobs();
 const urlCode = qs.get('code');
-if (urlCode) { claimPairCode(urlCode); }
+if (urlCode) document.getElementById('pairCode').value = urlCode;
 window.addEventListener('online', flushOfflineQueue);
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});

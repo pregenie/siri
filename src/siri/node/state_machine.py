@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import subprocess
 import uuid
 from collections.abc import Callable, Hashable, Sequence
 from pathlib import Path
@@ -215,6 +214,20 @@ class NodeOnboardingMachine:
             )
             session.commit()
 
+        def needs_import(reason: str) -> NodeStatusSnapshot:
+            with self._session_factory.begin() as session:
+                record = session.get(NodeInstanceRecord, opt_in.node_id)
+                assert record is not None
+                record.failure_reason = reason
+                self._set_state(
+                    session,
+                    record,
+                    to_state="FailedRecoverable",
+                    event_type="verified_import_required",
+                    reason=reason,
+                )
+            return self.get_status(opt_in.node_id)
+
         if execute_install_commands:
             for step in plan.steps:
                 if (
@@ -222,7 +235,7 @@ class NodeOnboardingMachine:
                     and step.command
                     and not step.skipped_already_present
                 ):
-                    subprocess.run(step.command, check=True)
+                    return needs_import("Install the verified runtime locally before setup.")
             if plan.selected_runtime == "ollama":
                 ollama_up, _ = ensure_ollama_running()
                 if not ollama_up:
@@ -266,7 +279,8 @@ class NodeOnboardingMachine:
                     resolved_runtime_ref, _, _ = resolve_and_pull_ollama_model(
                         primary_ref=plan.selected_model.runtime_ref,
                         fallback_refs=plan.selected_model.fallback_runtime_refs,
-                        allow_pull=opt_in.allow_auto_install and not any(
+                        allow_pull=opt_in.allow_auto_install
+                        and not any(
                             step.kind == "fetch_verified_weights" and step.skipped_already_present
                             for step in plan.steps
                         ),
@@ -288,8 +302,12 @@ class NodeOnboardingMachine:
                     return self.get_status(opt_in.node_id)
             else:
                 for step in plan.steps:
-                    if step.kind == "fetch_verified_weights" and step.command:
-                        subprocess.run(step.command, check=True)
+                    if (
+                        step.kind == "fetch_verified_weights"
+                        and step.command
+                        and not step.skipped_already_present
+                    ):
+                        return needs_import("Import verified weights locally before setup.")
 
         # Step 4: Conclusive 7-check verification -> VerifyingBaseline -> Ready | FailedRecoverable
         with self._session_factory() as session:

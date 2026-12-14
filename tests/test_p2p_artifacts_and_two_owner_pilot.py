@@ -20,6 +20,7 @@ from siri.node.artifacts import (
     pull_verified_artifact_from_peers,
 )
 from siri.node.p2p import SyncHttpClient
+from siri.node.rehearsal import paired_client
 from siri.node.server import create_node_app
 from siri.pool.pilot_runner import run_two_owner_http_pilot
 from siri.release.bundle import (
@@ -68,7 +69,7 @@ def test_p2p_content_addressed_artifact_pull_tamper_failover_and_cache(tmp_path:
         artifact_roots=[adapter_dir],
     )
 
-    with TestClient(tampered_app) as bad_client, TestClient(honest_app) as good_client:
+    with TestClient(tampered_app) as bad_client, paired_client(honest_app) as good_client:
         # Path traversal directly against honest node is strictly blocked
         traversal_resp = good_client.get(
             f"/api/p2p/artifacts/{manifest.tree_sha256}/file/..%2F..%2Fetc%2Fpasswd"
@@ -205,7 +206,7 @@ def test_cross_owner_signed_bundle_with_p2p_adapter_handoff_and_cli(tmp_path: Pa
         artifact_roots=[adapter_dir],
     )
     owner_b_adapter = tmp_path / "owner_b_synced_adapter"
-    with TestClient(owner_a_app) as client_a:
+    with paired_client(owner_a_app) as client_a:
         pull_verified_artifact_from_peers(
             expected_tree_sha256=manifest.tree_sha256,
             peer_urls=["http://owner-a.local"],

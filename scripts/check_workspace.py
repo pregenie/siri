@@ -6,6 +6,7 @@ import argparse
 import os
 import socket
 import subprocess
+import sys
 import tempfile
 import threading
 from functools import partial
@@ -52,12 +53,67 @@ def run(directory: Path, script: str, offline: bool) -> None:
             env = {
                 **os.environ,
                 "SIRI_TEMPORARY_DB": "yes",
+                "SIRI_FIXTURE_ROOT": str(directory),
+                "SIRI_TEST_PYTHON": sys.executable,
                 "SIRI_TEST_ORIGIN": f"http://{loopback}:{port}/",
                 "SIRI_TEST_OFFLINE": "1" if offline else "",
             }
-            subprocess.run(
-                ["node", f"tests/workspace/{script}.cjs"], env=env, check=True, timeout=300
+            engines = (
+                ["chromium", "firefox", "webkit"]
+                if script == "browser" and not env.get("BROWSER") and not offline
+                else [env.get("BROWSER", "")]
             )
+            for engine in engines:
+                if not offline and script in {"browser", "pairing"}:
+                    # Prepare synthetic witnesses only for requests explicitly approved
+                    # by this disposable browser test. No test API is added to the node.
+                    import json
+                    import time
+
+                    from siri.crypto_gate import participation as gate
+                    from siri.crypto_gate.primitives import Ed25519KeyPair
+                    from siri.crypto_gate.rehearsal import Simulation
+                    from siri.node.network import admit, connection_terms
+
+                    if not hasattr(app.state, "fixture_sim"):
+                        app.state.fixture_sim = Simulation()
+                        with app.state.pairing._session_factory.begin() as db:
+                            app.state.fixture_sim.bootstrap(db)
+                    marker = directory / "verify.json"
+                    if marker.exists():
+                        marker.unlink()
+                    process = subprocess.Popen(
+                        ["node", f"tests/workspace/{script}.cjs"], env={**env, "BROWSER": engine}
+                    )
+                    try:
+                        deadline = time.monotonic() + 300
+                        while process.poll() is None and time.monotonic() < deadline:
+                            if marker.exists():
+                                ledger, device = json.loads(marker.read_text())
+                                actor = "demo-" + device[:12]
+                                with app.state.pairing._session_factory.begin() as db:
+                                    sim = app.state.fixture_sim
+                                    sim.join(db, actor, Ed25519KeyPair(actor))
+                                    terms = connection_terms("workspace", ledger, device)
+                                    sim.supply(
+                                        db,
+                                        gate.intent_for(
+                                            db, "connect", "network/workspace", {actor: None}, terms
+                                        ),
+                                    )
+                                    admit(db, actor, terms)
+                                marker.unlink()
+                            time.sleep(0.05)
+                        if process.wait(timeout=2):
+                            raise RuntimeError("Browser verification failed")
+                    finally:
+                        if process.poll() is None:
+                            process.terminate()
+                            process.wait(timeout=10)
+                else:
+                    subprocess.run(
+                        ["node", f"tests/workspace/{script}.cjs"], env=env, check=True, timeout=300
+                    )
         finally:
             if offline:
                 http.shutdown()
@@ -73,7 +129,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=["node", "offline", "both"], default="both")
     parser.add_argument(
-        "--script", choices=["browser", "lifecycle", "pairing", "ai", "guide"], default="browser"
+        "--script",
+        choices=["browser", "lifecycle", "pairing", "ai", "guide", "local"],
+        default="browser",
     )
     options = parser.parse_args()
     with tempfile.TemporaryDirectory() as temp:

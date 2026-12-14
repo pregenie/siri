@@ -86,10 +86,33 @@ async function run() {
     assert.equal(await phone.page.locator("dialog [data-do=backup]").count(), 0);
     await phone.click("dismiss");
     await phone.click("sensors");
-    await phone.page.getByText(/lacks sensors.local/).waitFor();
+    await phone.click("preview:display");
+    await phone.page.waitForSelector("#readings .sens");
+    await phone.click("sensor:0");
+    await phone.click("history:0");
+    assert.equal(await phone.page.locator("[data-do^='sync:']").count(), 0);
+    await phone.click("dismiss");
+    await phone.click("stopall");
+    await phone.click("sensors");
+    await phone.click("define:manual");
+    await phone.submit({ system: "Local system", sample: "27" });
+    await phone.click("sensor:1");
+    await phone.click("history:1");
+    assert.equal(await phone.page.locator("[data-do^='sync:']").count(), 0);
+    await phone.click("dismiss");
+    await require("./verify.cjs")(phone.page);
+    const denied = await phone.page.evaluate(async () => {
+      try {
+        await call("capture", {});
+        return "";
+      } catch (e) {
+        return e.message;
+      }
+    });
+    assert.match(denied, /inputs.send/);
     await phone.click("devices");
     await phone.click("jobs");
-    await phone.page.getByText(/"jobs": \[\]/).waitFor();
+    await phone.page.getByText(/No jobs for this account/).waitFor();
     await phone.click("dismiss");
     await owner.click("grants");
     await owner.click("approve");
@@ -115,11 +138,12 @@ async function run() {
     await fresh.page.waitForSelector("#error");
     await fresh.submit({ kit });
     await fresh.wait("reconcile");
+    await require("./verify.cjs")(fresh.page);
     await fresh.click("reconcile");
     await fresh.submit({ secret: pass });
     await fresh.wait("grants");
     assert.equal(await fresh.code(), ownerID);
-    assert.match(await fresh.page.innerText("dialog"), /Node verified/);
+    assert.match(await fresh.page.innerText("dialog"), /Signed in · checked on use/);
     await fresh.click("unarchive");
     await fresh.submit({ secret: pass, dataKey }, archive);
     await fresh.wait("grants");

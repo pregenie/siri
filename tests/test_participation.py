@@ -21,6 +21,7 @@ from siri.crypto_gate.schema import TrustProfile, TruthObservation
 from siri.crypto_gate.state_machine import CryptoEngagementMachine
 from siri.exchange.signed_commitments import SignedCommitmentStore
 from siri.node.mesh import create_signed_peer_record, sign_experiment_state
+from siri.node.rehearsal import paired_client
 from siri.node.server import create_node_app
 from siri.provenance import utc_now
 from siri.storage.database import create_session_factory
@@ -270,7 +271,7 @@ def test_payment_and_replay_require_independent_proof(node: Community) -> None:
         with TestClient(create_node_app(database_url=node.url)) as protected:
             assert protected.post(path, json=body).status_code == 403
         options["isolated_fixture"] = True
-    with TestClient(create_node_app(database_url=node.url, **options)) as client:
+    with paired_client(create_node_app(database_url=node.url, **options)) as client:
         assert client.post(path, json=body).status_code == 400
         request = {**body, "sender_signature": signature.model_dump(mode="json")}
         challenge = client.post(path, json=request)
@@ -325,7 +326,7 @@ def test_no_automatic_verified_answer_or_peer_admission(node: Community) -> None
     app = create_node_app(
         database_url=node.url, live_answer_rich_fn=lambda q: {"answer": "unverified"}
     )
-    with TestClient(app) as cli:
+    with paired_client(app) as cli:
         ans = cli.post("/api/p2p/ask", json={"question": "observed?"}).json()
         assert (
             ans["epistemic_status"]
@@ -441,7 +442,7 @@ def test_pool_network_claims_and_signatures(node: Community) -> None:
     data = req.model_dump(mode="json", exclude={"authorization"})
     path = "/api/pool/evidence"
     remote = {"X-SIRI-Remote-Client": "yes"}
-    with TestClient(create_node_app(database_url=node.url)) as client:
+    with paired_client(create_node_app(database_url=node.url)) as client:
         assert client.post(path, json=data, headers=remote).status_code == 403
         sig = node.keys["provider"].sign_payload({"action": "report_evidence", "request": data})
         body = {**data, "authorization": sig.model_dump(mode="json")}
@@ -475,7 +476,7 @@ def test_live_mesh_identification_does_not_replace_verification(node: Community)
         "requested_exposure_units": 4,
         "signed_envelope": peer.sign_payload(args).model_dump(mode="json"),
     }
-    with TestClient(create_node_app(database_url=node.url)) as client:
+    with paired_client(create_node_app(database_url=node.url)) as client:
         path = "/api/p2p/security/evaluate"
         response = client.post(path, json=req).json()
         assert response["status"] == "blocked"
@@ -571,7 +572,7 @@ def test_claim_verified_only_for_exact_cited_answer(node: Community) -> None:
                 "adapter": None,
             },
         )
-    with TestClient(app) as cli:
+    with paired_client(app) as cli:
 
         def status() -> str:
             return str(cli.post("/api/p2p/ask", json=args).json()["epistemic_status"])

@@ -185,8 +185,37 @@ def test_workspace_is_local_and_does_not_install_on_open(monkeypatch: pytest.Mon
         assert c.post(path + "install", json={"model": "other"}, headers=headers).status_code == 409
         assert not pulls
         data = {"model": "qwen2.5:3b"}
-        assert c.post(path + "install", json=data, headers=headers).status_code == 503
-        assert pulls == ["qwen2.5:3b"]
+        assert c.post(path + "install", json=data, headers=headers).status_code == 401
+        assert not pulls
+
+        received = []
+
+        def model(*args: Any) -> str:
+            received.append(args[4:])
+            return "answer"
+
+        monkeypatch.setattr(chat, "answer", model)
+        query = {"model": "cached", "question": "What's next?"}
+        turn = {"question": "q" * 500, "answer": "a" * 700}
+        invalid: list[dict[str, Any]] = [
+            {"history": [turn] * 5},
+            {"context": "t" * 4001},
+            {"history": [{**turn, "extra": 1}]},
+            {"history": [{**turn, "question": "q" * 501}]},
+            {"history": [{**turn, "answer": "a" * 701}]},
+            {"history": "private"},
+            {"context": {}},
+            {"node": True},
+        ]
+        for bad_input in invalid:
+            assert (
+                c.post(path + "answer", json={**query, **bad_input}, headers=headers).status_code
+                == 400
+            )
+        assert c.post(path + "answer", json=query, headers=headers).is_success
+        complete = {**query, "history": [turn] * 4, "context": "木" * 4000}
+        assert c.post(path + "answer", json=complete, headers=headers).is_success
+        assert received == [(None, ""), ([turn] * 4, "木" * 4000)]
 
 
 def test_install_rechecks_capacity_and_verifies_result(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -22,7 +22,14 @@ class OllamaBackend(InferenceBackend):
 
     def __init__(self, base_url: str = "http://127.0.0.1:11434", timeout: float = 120.0) -> None:
         self.base_url = base_url.rstrip("/")
-        self._client = httpx.Client(base_url=self.base_url, timeout=timeout)
+        from siri.node.network import provider_request
+
+        self._client = httpx.Client(
+            trust_env=False,
+            event_hooks={"request": [provider_request]},
+            base_url=self.base_url,
+            timeout=timeout,
+        )
         self._digest_cache: dict[str, str | None] = {}
 
     def get_model_provenance(self, model_ref: str) -> dict[str, Any]:

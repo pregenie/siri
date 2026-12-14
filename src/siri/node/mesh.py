@@ -41,6 +41,7 @@ from siri.crypto_gate.primitives import (
     SignedEnvelope,
     verify_signed_envelope,
 )
+from siri.node.network import in_process, session_hooks
 from siri.node.p2p import SyncHttpClient
 from siri.pool.evidence import as_utc
 from siri.provenance import sha256_bytes, utc_now
@@ -626,8 +627,8 @@ def admit_worker_for_sla(
     """Check whether a worker can finish within the 60s deadline (requires >=8 tok/s at 384/12s)."""
     if measured_slow_tok_s <= 0.0:
         return False, float("inf")
-    est_total_s = queue_delay_s + non_generation_overhead_s + (
-        output_budget_tokens / measured_slow_tok_s
+    est_total_s = (
+        queue_delay_s + non_generation_overhead_s + (output_budget_tokens / measured_slow_tok_s)
     )
     return (est_total_s <= deadline_seconds), round(est_total_s, 2)
 
@@ -695,9 +696,14 @@ def ask_surviving_peers(
         owned = client_factory is None
         per_attempt_timeout = max(0.1, min(15.0, remaining))
         client: SyncHttpClient = (
-            client_factory(ep)
+            in_process(client_factory(ep))
             if client_factory is not None
-            else httpx.Client(base_url=ep, timeout=per_attempt_timeout)
+            else httpx.Client(
+                trust_env=False,
+                event_hooks=session_hooks(ep),
+                base_url=ep,
+                timeout=per_attempt_timeout,
+            )
         )
         try:
             resp = client.post("/api/p2p/ask", json={"question": question})
@@ -738,12 +744,8 @@ def ask_surviving_peers(
 
             elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
             backend_name = str(data.get("backend_name") or "unknown")
-            model_ref = str(
-                data.get("model_ref") or data.get("active_model_label") or "unknown"
-            )
-            adapter_sha = (
-                str(data["adapter_sha256"]) if data.get("adapter_sha256") else None
-            )
+            model_ref = str(data.get("model_ref") or data.get("active_model_label") or "unknown")
+            adapter_sha = str(data["adapter_sha256"]) if data.get("adapter_sha256") else None
             is_sim = bool(
                 data.get(
                     "is_simulated",
@@ -796,9 +798,9 @@ def sync_peers_and_experiments(
 
     owned = client_factory is None
     client: SyncHttpClient = (
-        client_factory(ep)
+        in_process(client_factory(ep))
         if client_factory is not None
-        else httpx.Client(base_url=ep, timeout=10.0)
+        else httpx.Client(trust_env=False, event_hooks=session_hooks(ep), base_url=ep, timeout=10.0)
     )
     try:
         # 1. Gossip signed PeerRecords

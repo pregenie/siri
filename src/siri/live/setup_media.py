@@ -65,6 +65,8 @@ def capabilities() -> dict[str, bool]:
 
 
 def main() -> None:
+    from siri.node.network import service_access
+
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group()
     group.add_argument(
@@ -89,7 +91,10 @@ def main() -> None:
                 if args.weights:
                     shutil.copyfile(args.weights, temp)
                 else:
-                    with httpx.stream("GET", WHISPER_URL, follow_redirects=True, timeout=90) as r:
+                    service_access(WHISPER_URL)
+                    with httpx.stream(
+                        "GET", WHISPER_URL, trust_env=False, follow_redirects=False, timeout=90
+                    ) as r:
                         r.raise_for_status()
                         with temp.open("xb") as fp:
                             for part in r.iter_bytes():
@@ -111,7 +116,10 @@ def main() -> None:
                 if target.is_file() and sha256_file(target) == digest:
                     continue
                 stage = Path(tmp) / target.name
-                with httpx.stream("GET", url, follow_redirects=True, timeout=120) as r:
+                service_access(url)
+                with httpx.stream(
+                    "GET", url, trust_env=False, follow_redirects=False, timeout=120
+                ) as r:
                     r.raise_for_status()
                     with stage.open("xb") as fp:
                         for part in r.iter_bytes():

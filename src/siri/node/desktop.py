@@ -105,6 +105,8 @@ class LocalChat:
         question: str,
         provenance: dict[str, Any] | None = None,
         decision: dict[str, Any] | None = None,
+        history: list[dict[str, str]] | None = None,
+        context: str = "",
     ) -> str:
         if not self.lock.acquire(blocking=False):
             raise BlockingIOError
@@ -159,6 +161,8 @@ class LocalChat:
                 workspace_chat=True,
                 platform_ref=engine.ref,
                 provenance=provenance,
+                history=history,
+                context=context,
             )
             if not stream:
                 raise RuntimeError("Unsupported local runtime")
@@ -276,7 +280,13 @@ def desktop_app(chat: LocalChat) -> FastAPI:
         except (ValueError, RecursionError):
             return JSONResponse({"detail": "Select an upgrade."}, 400)
         try:
-            result = await asyncio.to_thread(chat.install, body["model"])
+            # The personal workspace never carries a network identity.
+            plan = await asyncio.to_thread(chat.inspect)
+            if plan.upgrade and body["model"] == plan.upgrade.ref:
+                return JSONResponse({"detail": "Sign in to a verified node for downloads."}, 401)
+            if not any(m.ref == body["model"] for m in plan.engines):
+                raise ValueError
+            result = "Already installed. No download was needed."
         except BlockingIOError:
             return JSONResponse({"detail": "The local engine is busy."}, 429)
         except ValueError:
@@ -293,7 +303,22 @@ def desktop_app(chat: LocalChat) -> FastAPI:
             body = json.loads(await request.body())
             if (
                 not isinstance(body, dict)
-                or set(body) != {"model", "question"}
+                or not {"model", "question"}
+                <= set(body)
+                <= {"model", "question", "history", "context"}
+                or not isinstance(body.get("context", ""), str)
+                or len(body.get("context", "")) > 4000
+                or not isinstance(body.get("history", []), list)
+                or len(body.get("history", [])) > 4
+                or any(
+                    not isinstance(turn, dict)
+                    or set(turn) != {"question", "answer"}
+                    or any(
+                        not isinstance(turn[key], str) or len(turn[key]) > limit
+                        for key, limit in (("question", 500), ("answer", 700))
+                    )
+                    for turn in body.get("history", [])
+                )
                 or not isinstance(body["question"], str)
                 or not body["question"].strip()
                 or len(body["question"]) > 3000
@@ -308,7 +333,13 @@ def desktop_app(chat: LocalChat) -> FastAPI:
             details: dict[str, Any] = {}
             decision: dict[str, Any] = {}
             reply = await asyncio.to_thread(
-                chat.answer, body["model"], body["question"], details, decision
+                chat.answer,
+                body["model"],
+                body["question"],
+                details,
+                decision,
+                body.get("history"),
+                body.get("context", ""),
             )
         except BlockingIOError:
             return JSONResponse({"detail": "The local engine is busy."}, 429)

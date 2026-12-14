@@ -2597,7 +2597,7 @@ def pool_evolve_router() -> None:
 @pool_app.command("worker")
 def pool_worker(
     coordinator_url: Annotated[
-        str, typer.Option(help="Live coordinator base URL (e.g. http://192.168.1.42:8420).")
+        str, typer.Option(help="Live coordinator base URL (e.g. https://192.168.1.42:8420).")
     ] = "http://127.0.0.1:8420",
     owner_id: Annotated[str, typer.Option(help="Distinct owner ID for this device.")] = "owner-b",
     device_id: Annotated[str, typer.Option(help="Unique device ID.")] = "worker-device-1",
@@ -4852,7 +4852,7 @@ def node_invite(
     ),
     endpoint: Annotated[
         list[str] | None,
-        typer.Option("--endpoint", help="Reachable literal-IP endpoint(s), e.g. http://10.0.1.10:8420."),
+        typer.Option("--endpoint", help="Reachable literal-IP endpoint(s), e.g. https://10.0.1.10:8420."),
     ] = None,
     relay_endpoint: Annotated[
         list[str] | None,
@@ -4879,7 +4879,7 @@ def node_invite(
 
     kp = load_or_create_node_keypair(state_dir / f"node_identity_{node_id}.key", key_id=node_id)
     book = PeerAddressBook(state_dir / f"peers_{node_id}.json")
-    eps = list(endpoint) if endpoint else [f"http://{detect_lan_ip()}:8420"]
+    eps = list(endpoint) if endpoint else [f"https://{detect_lan_ip()}:8420"]
     relays = list(relay_endpoint) if relay_endpoint else book.list_relays()
     self_rec = create_signed_peer_record(
         keypair=kp,

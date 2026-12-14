@@ -7,8 +7,6 @@ import time
 from pathlib import Path
 from typing import Any
 
-from fastapi.testclient import TestClient
-
 from siri.eval.dataset import load_benchmark
 from siri.eval.multi_suite import build_multi_suite_joint_sft_dataset
 from siri.eval.replay_package import export_replay_package, verify_replay_package
@@ -20,6 +18,7 @@ from siri.node.mesh import (
     min_required_tokens_per_second,
     summarize_service_sla,
 )
+from siri.node.rehearsal import paired_client
 from siri.node.server import create_node_app
 from siri.pool.llm_executor import score_committed_pool_predictions
 from siri.pool.schema import StandingPolicy
@@ -37,7 +36,7 @@ def test_defect1_empty_pool_stays_pending_and_receipts_deduplicate(tmp_path: Pat
     """Fresh node with empty device list records 0 spend, 0 gain, and 0 decisions."""
     db_url = f"sqlite:///{tmp_path / 'empty_node.db'}"
     node_app = create_node_app(database_url=db_url, host_node_id="empty-review-node")
-    with TestClient(node_app) as client:
+    with paired_client(node_app) as client:
         tick = client.post("/api/research/tick").json()
         assert tick["pending_no_capacity"] is True
         assert tick["decisions_allocated"] == 0
@@ -53,9 +52,7 @@ def test_defect1_empty_pool_stays_pending_and_receipts_deduplicate(tmp_path: Pat
         hardware_class="laptop",
         available=True,
         offered_memory_gb=8.0,
-        policy=StandingPolicy(
-            policy_version="p1", allowed_workload_classes=["public_truth_eval"]
-        ),
+        policy=StandingPolicy(policy_version="p1", allowed_workload_classes=["public_truth_eval"]),
     )
     no_runner = AutonomousResearchDaemon(database_url=db_url, pool_scheduler=pool)
     t_nr = no_runner.run_tick()
@@ -182,9 +179,12 @@ def test_priority2_real_available_ram_and_failsafe_probe(monkeypatch: Any) -> No
 def test_priority3_shared_60s_deadline_admission_and_no_silent_mock_fallback(
     tmp_path: Path,
 ) -> None:
-    assert min_required_tokens_per_second(
-        output_budget_tokens=384, non_generation_overhead_s=12.0, deadline_seconds=60.0
-    ) == 8.0
+    assert (
+        min_required_tokens_per_second(
+            output_budget_tokens=384, non_generation_overhead_s=12.0, deadline_seconds=60.0
+        )
+        == 8.0
+    )
     ok_fast, est_fast = admit_worker_for_sla(measured_slow_tok_s=10.0)
     ok_slow, est_slow = admit_worker_for_sla(measured_slow_tok_s=5.0)
     assert ok_fast is True and est_fast <= 60.0
@@ -207,28 +207,24 @@ def test_priority3_shared_60s_deadline_admission_and_no_silent_mock_fallback(
         active_backend_name="unavailable",
         live_model_unavailable=True,
     )
-    with TestClient(node_app) as client:
+    with paired_client(node_app) as client:
         r = client.post("/api/p2p/ask", json={"question": "real question"})
         assert r.status_code == 503
 
     # Shared deadline aborts remaining attempts once exhausted
-    class _SlowClient:
-        def post(self, _path: str, json: dict[str, Any]) -> Any:
-            time.sleep(0.08)
-            raise RuntimeError("timeout")
+    import httpx
 
-        def get(self, _path: str) -> Any:
-            raise RuntimeError("unused")
+    def delay(request: httpx.Request) -> httpx.Response:
+        time.sleep(0.08)
+        raise RuntimeError("timeout")
 
-        def close(self) -> None:
-            return None
-
+    slow = httpx.Client(base_url="https://testserver", transport=httpx.MockTransport(delay))
     try:
         ask_surviving_peers(
             question="deadline test",
             candidate_endpoints=["http://10.0.0.1:8420", "http://10.0.0.2:8420"],
             sla_seconds=0.06,
-            client_factory=lambda _u: _SlowClient(),
+            client_factory=lambda _u: slow,
         )
         raise AssertionError("Expected deadline exhaustion")
     except RuntimeError as exc:

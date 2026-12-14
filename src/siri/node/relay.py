@@ -25,7 +25,7 @@ from typing import Any, Literal
 
 import httpx
 import segno
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -38,6 +38,15 @@ from siri.crypto_gate.primitives import (
 )
 from siri.exchange.signed_commitments import SignedCommitmentStore
 from siri.live import WEB
+from siri.node.network import (
+    destination_headers,
+    fingerprint,
+    in_process,
+    relay_login,
+    require_mailbox,
+    session_hooks,
+    trusted,
+)
 from siri.node.p2p import SyncHttpClient
 from siri.node.pairing import PhonePairingManager
 from siri.node.schema import OptInContract
@@ -99,7 +108,30 @@ def render_qr_svg(content: str, scale: int = 5) -> bytes:
 
 def create_relay_app(*, pwa_html_provider: Callable[[], str] | None = None) -> FastAPI:
     """Create a stateless interchangeable community relay (zero private keys, serves PWA shell)."""
-    app = FastAPI(title="SIRI Interchangeable Community Relay", version="0.1.0")
+    app = FastAPI(
+        openapi_url=None,
+        docs_url=None,
+        redoc_url=None,
+        title="SIRI Interchangeable Community Relay",
+        version="0.1.0",
+    )
+
+    @app.middleware("http")
+    async def require_login(request: Request, call_next: Callable[[Request], Any]) -> Response:
+        path = request.url.path.rstrip("/")
+        if path.startswith("/relay/") and path != "/relay/health":
+            if request.url.scheme != "https" and (
+                not request.client or request.client.host not in {"127.0.0.1", "::1"}
+            ):
+                return JSONResponse({"detail": "Secure transport required."}, 403)
+            try:
+                request.state.mailbox = relay_login(request)
+            except HTTPException as exc:
+                return JSONResponse({"detail": exc.detail}, exc.status_code)
+        response: Response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
@@ -164,17 +196,18 @@ def create_relay_app(*, pwa_html_provider: Callable[[], str] | None = None) -> F
 
     @app.get("/relay/health")
     def relay_health() -> dict[str, Any]:
-        total = sum(len(box) for box in mailboxes.values())
-        return {"status": "ok", "queued_envelopes": total, "stateless_zero_trust": True}
+        return {"status": "ok"}
 
     @app.post("/relay/enqueue")
-    def relay_enqueue(env: RelayedEnvelope) -> dict[str, Any]:
+    def relay_enqueue(request: Request, env: RelayedEnvelope) -> dict[str, Any]:
+        require_mailbox(request, env.sender_pubkey_hex)
         box = mailboxes.setdefault(env.recipient_pubkey_hex, {})
         box[env.envelope_id] = env
         return {"queued": True, "envelope_id": env.envelope_id}
 
     @app.get("/relay/poll/{recipient_pubkey_hex}")
-    def relay_poll(recipient_pubkey_hex: str) -> dict[str, Any]:
+    def relay_poll(request: Request, recipient_pubkey_hex: str) -> dict[str, Any]:
+        require_mailbox(request, recipient_pubkey_hex)
         now = utc_now()
         box = mailboxes.get(recipient_pubkey_hex, {})
         active: list[dict[str, Any]] = []
@@ -189,7 +222,8 @@ def create_relay_app(*, pwa_html_provider: Callable[[], str] | None = None) -> F
         return {"recipient_pubkey_hex": recipient_pubkey_hex, "envelopes": active}
 
     @app.post("/relay/ack/{recipient_pubkey_hex}/{envelope_id}")
-    def relay_ack(recipient_pubkey_hex: str, envelope_id: str) -> dict[str, Any]:
+    def relay_ack(request: Request, recipient_pubkey_hex: str, envelope_id: str) -> dict[str, Any]:
+        require_mailbox(request, recipient_pubkey_hex)
         removed = mailboxes.get(recipient_pubkey_hex, {}).pop(envelope_id, None) is not None
         return {"acked": removed, "envelope_id": envelope_id}
 
@@ -214,8 +248,13 @@ class GlobalTransportRouter:
 
     def _get_client(self, base_url: str) -> tuple[SyncHttpClient, bool]:
         if self._client_factory is not None:
-            return self._client_factory(base_url), False
-        return httpx.Client(base_url=base_url, timeout=self._timeout_s), True
+            return in_process(self._client_factory(base_url)), False
+        return httpx.Client(
+            trust_env=False,
+            base_url=base_url,
+            event_hooks=session_hooks(base_url, relay=True),
+            timeout=self._timeout_s,
+        ), True
 
     def send_signed_command(
         self,
@@ -282,10 +321,10 @@ class GlobalTransportRouter:
 
     def _deliver_envelope(self, envelope: RelayedEnvelope) -> DeliveryResult:
         attempted: list[str] = []
-        candidates = ([self.direct_lan_url] if self.direct_lan_url else []) + list(
-            self.relay_urls
-        )
+        candidates = ([self.direct_lan_url] if self.direct_lan_url else []) + list(self.relay_urls)
         for url in candidates:
+            if not self._client_factory and not destination_headers(url, relay=True):
+                continue
             attempted.append(url)
             client, owned = self._get_client(url)
             try:
@@ -319,6 +358,8 @@ class GlobalTransportRouter:
         """Pull and Ed25519-verify signed responses posted back by the home computer."""
         verified: list[SignedEnvelope] = []
         for url in self.relay_urls:
+            if not self._client_factory and not destination_headers(url, relay=True):
+                continue
             client, owned = self._get_client(url)
             try:
                 resp = client.get(f"/relay/poll/{phone_pubkey_hex}")
@@ -378,8 +419,13 @@ class HomeNodeRelayPoller:
 
     def _get_client(self, base_url: str) -> tuple[SyncHttpClient, bool]:
         if self._client_factory is not None:
-            return self._client_factory(base_url), False
-        return httpx.Client(base_url=base_url, timeout=5.0), True
+            return in_process(self._client_factory(base_url)), False
+        return httpx.Client(
+            trust_env=False,
+            base_url=base_url,
+            event_hooks=session_hooks(base_url, relay=True),
+            timeout=5.0,
+        ), True
 
     def _execute_verified_action(self, action: str, params: dict[str, Any]) -> dict[str, Any]:
         node_id = str(params.get("node_id") or self.host_node_id)
@@ -469,8 +515,7 @@ class HomeNodeRelayPoller:
             resp = client.get(f"/relay/poll/{self.home_keypair.public_key_hex}")
             resp.raise_for_status()
             envelopes = [
-                RelayedEnvelope.model_validate(raw)
-                for raw in resp.json().get("envelopes", [])
+                RelayedEnvelope.model_validate(raw) for raw in resp.json().get("envelopes", [])
             ]
 
             for env in envelopes:
@@ -510,11 +555,10 @@ class HomeNodeRelayPoller:
                         tok = env.browser_command.get("phone_token")
                         req_scope = _ACTION_SCOPES.get(action, "node:control")
                         if (
-                            self._pairing.verify_token(
+                            paired := self._pairing.verify_token(
                                 str(tok) if tok else None, required_scope=req_scope, now=ts
                             )
-                            is None
-                        ):
+                        ) is None:
                             unauth += 1
                             client.post(
                                 f"/relay/ack/{self.home_keypair.public_key_hex}/{env.envelope_id}"
@@ -532,6 +576,21 @@ class HomeNodeRelayPoller:
                     forged += 1
                     continue
 
+                if action != "pair_claim":
+                    if env.signed_envelope:
+                        valid = trusted(
+                            "sender",
+                            self.home_keypair.public_key_hex,
+                            env.sender_pubkey_hex,
+                            self.database_url,
+                        )
+                    else:
+                        valid = paired is not None and trusted(
+                            "device", paired.pairing_id, fingerprint(str(tok)), self.database_url
+                        )
+                    if not valid:
+                        unauth += 1
+                        continue
                 # Verified: mark processed BEFORE execution (anti-replay)
                 self._processed_ids.add(env.envelope_id)
                 client.post(f"/relay/ack/{self.home_keypair.public_key_hex}/{env.envelope_id}")
@@ -600,6 +659,8 @@ class BackgroundRelayPollerLoop:
         while self.running:
             self.poll_cycles += 1
             for url in self.relay_urls:
+                if not destination_headers(url, relay=True):
+                    continue
                 with contextlib.suppress(httpx.HTTPError):
                     await asyncio.to_thread(self.poller.poll_relay_once, url)
             await asyncio.sleep(self.poll_interval_s)

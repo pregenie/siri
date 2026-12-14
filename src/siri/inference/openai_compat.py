@@ -27,7 +27,11 @@ class OpenAICompatBackend(InferenceBackend):
         timeout: float = 120.0,
     ) -> None:
         self.base_url = base_url.rstrip("/")
+        from siri.node.network import provider_request
+
         self._client = httpx.Client(
+            trust_env=False,
+            event_hooks={"request": [provider_request]},
             base_url=self.base_url,
             headers={"Authorization": f"Bearer {api_key}"},
             timeout=timeout,

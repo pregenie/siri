@@ -22,17 +22,26 @@ import time
 from collections.abc import Sequence
 from typing import Any
 
-import websockets
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pydantic import BaseModel
+from websockets.asyncio.client import connect
 
 from siri.exchange.signed_commitments import SignedCommitmentStore
+from siri.node.network import external_session, fingerprint, trusted
 from siri.node.pairing import PhonePairingManager
 from siri.node.schema import OptInContract
 from siri.node.state_machine import NodeOnboardingMachine
 from siri.pool.schema import UnitSpec
 from siri.pool.state_machine import PoolScheduler
+
+
+class _DirectRelay(connect):
+    """A redirected origin has no approval for the original session."""
+
+    def process_redirect(self, exc: Exception) -> Exception:
+        return exc
+
 
 DEFAULT_PUBLIC_NOSTR_RELAYS: tuple[str, ...] = (
     "wss://relay.damus.io",
@@ -363,7 +372,10 @@ class NostrHomeNodeBridge:
         if action != "pair_claim":
             tok = payload.get("phone_token")
             scope = _ACTION_SCOPES.get(action, "node:control")
-            if self._pairing.verify_token(str(tok) if tok else None, required_scope=scope) is None:
+            paired = self._pairing.verify_token(str(tok) if tok else None, required_scope=scope)
+            if not paired or not trusted(
+                "device", paired.pairing_id, fingerprint(str(tok)), self.database_url
+            ):
                 return build_encrypted_nostr_event(
                     sender_keypair=self.nostr_keypair,
                     recipient_pubkey_hex=event.pubkey,
@@ -426,7 +438,13 @@ class BackgroundNostrBridgeLoop:
         sub_id = f"siri-{self.bridge.nostr_keypair.pubkey_hex[:10]}"
         while self.running:
             try:
-                async with websockets.connect(url, open_timeout=8, ping_interval=20) as ws:
+                if not url.startswith("wss://"):
+                    return
+                origin = "https://" + url[6:]
+                headers = external_session(origin, relay=True)
+                async with _DirectRelay(
+                    url, additional_headers=headers, open_timeout=8, ping_interval=None, proxy=None
+                ) as ws:
                     self.connected_relays.add(url)
                     req = [
                         "REQ",
@@ -438,7 +456,15 @@ class BackgroundNostrBridgeLoop:
                         },
                     ]
                     await ws.send(json.dumps(req))
-                    async for raw in ws:
+                    while self.running:
+                        try:
+                            raw = await asyncio.wait_for(ws.recv(), timeout=10)
+                        except TimeoutError:
+                            if external_session(origin, relay=True) != headers:
+                                break
+                            continue
+                        if external_session(origin, relay=True) != headers:
+                            break
                         if not self.running:
                             break
                         if not isinstance(raw, str):
@@ -449,10 +475,11 @@ class BackgroundNostrBridgeLoop:
                             continue
                         if isinstance(msg, list) and len(msg) >= 3 and msg[0] == "EVENT":
                             evt = NostrEvent.model_validate(msg[2])
-                            reply = await asyncio.to_thread(
-                                self.bridge.handle_incoming_event, evt
-                            )
-                            if reply is not None:
+                            reply = await asyncio.to_thread(self.bridge.handle_incoming_event, evt)
+                            if (
+                                reply is not None
+                                and external_session(origin, relay=True) == headers
+                            ):
                                 await ws.send(json.dumps(["EVENT", reply.model_dump()]))
             except Exception:
                 self.connected_relays.discard(url)

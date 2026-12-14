@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 from credit_cases import Town
-from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from siri.cli import app
@@ -19,6 +18,7 @@ from siri.exchange.siri_credits import (
     check_siri_credits_fsm_spec,
 )
 from siri.exchange.value import Acceptance, digest
+from siri.node.rehearsal import paired_client
 from siri.node.server import create_node_app
 from siri.pool.schema import StandingPolicy, UnitSpec
 from siri.pool.state_machine import PoolScheduler
@@ -164,7 +164,7 @@ def test_automatic_signed_pool_earnings_with_strict_conservation(
 def test_siri_credits_pwa_api_and_cli_demo(tmp_path: Path) -> None:
     db_url = f"sqlite:///{tmp_path / 'credits_api.db'}"
     web_app = create_node_app(isolated_fixture=True, database_url=db_url)
-    with TestClient(web_app) as client:
+    with paired_client(web_app) as client:
         assert (
             "SIRI Credits Savings &amp; Computer Work Earnings" in client.get("/classic.html").text
         )

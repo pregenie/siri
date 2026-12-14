@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 from typer.testing import CliRunner
@@ -21,6 +20,7 @@ from siri.crypto_gate.primitives import Ed25519KeyPair
 from siri.crypto_gate.rehearsal import Simulation
 from siri.crypto_gate.schema import TrustProfile
 from siri.node.mesh import create_signed_peer_record, verify_peer_record
+from siri.node.rehearsal import paired_client
 from siri.storage.database import create_session_factory
 from siri.storage.participation import Admission, DeviceRisk, WitnessUse
 
@@ -388,7 +388,7 @@ def test_policy_distribution_and_protocol_admission(
     with net.sessions() as db:
         ref = law.current(db).digest
     assert run("sync-policy", str(doc), "--anchor", ref).strip() == ref
-    with TestClient(create_node_app(database_url=receiver)) as client:
+    with paired_client(create_node_app(database_url=receiver)) as client:
         status = client.get("/api/p2p/policy").json()
         assert status["policy"] == ref and "officers" not in status
         record = create_signed_peer_record(

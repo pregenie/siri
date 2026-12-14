@@ -7,9 +7,8 @@ import io
 import json
 from pathlib import Path
 
-from fastapi.testclient import TestClient
-
 from siri.node.export_pwa import export_github_pages_pwa
+from siri.node.rehearsal import paired_client, witness_pairing
 from siri.node.schema import DeviceConditionSnapshot
 from siri.node.server import create_node_app
 from siri.pool.schema import StandingPolicy, VerificationDecision
@@ -21,7 +20,7 @@ def test_pwa_html_and_github_pages_bundle_include_research_job_and_offline_queue
 ) -> None:
     """Verify both live server HTML and static GitHub Pages PWA include all phone job controls."""
     app = create_node_app(database_url=f"sqlite:///{tmp_path / 'pwa_jobs.db'}")
-    with TestClient(app) as client:
+    with paired_client(app) as client:
         html = client.get("/classic.html").text
 
     required_markers = [
@@ -66,14 +65,16 @@ def test_phone_end_to_end_submit_status_cancel_json_and_csv_export(tmp_path: Pat
     )
     remote = {"X-SIRI-Remote-Client": "10.0.0.42"}
 
-    with TestClient(app) as tc:
+    with paired_client(app) as tc:
         # Pair phone via 6-char code
-        code = tc.post("/api/pair/create").json()["challenge_code"]
+        ch = tc.post("/api/pair/create").json()
+        code = ch["challenge_code"]
         tok = tc.post(
             "/api/pair/claim",
             headers=remote,
             json={"challenge_code": code, "phone_device_id": "iphone-devon"},
         ).json()["token"]
+        witness_pairing(app, {"pairing_id": ch["pairing_id"], "token": tok})
         phone_headers = {**remote, "X-SIRI-Phone-Token": tok}
 
         # 1. Phone submits Job 1 with zero workers online
@@ -129,7 +130,7 @@ def test_phone_end_to_end_submit_status_cancel_json_and_csv_export(tmp_path: Pat
                 can_verify=False,
             ),
             client=PoolCoordinatorClient(
-                coordinator_url="http://testserver", client=TestClient(app)
+                coordinator_url="http://testserver", client=paired_client(app)
             ),
             unit_executor=lambda u, ctx: {"verdict": "supported", "unit": u.unit_id},
             condition_probe=healthy,
@@ -144,7 +145,7 @@ def test_phone_end_to_end_submit_status_cancel_json_and_csv_export(tmp_path: Pat
                 can_verify=True,
             ),
             client=PoolCoordinatorClient(
-                coordinator_url="http://testserver", client=TestClient(app)
+                coordinator_url="http://testserver", client=paired_client(app)
             ),
             unit_verifier=lambda u: VerificationDecision(
                 accepted=True, observed_payload=u.submitted_result

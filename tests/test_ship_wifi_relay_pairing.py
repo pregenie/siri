@@ -6,11 +6,14 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
+from network_fixtures import mailbox_sessions, verify_fixture
 
 from siri.crypto_gate.primitives import Ed25519KeyPair
 from siri.node.p2p import SyncHttpClient
 from siri.node.pairing import PhonePairingManager
+from siri.node.rehearsal import paired_client
 from siri.node.relay import (
     GlobalTransportRouter,
     HomeNodeRelayPoller,
@@ -19,14 +22,19 @@ from siri.node.relay import (
 from siri.node.server import create_node_app
 
 
-def test_ship_wifi_client_isolation_qr_pairing_control_and_revocation(tmp_path: Path) -> None:
+def test_ship_wifi_client_isolation_qr_pairing_control_and_revocation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Proves full browser-to-laptop pairing & control when LAN is 100% blocked (ship Wi-Fi)."""
     db_url = f"sqlite:///{tmp_path / 'ship_macbook.db'}"
     home_kp = Ed25519KeyPair(key_id="ship-macbook")
 
     # Relay #1 is down/unreachable; Relay #2 serves BOTH the PWA HTML and the stateless mailbox
     relay_2_app = create_relay_app()
-    relay_2_client = TestClient(relay_2_app)
+    relay_2_client = TestClient(relay_2_app, base_url="https://testserver")
+    mailbox_sessions(
+        relay_2_client, tmp_path, monkeypatch, [home_kp.public_key_hex, "phone-ship-safari-1"]
+    )
 
     def _dead(_req: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("Client isolation / relay 1 unreachable")
@@ -46,14 +54,14 @@ def test_ship_wifi_client_isolation_qr_pairing_control_and_revocation(tmp_path: 
         relay_urls=["https://relay-1-down.siri", "https://relay-2.siri.community"],
         home_keypair=home_kp,
     )
-    with TestClient(node_app) as host_client:
+    with paired_client(node_app) as host_client:
         ch = host_client.post("/api/pair/create").json()
         parsed = urlparse(ch["phone_connect_url"])
-        qs = parse_qs(parsed.query)
+        qs = parse_qs(parsed.fragment)
         assert qs["code"][0] == ch["challenge_code"]
         assert qs["pub"][0] == home_kp.public_key_hex
         assert "https://relay-2.siri.community" in qs["relays"][0]
-        assert qs["lan"][0].startswith("http://")
+        assert qs["lan"][0].startswith("https://")
 
         # 2. Phone on ship Wi-Fi loads PWA directly from Relay #2 (even with LAN isolated!)
         assert relay_2_client.get("/").status_code == 200
@@ -112,6 +120,9 @@ def test_ship_wifi_client_isolation_qr_pairing_control_and_revocation(tmp_path: 
         assert len(replies1) == 1
         assert replies1[0].payload["ok"] is True
         phone_token = replies1[0].payload["result"]["token"]
+        from siri.node.network import fingerprint
+
+        verify_fixture(db_url, "device", ch["pairing_id"], fingerprint(phone_token))
         assert phone_token.startswith("siri_ph_")
 
         # 5. Phone uses token over Relay #2 to opt in MacBook, submit a pool job, and pause

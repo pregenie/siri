@@ -18,6 +18,7 @@ from siri.live.generation import prompt, simulate
 from siri.live.journal import Journal
 from siri.live.media import Features, MediaAnalyzer
 from siri.live.schema import MediaPacket, Question, decode_media
+from siri.node.rehearsal import paired_client
 from siri.node.server import create_node_app
 
 API = "/api/live/workshop"
@@ -26,7 +27,7 @@ QUESTION = {**SOURCE, "kind": "question", "source": "operator", "text": "What ch
 
 
 def client(tmp: Path) -> TestClient:
-    return TestClient(
+    return paired_client(
         create_node_app(
             database_url=f"sqlite:///{tmp / 'live.db'}",
             live_stream_fn=simulate,

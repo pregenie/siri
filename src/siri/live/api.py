@@ -52,10 +52,13 @@ def gate(request: Request) -> Response | None:
         return JSONResponse({"detail": "Local node only."}, status_code=403)
     if request.method == "POST":
         length = request.headers.get("content-length", "")
+        bound = MAX_MEDIA if request.url.path.endswith("/media") else MAX_MESSAGE
+        if request.url.path == "/api/desktop/answer":
+            bound = 65536  # UTF-8 context and four bounded turns
         if (
             not length.isdecimal()
             or len(length) > 6
-            or int(length) > (MAX_MEDIA if request.url.path.endswith("/media") else MAX_MESSAGE)
+            or int(length) > bound
             or "transfer-encoding" in request.headers
         ):
             return JSONResponse({"detail": "Send one bounded observation."}, status_code=413)
@@ -111,10 +114,32 @@ class LiveService:
         return receipt, evidence
 
     async def socket(self, ws: WebSocket, room: str, after: int) -> None:
-        if not local_only(ws):
+        from siri.node import network
+
+        protocols = ws.scope.get("subprotocols", [])
+        token = ws.headers.get("x-siri-phone-token")
+        if not token and len(protocols) == 2 and protocols[0] == "siri.live":
+            token = protocols[1]
+
+        def authorized() -> bool:
+            if not token:
+                return False
+            pair = ws.app.state.pairing.verify_token(token, required_scope="node:status")
+            return bool(
+                pair
+                and "node:control" in pair.allowed_scopes
+                and network.trusted(
+                    "device",
+                    pair.pairing_id,
+                    network.fingerprint(token),
+                    ws.app.state.trust_database,
+                )
+            )
+
+        if not local_only(ws) or not await asyncio.to_thread(authorized):
             await ws.close(code=1008)
             return
-        await ws.accept()
+        await ws.accept(subprotocol="siri.live" if "siri.live" in protocols else None)
         changed = asyncio.Event()
         listeners = self.listeners.setdefault(room, set())
         listeners.add(changed)
@@ -123,8 +148,15 @@ class LiveService:
         wake = asyncio.create_task(changed.wait())
         try:
             while True:
-                await asyncio.wait([reader, wake], return_when=asyncio.FIRST_COMPLETED)
-                if reader.done():
+                # Only handle work already ready at the authorization boundary.
+                # A new frame arriving during verification needs its own check.
+                ready, _ = await asyncio.wait(
+                    [reader, wake], timeout=10, return_when=asyncio.FIRST_COMPLETED
+                )
+                if not await asyncio.to_thread(authorized):
+                    await ws.close(code=1008)
+                    break
+                if reader in ready:
                     frame = reader.result()
                     if frame["type"] == "websocket.disconnect":
                         break
@@ -139,7 +171,7 @@ class LiveService:
                     except ValueError:
                         await ws.send_json({"type": "error", "detail": "Invalid observation."})
                     reader = asyncio.create_task(ws.receive())
-                if wake.done():
+                if wake in ready:
                     changed.clear()
                     page = await asyncio.to_thread(self.journal.since, room, after)
                     for row in page:
@@ -272,6 +304,7 @@ def install(
             .replace('<script src="./device.js"></script>', "")
             .replace('src="./capture.js"', 'src="/api/live/capture.js"')
             .replace('src="./sensors.js"', 'src="/api/live/sensors.js"')
+            .replace('href="./assets.json"', 'href="/live/assets.json"')
             .replace('href="../manifest.json"', 'href="/manifest.json"'),
             headers={
                 "Cache-Control": "no-store",
@@ -334,6 +367,8 @@ def install(
 
     @app.post("/api/live/{room}/ask", response_class=StreamingResponse)
     async def ask(room: Name, item: Question) -> Response:
+        if item.source == "workspace-chat":
+            return JSONResponse({"detail": "Use signed workspace chat."}, 403)
         return await service.ask(room, item)
 
     return service

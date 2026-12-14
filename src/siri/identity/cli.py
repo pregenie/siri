@@ -187,7 +187,7 @@ def run(
     sid = commands.execute(signed_request(profile, ledger, "unlock", {}))["session"]
 
     def execute(name: str, args: Data) -> Data:
-        return commands.execute(signed_request(profile, ledger, name, args, sid=sid))
+        return commands.execute(signed_request(profile, ledger, name, args, sid=sid), via_node=True)
 
     try:
         if op == "shell":

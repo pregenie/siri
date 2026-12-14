@@ -584,9 +584,9 @@
               <details>
                 <summary>On-device speech, vision and AI</summary>
                 <p class="small caption">
-                  Sound and image measurements work immediately. For recognition, download models once from
-                  Hugging Face and jsDelivr. Inputs stay on this device. Downloads share a WebAssembly
-                  runtime. Allow extra memory and time on phones.
+                  Sound and image measurements work immediately. Choose a recognition option to import
+                  local files from the <a href="./assets.json" target="_blank" rel="noopener">checksum manifest</a>.
+                  Inputs stay on this device. Allow extra memory and time on phones.
                 </p>
                 <div class="row">
                   <button class="tiny" id="get-speech" disabled>English speech</button>
@@ -691,6 +691,14 @@
       const params = new URLSearchParams(location.search);
       const room = params.get("room") || "pump-1";
       const standalone = document.querySelector('script[src="./device.js"]') !== null;
+      const nodeToken = standalone ? null : sessionStorage.getItem("siri_phone_token");
+      function journalRequest(path, options = {}) {
+        if (!nodeToken || nodeToken !== sessionStorage.getItem("siri_phone_token")) {
+          throw Error("Sign in to a verified node to access the journal.");
+        }
+        return fetch(path, {...options, headers: {...options.headers, "X-SIRI-Phone-Token": nodeToken},
+          mode:"same-origin", credentials:"omit", cache:"no-store", redirect:"error"});
+      }
       const base = "/api/live/" + encodeURIComponent(room);
       const session = crypto.randomUUID();
       const seq = new Map(),
@@ -736,7 +744,7 @@
       }
       async function post(endpoint, data) {
         if (standalone) return deviceRoom.submit(room, data);
-        const res = await fetch(base + endpoint, {
+        const res = await journalRequest(base + endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(data),
@@ -826,7 +834,7 @@
                   });
                   continue;
                 }
-                const res = await fetch("/api/live/" + name + "/events", {
+                const res = await journalRequest("/api/live/" + name + "/events", {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({
@@ -1050,6 +1058,7 @@
             base +
             "/stream?after=" +
             cursor,
+          ["siri.live", nodeToken],
         );
         ws.onopen = () => {
           $("status").textContent = "Connected";
@@ -1059,7 +1068,12 @@
           const frame = JSON.parse(e.data);
           if (frame.type === "record") add(frame.record);
         };
-        ws.onclose = () => {
+        ws.onclose = (event) => {
+          if (event.code === 1008 || nodeToken !== sessionStorage.getItem("siri_phone_token")) {
+            $("status").textContent = "Network locked";
+            $("status").className = "";
+            return;
+          }
           $("status").textContent = "Reconnecting…";
           $("status").className = "";
           setTimeout(connect, 1200);
@@ -1070,7 +1084,9 @@
         if (standalone) {
           state = await deviceRoom.start(room, add);
         } else {
-          const res = await fetch(base + "/state");
+          const res = await journalRequest(base + "/state");
+          if (res.status === 401 || res.status === 403)
+            throw Error("Sign in and verify this device before using the node journal. Use Live observations in your workspace to stay on this device.");
           if (!res.ok) throw Error("Room unavailable. Use letters, digits, dots, hyphens or underscores.");
           state = await res.json();
         }
@@ -1182,7 +1198,8 @@
         }
       }
       setInterval(renderSensors, 2000);
-      start().catch((err) => {
+      if (!standalone && !nodeToken) location.replace("/live/" + location.search);
+      else start().catch((err) => {
         $("status").textContent = "Offline";
         $("problem").textContent = err.message;
       });

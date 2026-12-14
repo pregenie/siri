@@ -10,6 +10,8 @@ from collections.abc import Callable, Sequence
 
 import httpx
 
+from siri.node.network import service_access
+
 
 def query_ollama_models(
     base_url: str = "http://127.0.0.1:11434", timeout_s: float = 3.0
@@ -17,6 +19,7 @@ def query_ollama_models(
     """Return installed Ollama model tags if server is reachable, else None."""
     url = f"{base_url.rstrip('/')}/api/tags"
     try:
+        service_access(url)
         resp = httpx.get(url, timeout=timeout_s, trust_env=False, follow_redirects=False)
         resp.raise_for_status()
         data = resp.json()
@@ -64,6 +67,8 @@ def stream_ollama_pull(
     url = f"{base_url.rstrip('/')}/api/pull"
     last_pct = -10
     try:
+        service_access(url)
+        service_access("https://registry.ollama.ai")
         with httpx.stream(
             "POST",
             url,
@@ -143,9 +148,7 @@ def resolve_and_pull_ollama_model(
     if not allow_pull:
         raise RuntimeError("Installed weights no longer available. Recheck the installation plan.")
     runner = pull_runner or (
-        lambda ref: stream_ollama_pull(
-            ref, base_url=base_url, progress_callback=progress_callback
-        )
+        lambda ref: stream_ollama_pull(ref, base_url=base_url, progress_callback=progress_callback)
     )
     attempted: list[str] = []
     for cand in candidates:

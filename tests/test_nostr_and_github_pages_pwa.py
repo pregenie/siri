@@ -123,6 +123,11 @@ def test_aes256_gcm_and_encrypted_nostr_github_pages_zero_leakage_flow(tmp_path:
     assert pair_reply is not None and pair_reply["ok"] is True
     phone_token = pair_reply["result"]["token"]
     assert phone_token.startswith("siri_ph_")
+    from network_fixtures import verify_fixture
+
+    from siri.node.network import fingerprint
+
+    verify_fixture(db_url, "device", ch.pairing_id, fingerprint(phone_token))
 
     # 3. Phone sends encrypted opt_in and pool_submit over Nostr
     opt_evt = build_encrypted_nostr_event(
@@ -176,8 +181,9 @@ def test_github_pages_pwa_export_and_cli(tmp_path: Path) -> None:
         assert (out_dir / fname).exists()
     html = (out_dir / "classic.html").read_text(encoding="utf-8")
     assert 'src="./logo.jpeg"' in html
-    assert "sendViaNostr" in html
-    assert "_signBip340" in html
+    assert "sendViaNostr" not in html
+    assert "new WebSocket" not in html
+    assert "classicRequest" in html
 
     runner = CliRunner()
     cli_dir = tmp_path / "cli_docs"

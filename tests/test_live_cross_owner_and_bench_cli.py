@@ -6,13 +6,13 @@ import json
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from siri.cli import app
 from siri.crypto_gate.primitives import Ed25519KeyPair
 from siri.eval.dataset import load_benchmark
 from siri.inference.mock import MockBackend
+from siri.node.rehearsal import paired_client
 from siri.node.server import create_node_app
 from siri.release.bundle import (
     attach_signed_candidate,
@@ -108,7 +108,7 @@ def test_cross_owner_p2p_reproduce_cosign_and_auto_evolve(tmp_path: Path) -> Non
     owner_b_ctrl = ReleaseController(f"sqlite:///{tmp_path / 'owner_b_release.db'}")
     reproducer_kp = Ed25519KeyPair(key_id="owner-b-independent-reproducer")
 
-    with TestClient(owner_a_app) as client_a:
+    with paired_client(owner_a_app) as client_a:
         res = reproduce_and_cosign_bundle(
             bundle=load_release_bundle(bundle_path),
             reproducer_keypair=reproducer_kp,

@@ -6,7 +6,6 @@ from fractions import Fraction
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from siri.cli import app
@@ -27,6 +26,7 @@ from siri.node.daemon import (
     validate_service_manifest,
 )
 from siri.node.platforms import PlatformRegistry
+from siri.node.rehearsal import paired_client
 from siri.node.schema import DeviceConditionSnapshot, OptInContract, PlatformProbe
 from siri.node.server import create_node_app
 from siri.node.state_machine import NodeOnboardingMachine
@@ -285,7 +285,7 @@ def test_native_background_daemons_live_monitor_and_cli(tmp_path: Path) -> None:
         monitor_poll_interval_s=0.05,
         condition_probe=_probe,
     )
-    with TestClient(web_app) as client:
+    with paired_client(web_app) as client:
         assert client.get("/sw.js").status_code == 200
         mon = client.get("/api/monitor").json()
         assert mon["running"] is True

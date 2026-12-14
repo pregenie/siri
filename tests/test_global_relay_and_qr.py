@@ -6,12 +6,15 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
+from network_fixtures import mailbox_sessions, verify_fixture
 from typer.testing import CliRunner
 
 from siri.cli import app
 from siri.crypto_gate.primitives import Ed25519KeyPair
 from siri.node.p2p import SyncHttpClient
+from siri.node.rehearsal import paired_client
 from siri.node.relay import (
     GlobalTransportRouter,
     HomeNodeRelayPoller,
@@ -30,7 +33,9 @@ def test_relay_failover_fsm_formal_proof() -> None:
     assert formal.deadlock_free is True
 
 
-def test_global_failover_end_to_end_signed_and_adversarial_relay_defense(tmp_path: Path) -> None:
+def test_global_failover_end_to_end_signed_and_adversarial_relay_defense(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     db_url = f"sqlite:///{tmp_path / 'home_nat_node.db'}"
     home_kp = Ed25519KeyPair(key_id="home-mac-behind-nat")
     phone_kp = Ed25519KeyPair(key_id="traveling-iphone")
@@ -58,7 +63,13 @@ def test_global_failover_end_to_end_signed_and_adversarial_relay_defense(tmp_pat
 
     # Simulate: LAN unreachable + Relay 1 DOWN (503/network error) + Relay 2 HEALTHY
     relay_2_app = create_relay_app()
-    relay_2_client = TestClient(relay_2_app)
+    relay_2_client = TestClient(relay_2_app, base_url="https://testserver")
+    mailbox_sessions(
+        relay_2_client,
+        tmp_path,
+        monkeypatch,
+        [home_kp.public_key_hex, phone_kp.public_key_hex, stranger_kp.public_key_hex],
+    )
 
     def _dead_transport(_request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("Relay offline / unreachable")
@@ -92,6 +103,7 @@ def test_global_failover_end_to_end_signed_and_adversarial_relay_defense(tmp_pat
     ]
 
     # 2. Home node behind NAT polls Relay 2 outbound-only, verifies Ed25519, executes & signs reply
+    verify_fixture(db_url, "sender", home_kp.public_key_hex, phone_kp.public_key_hex)
     poller = HomeNodeRelayPoller(
         database_url=db_url,
         home_keypair=home_kp,
@@ -185,7 +197,7 @@ def test_global_failover_end_to_end_signed_and_adversarial_relay_defense(tmp_pat
 
 def test_qr_svg_endpoint_and_relay_cli(tmp_path: Path) -> None:
     web_app = create_node_app(database_url=f"sqlite:///{tmp_path / 'qr_node.db'}")
-    with TestClient(web_app) as client:
+    with paired_client(web_app) as client:
         qr = client.get("/api/pair/qr.svg?url=http://192.168.1.42:8420/?code=K7M4P9")
         assert qr.status_code == 200
         assert qr.headers["content-type"] == "image/svg+xml"

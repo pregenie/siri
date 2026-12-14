@@ -6,9 +6,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from fastapi.testclient import TestClient
-
 from siri.eval.dataset import load_benchmark
+from siri.node.rehearsal import paired_client
 from siri.node.schema import DeviceConditionSnapshot
 from siri.node.server import create_node_app
 from siri.pool.pilot import audit_pilot_dataset, load_pilot_100_units
@@ -55,12 +54,8 @@ def test_truth_evidence_pilot_100_integrity_balance_and_zero_leakage() -> None:
         if len(i.evidence_records) >= 2
         and len({r.origin_source_id for r in i.evidence_records}) == 1
     ]
-    conflicting_dates = [
-        i for i in ho.items if i.should_abstain and len(i.evidence_records) == 2
-    ]
-    missing_evidence = [
-        i for i in ho.items if i.should_abstain and len(i.evidence_records) == 1
-    ]
+    conflicting_dates = [i for i in ho.items if i.should_abstain and len(i.evidence_records) == 2]
+    missing_evidence = [i for i in ho.items if i.should_abstain and len(i.evidence_records) == 1]
 
     assert len(supported_multi) == 20
     assert len(refuted_multi) == 20
@@ -95,7 +90,7 @@ def test_100_claim_pilot_two_owner_http_turnover_end_to_end(tmp_path: Path) -> N
 
     db_url = f"sqlite:///{tmp_path / 'pilot100_turnover.db'}"
     app = create_node_app(database_url=db_url)
-    phone = PoolCoordinatorClient(coordinator_url="http://testserver", client=TestClient(app))
+    phone = PoolCoordinatorClient(coordinator_url="http://testserver", client=paired_client(app))
 
     # 1. Phone submits 100-claim job at zero capacity
     snap0 = phone.submit_job(
@@ -143,7 +138,9 @@ def test_100_claim_pilot_two_owner_http_turnover_end_to_end(tmp_path: Path) -> N
             max_concurrent_units=10,
             can_verify=False,
         ),
-        client=PoolCoordinatorClient(coordinator_url="http://testserver", client=TestClient(app)),
+        client=PoolCoordinatorClient(
+            coordinator_url="http://testserver", client=paired_client(app)
+        ),
         unit_executor=exec_claim,
         condition_probe=healthy,
     )
@@ -172,7 +169,9 @@ def test_100_claim_pilot_two_owner_http_turnover_end_to_end(tmp_path: Path) -> N
             can_verify=True,
             verification_batch_limit=50,
         ),
-        client=PoolCoordinatorClient(coordinator_url="http://testserver", client=TestClient(app)),
+        client=PoolCoordinatorClient(
+            coordinator_url="http://testserver", client=paired_client(app)
+        ),
         unit_executor=exec_claim,
         unit_verifier=verify_claim,
         condition_probe=healthy,
@@ -188,7 +187,9 @@ def test_100_claim_pilot_two_owner_http_turnover_end_to_end(tmp_path: Path) -> N
             can_verify=True,
             verification_batch_limit=100,
         ),
-        client=PoolCoordinatorClient(coordinator_url="http://testserver", client=TestClient(app)),
+        client=PoolCoordinatorClient(
+            coordinator_url="http://testserver", client=paired_client(app)
+        ),
         unit_verifier=verify_claim,
         condition_probe=healthy,
     )

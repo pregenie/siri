@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
 import json
@@ -51,6 +52,7 @@ from siri.exchange.state_machine import UsuryGuardViolation
 from siri.exchange.value import Acceptance, Attestation, Fund, Order, reference
 from siri.live import api as live_api
 from siri.live.generation import StreamFn
+from siri.node import network
 from siri.node.artifacts import ContentAddressedArtifactStore
 from siri.node.daemon import (
     BackgroundConditionMonitor,
@@ -424,6 +426,7 @@ class NegotiationDeclineRequest(BaseModel):
     actor_id: str
     reason: str = "Declined cleanly."
 
+
 _ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 _LOGO_PATH = _ASSETS_DIR / "siri-logo.jpeg"
 _FAVICON_PATH = _ASSETS_DIR / "favicon.png"
@@ -431,6 +434,8 @@ _FAVICON_PATH = _ASSETS_DIR / "favicon.png"
 _OPT_IN_HTML = """<!doctype html>
 <html lang="en">
 <head>
+  <meta http-equiv="Content-Security-Policy"
+        content="connect-src 'self'; form-action 'self'; base-uri 'none'">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0f172a" />
@@ -499,7 +504,8 @@ _OPT_IN_HTML = """<!doctype html>
         <h1>SIRI — Zero-Setup Sovereign Node</h1>
         <p class="sub" style="margin:0;">100% Real-Value Economy · 0% Interest · Zero Banks</p>
       </div>
-      <span id="pairBadge" class="badge">Local</span>
+      <span id="pairBadge" class="badge">Network locked</span>
+      <button id="phoneLogout" hidden onclick="signOutPhone()">Sign out</button>
     </div>
     <div class="row" style="margin-top:8px;">
       <label style="margin:0; flex:1;">Active Member
@@ -883,7 +889,7 @@ _OPT_IN_HTML = """<!doctype html>
           <button class="btn-warn" onclick="refreshAudit()">Verify Local Agreements</button>
         </div>
         <label>Sync From Peer Node URL
-          <input id="peerUrl" type="text" placeholder="http://192.168.1.50:8420" />
+          <input id="peerUrl" type="text" placeholder="https://192.168.1.50:8420" />
         </label>
         <div class="row">
           <button class="btn-primary" onclick="pullPeer()">Sync Agreements From Peer</button>
@@ -1034,7 +1040,7 @@ async function askSiriLocal(){
   if (!q) { box.innerHTML = '<span class="sub">Enter a question or claim first.</span>'; return; }
   box.innerHTML = '<span class="sub">Thinking locally on your device...</span>';
   try {
-    const r = await fetch('/api/p2p/ask', {
+    const r = await classicRequest('/api/p2p/ask', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ question: q }),
@@ -1067,10 +1073,10 @@ async function askSiriLocal(){
 async function refreshSecurityPanel(){
   try {
     const [askR, dampR, recR, resR] = await Promise.all([
-      fetch('/api/ask/status'),
-      fetch('/api/p2p/security/damper'),
-      fetch('/api/p2p/security/receipts'),
-      fetch('/api/research/status'),
+      classicRequest('/api/ask/status',{headers:authHeaders()}),
+      classicRequest('/api/p2p/security/damper',{headers:authHeaders()}),
+      classicRequest('/api/p2p/security/receipts',{headers:authHeaders()}),
+      classicRequest('/api/research/status',{headers:authHeaders()}),
     ]);
     if (askR.ok) {
       const a = await askR.json();
@@ -1105,7 +1111,7 @@ async function refreshSecurityPanel(){
 }
 async function triggerResearchTick(){
   try {
-    const r = await fetch('/api/research/tick', { method: 'POST' });
+    const r = await classicRequest('/api/research/tick', { method: 'POST', headers:authHeaders() });
     if (r.ok) await refreshSecurityPanel();
   } catch (_e) {}
 }
@@ -1143,7 +1149,7 @@ async function previewProject(form){
       need_sha256:await hash('need'),acceptance_sha256:await hash('test')};
     for (const name of ['purpose','order_id','sponsor','provider','beneficiary','reviewer'])
       order[name] = fields.get(name).trim();
-    const response = await fetch('/api/credits/quote', {
+    const response = await classicRequest('/api/credits/quote', {
       method:'POST',headers:authHeaders(),body:JSON.stringify(order)
     });
     if (!response.ok) throw Error(response.status === 422 ?
@@ -1171,7 +1177,7 @@ async function refreshDashboard(){
     for (const id of ['statCompute','statStorage','statPhysical','timelineBox','catalogList'])
       document.getElementById(id).textContent = '';
     document.getElementById('usefulWork').textContent = '';
-    const r = await fetch('/api/value/dashboard/' + m, {headers:authHeaders()});
+    const r = await classicRequest('/api/value/dashboard/' + m, {headers:authHeaders()});
     if (!r.ok) return;
     const d = await r.json();
     if (m !== encodeURIComponent(document.getElementById('activeMember').value || 'devon')) return;
@@ -1239,7 +1245,7 @@ async function refreshDashboard(){
   } catch (_e) {}
 }
 async function seedTownDemo(){
-  await fetch('/api/catalog/seed-demo', {method:'POST', headers:authHeaders()});
+  await classicRequest('/api/catalog/seed-demo', {method:'POST', headers:authHeaders()});
   refreshDashboard();
 }
 async function publishOffer(){
@@ -1253,7 +1259,7 @@ async function publishOffer(){
     available_units: document.getElementById('offAvail').value,
     fallback_terms: document.getElementById('offFb').value
   };
-  await fetch('/api/catalog/offers', {
+  await classicRequest('/api/catalog/offers', {
     method:'POST', headers:authHeaders(), body:JSON.stringify(body)
   });
   refreshDashboard();
@@ -1269,7 +1275,7 @@ async function startNeg(){
     credits_total: document.getElementById('negCred').value,
     message: document.getElementById('negMsg').value
   };
-  const r = await fetch('/api/negotiations', {
+  const r = await classicRequest('/api/negotiations', {
     method:'POST', headers:authHeaders(), body:JSON.stringify(body)
   });
   const d = await r.json();
@@ -1284,7 +1290,7 @@ async function counterNeg(){
     credits_total: document.getElementById('negCred').value,
     message: document.getElementById('negMsg').value
   };
-  const r = await fetch(`/api/negotiations/${id}/counter`, {
+  const r = await classicRequest(`/api/negotiations/${id}/counter`, {
     method:'POST', headers:authHeaders(), body:JSON.stringify(body)
   });
   const d = await r.json();
@@ -1293,7 +1299,7 @@ async function counterNeg(){
 }
 async function acceptNeg(){
   const id = encodeURIComponent(document.getElementById('negId').value);
-  const r = await fetch(`/api/negotiations/${id}/accept`, {
+  const r = await classicRequest(`/api/negotiations/${id}/accept`, {
     method:'POST',
     headers:authHeaders(),
     body:JSON.stringify({
@@ -1308,7 +1314,7 @@ async function acceptNeg(){
 }
 async function declineNeg(){
   const id = encodeURIComponent(document.getElementById('negId').value);
-  const r = await fetch(`/api/negotiations/${id}/decline`, {
+  const r = await classicRequest(`/api/negotiations/${id}/decline`, {
     method:'POST',
     headers:authHeaders(),
     body:JSON.stringify({actor_id: document.getElementById('activeMember').value})
@@ -1317,9 +1323,24 @@ async function declineNeg(){
   document.getElementById('negSummary').textContent = `State: ${d.state || d.detail}`;
   document.getElementById('negOut').textContent = JSON.stringify(d, null, 2);
 }
+localStorage.removeItem('siri_phone_token');
+async function classicRequest(path, options = {}) {
+  const token = sessionStorage.getItem('siri_phone_token');
+  const host = ['127.0.0.1', '[::1]', 'localhost'].includes(location.hostname);
+  if (!host || !path.startsWith('/api/') || (!token && path !== '/api/pair/claim')) {
+    return new Response(JSON.stringify({detail:'Sign in from the host to use network resources.'}),
+      {status:401, headers:{'Content-Type':'application/json'}});
+  }
+  return fetch(path, {...options, headers:{...options.headers,...authHeaders()},
+    redirect:'error', cache:'no-store', mode:'same-origin', credentials:'omit'});
+}
+async function signOutPhone() {
+  try { await classicRequest('/api/pair/logout', {method:'POST'}); }
+  finally { sessionStorage.removeItem('siri_phone_token'); location.reload(); }
+}
 function authHeaders(){
   const h = {'Content-Type':'application/json'};
-  const tok = localStorage.getItem('siri_phone_token');
+  const tok = sessionStorage.getItem('siri_phone_token');
   if (tok) h['X-SIRI-Phone-Token'] = tok;
   return h;
 }
@@ -1331,239 +1352,43 @@ function getPhoneId(){
   }
   return pid;
 }
-function getRelayList(){
-  const raw = localStorage.getItem('siri_relays') || '';
-  return raw.split(',').map(s => s.trim()).filter(Boolean);
-}
 function refreshPairBadge(via){
-  const tok = localStorage.getItem('siri_phone_token');
-  const label = tok ? (via ? `Paired (${via})` : 'Paired Phone') : 'Host / Unpaired';
+  const tok = sessionStorage.getItem('siri_phone_token');
+  const label = tok ? 'Signed in · trust checked on use' : 'Network locked';
+  document.getElementById('phoneLogout').hidden = !tok;
   document.getElementById('pairBadge').textContent = label;
 }
 async function tryDirectFetch(path, method, body){
-  const lan = localStorage.getItem('siri_lan_base');
-  const hasRemote = !!(localStorage.getItem('siri_home_pub') || localStorage.getItem('siri_npub'));
-  const bases = [];
-  if (!hasRemote) bases.push('');
-  if (lan) bases.push(lan);
-  for (const base of bases) {
-    const ctrl = new AbortController();
-    const tid = setTimeout(() => ctrl.abort(), 800);
-    try {
-      const opts = {method, headers: authHeaders(), signal: ctrl.signal};
-      if (body !== undefined) opts.body = JSON.stringify(body);
-      const r = await fetch(base + path, opts);
-      clearTimeout(tid);
-      if (r.ok || r.status === 400 || r.status === 401 || r.status === 403) {
-        return {ok: r.ok, status: r.status, data: await r.json(), via: base ? 'LAN' : 'Local'};
-      }
-    } catch (_e) { clearTimeout(tid); }
-  }
-  return null;
-}
-// --- Zero-Dependency Pure-JS BIP-340 Schnorr + WebCrypto AES-256-GCM Nostr Transport ---
-const _P = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2Fn;
-const _N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141n;
-const _G = [
-  0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798n,
-  0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8n
-];
-function _mod(a, m){ const r = a % m; return r >= 0n ? r : r + m; }
-function _pow(b, e, m){
-  let r = 1n, x = _mod(b, m);
-  while (e > 0n) { if (e & 1n) r = (r * x) % m; x = (x * x) % m; e >>= 1n; }
-  return r;
-}
-function _pAdd(a, b){
-  if (!a) return b; if (!b) return a;
-  const [x1, y1] = a, [x2, y2] = b;
-  if (x1 === x2 && y1 !== y2) return null;
-  const lam = x1 === x2
-    ? _mod(3n * x1 * x1 * _pow(2n * y1, _P - 2n, _P), _P)
-    : _mod((y2 - y1) * _pow(x2 - x1, _P - 2n, _P), _P);
-  const x3 = _mod(lam * lam - x1 - x2, _P);
-  return [x3, _mod(lam * (x1 - x3) - y1, _P)];
-}
-function _pMul(pt, k){
-  let r = null, add = pt, n = _mod(k, _N);
-  while (n > 0n) { if (n & 1n) r = _pAdd(r, add); add = _pAdd(add, add); n >>= 1n; }
-  return r;
-}
-function _b2h(u8){ return Array.from(u8, b => b.toString(16).padStart(2, '0')).join(''); }
-function _h2b(h){
-  const u = new Uint8Array(h.length / 2);
-  for (let i = 0; i < u.length; i++) u[i] = parseInt(h.slice(i * 2, i * 2 + 2), 16);
-  return u;
-}
-function _b2n(u8){ return BigInt('0x' + _b2h(u8)); }
-function _n2b(n){ return _h2b(n.toString(16).padStart(64, '0')); }
-async function _sha(u8){ return new Uint8Array(await crypto.subtle.digest('SHA-256', u8)); }
-async function _tagHash(tag, msg){
-  const th = await _sha(new TextEncoder().encode(tag));
-  const buf = new Uint8Array(64 + msg.length);
-  buf.set(th, 0); buf.set(th, 32); buf.set(msg, 64);
-  return _sha(buf);
-}
-function _getNostrPriv(){
-  let h = localStorage.getItem('siri_npriv');
-  if (!h) {
-    const u = crypto.getRandomValues(new Uint8Array(32));
-    h = _b2h(u); localStorage.setItem('siri_npriv', h);
-  }
-  return _h2b(h);
-}
-async function _signBip340(msg32, sec){
-  const d0 = _b2n(sec), pt = _pMul(_G, d0);
-  const d = (pt[1] % 2n === 0n) ? d0 : (_N - d0);
-  const px = _n2b(pt[0]);
-  const aux = crypto.getRandomValues(new Uint8Array(32));
-  const t = d ^ _b2n(await _tagHash('BIP0340/aux', aux));
-  const nbuf = new Uint8Array(96);
-  nbuf.set(_n2b(t), 0); nbuf.set(px, 32); nbuf.set(msg32, 64);
-  const k0 = _b2n(await _tagHash('BIP0340/nonce', nbuf)) % _N;
-  const rpt = _pMul(_G, k0);
-  const k = (rpt[1] % 2n === 0n) ? k0 : (_N - k0);
-  const rx = _n2b(rpt[0]);
-  const cbuf = new Uint8Array(96);
-  cbuf.set(rx, 0); cbuf.set(px, 32); cbuf.set(msg32, 64);
-  const e = _b2n(await _tagHash('BIP0340/challenge', cbuf)) % _N;
-  const s = _mod(k + e * d, _N);
-  const sig = new Uint8Array(64);
-  sig.set(rx, 0); sig.set(_n2b(s), 32);
-  return {pub: _b2h(px), sig: _b2h(sig)};
-}
-async function _aesEnc(obj, keyHex){
-  const key = await crypto.subtle.importKey('raw', _h2b(keyHex), 'AES-GCM', false, ['encrypt']);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const raw = new TextEncoder().encode(JSON.stringify(obj));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, raw));
-  return btoa(String.fromCharCode(...iv)) + '.' + btoa(String.fromCharCode(...ct));
-}
-async function _aesDec(blob, keyHex){
-  const [ivB, ctB] = blob.split('.');
-  const iv = Uint8Array.from(atob(ivB), c => c.charCodeAt(0));
-  const ct = Uint8Array.from(atob(ctB), c => c.charCodeAt(0));
-  const key = await crypto.subtle.importKey('raw', _h2b(keyHex), 'AES-GCM', false, ['decrypt']);
-  const raw = await crypto.subtle.decrypt({name:'AES-GCM', iv}, key, ct);
-  return JSON.parse(new TextDecoder().decode(raw));
-}
-async function sendViaNostr(action, params){
-  const npub = localStorage.getItem('siri_npub');
-  const ckey = localStorage.getItem('siri_ckey');
-  const rawRelays = localStorage.getItem('siri_nrelays') || '';
-  const relays = rawRelays.split(',').map(s => s.trim()).filter(Boolean);
-  if (!npub || !ckey || !relays.length || !crypto.subtle) return null;
-  const sec = _getNostrPriv();
-  const myPub = _b2h(_n2b(_pMul(_G, _b2n(sec))[0]));
-  const reqId = 'nreq-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
-  const content = await _aesEnc({
-    kind:'command', request_id: reqId, action, params: params || {},
-    phone_token: localStorage.getItem('siri_phone_token') || null
-  }, ckey);
-  const created_at = Math.floor(Date.now() / 1000);
-  const tags = [['p', npub]];
-  const ser = JSON.stringify([0, myPub, created_at, 21078, tags, content]);
-  const idBytes = await _sha(new TextEncoder().encode(ser));
-  const id = _b2h(idBytes);
-  const {sig} = await _signBip340(idBytes, sec);
-  const evt = {id, pubkey: myPub, created_at, kind: 21078, tags, content, sig};
-  return new Promise((resolve) => {
-    let settled = false;
-    const sockets = [];
-    const finish = (val) => {
-      if (settled) return; settled = true;
-      sockets.forEach(s => { try { s.close(); } catch (_e) {} });
-      resolve(val);
-    };
-    const timer = setTimeout(() => finish(null), 12000);
-    for (const url of relays) {
-      try {
-        const ws = new WebSocket(url);
-        sockets.push(ws);
-        ws.onopen = () => {
-          ws.send(JSON.stringify(['REQ', 'r-' + reqId.slice(-6), {kinds:[21078], '#p':[myPub]}]));
-          ws.send(JSON.stringify(['EVENT', evt]));
-        };
-        ws.onmessage = async (m) => {
-          try {
-            const msg = JSON.parse(m.data);
-            if (msg[0] === 'EVENT' && msg[2] && msg[2].pubkey === npub) {
-              const dec = await _aesDec(msg[2].content, ckey);
-              if (dec && dec.in_reply_to === reqId) {
-                clearTimeout(timer);
-                finish({ok: !!dec.ok, data: dec.result, via: 'Encrypted Nostr'});
-              }
-            }
-          } catch (_e) {}
-        };
-      } catch (_e) {}
-    }
-  });
-}
-async function sendViaRelays(action, params){
-  const homePub = localStorage.getItem('siri_home_pub');
-  const relays = getRelayList();
-  if (!homePub || !relays.length) return null;
-  const pid = getPhoneId();
-  const eid = 'benv-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
-  const nowIso = new Date().toISOString();
-  const expIso = new Date(Date.now() + 300000).toISOString();
-  const env = {
-    envelope_id: eid,
-    recipient_pubkey_hex: homePub,
-    sender_pubkey_hex: pid,
-    kind: 'command',
-    browser_command: {
-      envelope_id: eid,
-      action,
-      params: params || {},
-      phone_token: localStorage.getItem('siri_phone_token') || null
-    },
-    created_at: nowIso,
-    expires_at: expIso
-  };
-  for (const relay of relays) {
-    try {
-      const r = await fetch(relay + '/relay/enqueue', {
-        method:'POST',
-        headers:{'Content-Type':'application/json'},
-        body:JSON.stringify(env)
-      });
-      if (!r.ok) continue;
-      for (let i = 0; i < 24; i++) {
-        await new Promise(res => setTimeout(res, 500));
-        const pr = await fetch(relay + '/relay/poll/' + encodeURIComponent(pid));
-        if (!pr.ok) continue;
-        const pdata = await pr.json();
-        for (const item of (pdata.envelopes || [])) {
-          const pl = item.signed_envelope && item.signed_envelope.payload;
-          if (pl && pl.in_reply_to === eid) {
-            fetch(relay + '/relay/ack/' + encodeURIComponent(pid) + '/' + item.envelope_id, {
-              method:'POST'
-            }).catch(() => {});
-            return {ok: !!pl.ok, data: pl.result, via: 'Global Relay'};
-          }
-        }
-      }
-    } catch (_e) { continue; }
-  }
-  return null;
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const opts = {method, signal: ctrl.signal};
+    if (body !== undefined) opts.body = JSON.stringify(body);
+    const r = await classicRequest(path, opts);
+    return {ok: r.ok, status: r.status, data: await r.json(), via: 'Local'};
+  } catch { return null; }
+  finally { clearTimeout(tid); }
 }
 async function smartCall(directPath, method, relayAction, body){
   const direct = await tryDirectFetch(directPath, method, body);
   if (direct) return direct;
-  const nostrRes = await sendViaNostr(relayAction, body);
-  if (nostrRes) return nostrRes;
-  const relayed = await sendViaRelays(relayAction, body);
-  if (relayed) return relayed;
+  // No automatic external fallback from a browser.
   throw new Error('offline');
 }
 async function createPairCode(){
-  const r = await fetch('/api/pair/create', {method:'POST', headers:authHeaders()});
+  if(!sessionStorage.getItem('siri_phone_token')){
+    document.getElementById('pairOut').textContent =
+      "Use siri node pair-code on the host to sign in. Network access needs verification.";
+    document.getElementById('pairOut').closest('details').open=true;
+    return;
+  }
+  const r = await classicRequest('/api/pair/create', {method:'POST', headers:authHeaders()});
   const d = await r.json();
   if (r.ok && d.phone_connect_url) {
-    document.getElementById('qrImg').src =
-      '/api/pair/qr.svg?url=' + encodeURIComponent(d.phone_connect_url);
+    const qr=await classicRequest('/api/pair/qr.svg?url=' +
+      encodeURIComponent(d.phone_connect_url));
+    if(!qr.ok)return;
+    document.getElementById('qrImg').src = URL.createObjectURL(await qr.blob());
     document.getElementById('qrBox').style.display = 'block';
   }
   document.getElementById('pairOut').textContent = JSON.stringify(d, null, 2);
@@ -1579,17 +1404,18 @@ async function claimPairCode(codeOverride){
   try {
     const res = await smartCall('/api/pair/claim', 'POST', 'pair_claim', body);
     if (res.ok && res.data && res.data.token) {
-      localStorage.setItem('siri_phone_token', res.data.token);
+      sessionStorage.setItem('siri_phone_token', res.data.token);
       refreshPairBadge(res.via);
     }
-    document.getElementById('pairOut').textContent = JSON.stringify(res.data, null, 2);
+    document.getElementById('pairOut').textContent =
+      JSON.stringify({...res.data,token:undefined}, null, 2);
   } catch (_e) {
-    document.getElementById('pairOut').textContent = 'Unable to reach host node or relays.';
+    document.getElementById('pairOut').textContent = 'Open the local host and sign in.';
   }
 }
 async function loadProbe(){
   try {
-    const r = await fetch('/api/probe');
+    const r = await classicRequest('/api/probe',{headers:authHeaders()});
     if (!r.ok) throw new Error('relay');
     const p = await r.json();
     const rts = p.installed_runtimes.join(', ') || 'auto-install';
@@ -1816,7 +1642,7 @@ async function exportPoolJobJson(encodedJobId){
 }
 async function exportPoolJobCsv(encodedJobId){
   const jid = decodeURIComponent(encodedJobId);
-  const r = await fetch(`/api/pool/jobs/${encodedJobId}/export.csv`, {headers: authHeaders()});
+  const r = await classicRequest(`/api/pool/jobs/${encodedJobId}/export.csv`);
   if (!r.ok) return;
   const csvText = await r.text();
   _triggerPhoneDownload(`siri-job-${jid}.csv`, csvText, 'text/csv;charset=utf-8');
@@ -1830,7 +1656,7 @@ async function refreshAudit(){
 async function pullPeer(){
   const url = document.getElementById('peerUrl').value.trim();
   if (!url) return;
-  const r = await fetch('/api/p2p/pull-from-peer', {
+  const r = await classicRequest('/api/p2p/pull-from-peer', {
     method:'POST',
     headers:authHeaders(),
     body:JSON.stringify({peer_url: url})
@@ -1839,7 +1665,7 @@ async function pullPeer(){
 }
 async function refreshSavings(){
   const m = encodeURIComponent(document.getElementById('savMember').value);
-  const r = await fetch('/api/credits/savings/' + m, {headers:authHeaders()});
+  const r = await classicRequest('/api/credits/savings/' + m, {headers:authHeaders()});
   document.getElementById('savOut').textContent = JSON.stringify(await r.json(), null, 2);
 }
 async function spendSavings(){
@@ -1850,13 +1676,13 @@ async function spendSavings(){
     credits: document.getElementById('savAmt').value,
     notes: 'Direct SIRI Credits payment from savings'
   };
-  const r = await fetch('/api/credits/spend', {
+  const r = await classicRequest('/api/credits/spend', {
     method:'POST', headers:authHeaders(), body:JSON.stringify(body)
   });
   document.getElementById('savOut').textContent = JSON.stringify(await r.json(), null, 2);
 }
 async function auditCredits(){
-  const r = await fetch('/api/credits/audit', {headers:authHeaders()});
+  const r = await classicRequest('/api/credits/audit', {headers:authHeaders()});
   document.getElementById('savOut').textContent = JSON.stringify(await r.json(), null, 2);
 }
 async function registerAsset(){
@@ -1867,7 +1693,7 @@ async function registerAsset(){
     unit: document.getElementById('cmUnit').value,
     total_available: '500'
   };
-  const r = await fetch('/api/exchange/assets', {
+  const r = await classicRequest('/api/exchange/assets', {
     method:'POST', headers:authHeaders(), body:JSON.stringify(body)
   });
   document.getElementById('exOut').textContent = JSON.stringify(await r.json(), null, 2);
@@ -1882,7 +1708,7 @@ async function createCommitment(){
     unit_label: document.getElementById('cmUnit').value,
     fallback_terms: 'Pre-authorized local capacity fallback'
   };
-  const r = await fetch('/api/exchange/commitments', {
+  const r = await classicRequest('/api/exchange/commitments', {
     method:'POST', headers:authHeaders(), body:JSON.stringify(body)
   });
   document.getElementById('exOut').textContent = JSON.stringify(await r.json(), null, 2);
@@ -1894,7 +1720,7 @@ async function recordReceipt(){
     beneficiary_id: document.getElementById('cmBen').value,
     quantity: document.getElementById('cmQty').value
   };
-  const r = await fetch('/api/exchange/receipts', {
+  const r = await classicRequest('/api/exchange/receipts', {
     method:'POST', headers:authHeaders(), body:JSON.stringify(body)
   });
   document.getElementById('exOut').textContent = JSON.stringify(await r.json(), null, 2);
@@ -1908,7 +1734,7 @@ async function recordOffset(){
     new_beneficiary_id: document.getElementById('cmThird').value,
     quantity: document.getElementById('cmQty').value
   };
-  const r = await fetch('/api/exchange/offsets', {
+  const r = await classicRequest('/api/exchange/offsets', {
     method:'POST', headers:authHeaders(), body:JSON.stringify(body)
   });
   document.getElementById('exOut').textContent = JSON.stringify(await r.json(), null, 2);
@@ -1923,13 +1749,13 @@ async function submitExclusion(){
     violation_kind: 'fractional_unbacked_issuance',
     corroborating_origins: origins
   };
-  const r = await fetch('/api/exclusions', {
+  const r = await classicRequest('/api/exclusions', {
     method:'POST', headers:authHeaders(), body:JSON.stringify(body)
   });
   document.getElementById('exclOut').textContent = JSON.stringify(await r.json(), null, 2);
 }
 async function listExclusions(){
-  const r = await fetch('/api/exclusions');
+  const r = await classicRequest('/api/exclusions');
   document.getElementById('exclOut').textContent = JSON.stringify(await r.json(), null, 2);
 }
 async function exportRecoveryKit(){
@@ -1938,7 +1764,7 @@ async function exportRecoveryKit(){
     owner_id: document.getElementById('owner').value,
     passphrase: document.getElementById('recPass').value
   };
-  const r = await fetch('/api/recovery/export', {
+  const r = await classicRequest('/api/recovery/export', {
     method:'POST', headers:authHeaders(), body:JSON.stringify(body)
   });
   const d = await r.json();
@@ -1948,7 +1774,7 @@ async function exportRecoveryKit(){
 async function verifyRecoveryKit(){
   const raw = localStorage.getItem('siri_last_recovery_kit');
   if (!raw) { document.getElementById('recOut').textContent = 'Export a kit first.'; return; }
-  const r = await fetch('/api/recovery/verify-restore', {
+  const r = await classicRequest('/api/recovery/verify-restore', {
     method:'POST',
     headers:authHeaders(),
     body:JSON.stringify({
@@ -1963,14 +1789,8 @@ const rawParams = window.location.hash.length > 1
   ? window.location.hash.slice(1)
   : window.location.search.slice(1);
 const qs = new URLSearchParams(rawParams);
-if (qs.get('pub')) localStorage.setItem('siri_home_pub', qs.get('pub'));
-if (qs.get('npub')) localStorage.setItem('siri_npub', qs.get('npub'));
-if (qs.get('key')) localStorage.setItem('siri_ckey', qs.get('key'));
-if (qs.get('nrelays')) localStorage.setItem('siri_nrelays', qs.get('nrelays'));
-if (qs.get('lan')) localStorage.setItem('siri_lan_base', qs.get('lan'));
-if (qs.get('relays')) localStorage.setItem('siri_relays', qs.get('relays'));
 if (qs.get('host')) document.getElementById('node').value = qs.get('host');
-if (window.location.hash.length > 1 && history.replaceState) {
+if ((window.location.hash || qs.has('code')) && history.replaceState) {
   history.replaceState(null, '', window.location.pathname);
 }
 refreshPairBadge();
@@ -1979,7 +1799,7 @@ refreshDashboard();
 renderOfflineQueue();
 refreshPoolJobs();
 const urlCode = qs.get('code');
-if (urlCode) { claimPairCode(urlCode); }
+if (urlCode) document.getElementById('pairCode').value = urlCode;
 window.addEventListener('online', flushOfflineQueue);
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -1999,13 +1819,21 @@ def get_pwa_html() -> str:
 def workspace_assets(app: FastAPI) -> None:
     from siri.live import WEB
 
+    @app.get("/live/", include_in_schema=False)
+    def device_console() -> Response:
+        return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-store"})
+
     @app.get("/live/{name}", include_in_schema=False)
     def asset(name: str) -> Response:
         if name not in {
+            "capture.js",
+            "audio-worklet.js",
+            "device.js",
             "workspace.css",
             "workspace-auth.js",
             "workspace.js",
             "guide.js",
+            "analysis.js",
             "efficiency.js",
             "engine-policy.json",
             "platform.json",
@@ -2035,7 +1863,7 @@ def create_node_app(
     execute_install_commands: bool = False,
     monitor_poll_interval_s: float = 15.0,
     condition_probe: Callable[[], DeviceConditionSnapshot] = probe_live_host_conditions,
-    require_pairing_for_remote: bool = False,
+    require_pairing_for_remote: bool = True,
     host_node_id: str = "local-node",
     bind_port: int = 8420,
     relay_urls: list[str] | None = None,
@@ -2099,21 +1927,29 @@ def create_node_app(
         on_tick=machine.evaluate_all_active_nodes,
     )
 
+    # Keep the previous constructor argument compatible, but never allow it to
+    # downgrade the network boundary. Locality is only a constraint on local APIs.
+    require_pairing_for_remote = True
+
     def _is_loopback(request: Request) -> bool:
-        if request.headers.get("X-SIRI-Remote-Client"):
-            return False
-        client_host = request.client.host if request.client else ""
-        return client_host in {"127.0.0.1", "::1", "localhost", "testclient"}
+        return live_api.local_only(request)
 
     def _require_control_auth(request: Request, scope: str) -> None:
-        if not require_pairing_for_remote or _is_loopback(request):
-            return
-        tok = request.headers.get("X-SIRI-Phone-Token")
-        if pairing.verify_token(tok, required_scope=scope) is None:
-            raise HTTPException(
-                status_code=401,
-                detail="Remote phone pairing required (missing, expired, or revoked token).",
-            )
+        if scope not in request.state.network_scopes:
+            raise HTTPException(status_code=403, detail="Additional device permission required.")
+
+    def network_scope(path: str, method: str) -> str:
+        if path.startswith("/api/p2p/") or path.startswith("/api/pool/evidence"):
+            return "p2p:sync"
+        if method == "GET":
+            return "node:status"
+        if path == "/api/pool/submit" or (
+            path.startswith("/api/pool/jobs/") and path.endswith("/cancel")
+        ):
+            return "pool:submit"
+        if path == "/api/research/tick":
+            return "write"
+        return "node:control"
 
     from siri.research.daemon import AutonomousResearchDaemon
 
@@ -2144,11 +1980,20 @@ def create_node_app(
             await relay_loop.stop()
             await monitor.stop()
 
-    app = FastAPI(title="SIRI Zero-Setup Sovereign Node", version="0.1.0", lifespan=_lifespan)
+    app = FastAPI(
+        openapi_url=None,
+        docs_url=None,
+        redoc_url=None,
+        title="SIRI Zero-Setup Sovereign Node",
+        version="0.1.0",
+        lifespan=_lifespan,
+    )
     from siri.identity.service import Commands, install
 
     commands = Commands(database_url)
     install(app, commands)
+    app.state.pairing = pairing
+    app.state.trust_database = database_url
 
     # Pre-v2 clients can neither select a private account by name nor sign on its behalf.
     # Exercise their compatibility handlers only inside explicit in-process fixture tests.
@@ -2175,7 +2020,53 @@ def create_node_app(
             and path not in {"/api/credits/policy", "/api/credits/record-work"}
         ):
             return JSONResponse({"detail": "Owner proof required. Use the signed workspace."}, 403)
-        return await call_next(request)  # type: ignore[no-any-return]
+        if (
+            path == "/api/pair/claim"
+            and not _is_loopback(request)
+            and request.url.scheme != "https"
+        ):
+            return JSONResponse({"detail": "Secure transport required."}, 403)
+        if (
+            not path.startswith("/api/")
+            or path
+            in {"/api/live/capture.js", "/api/live/sensors.js", "/api/live/audio-worklet.js"}
+            or path
+            in {
+                "/api/v2/status",
+                "/api/v2/command",
+                "/api/v2/ask",
+                "/api/pair/claim",
+            }
+        ):
+            # Shared live data also requires a verified paired session. Commands verify
+            # device signatures, audience, session, expiry, nonce and grants.
+            return await call_next(request)  # type: ignore[no-any-return]
+        if path == "/api/pair/create" and not _is_loopback(request):
+            return JSONResponse({"detail": "Pair on the host."}, 403)
+        token = request.headers.get("X-SIRI-Phone-Token")
+        device = await asyncio.to_thread(pairing.verify_token, token)
+        if device is None:
+            return JSONResponse({"detail": "Sign in with a paired device."}, 401)
+        if not _is_loopback(request) and request.url.scheme != "https":
+            return JSONResponse({"detail": "Secure transport required."}, 403)
+        if path == "/api/pair/logout" and request.method == "POST":
+            await asyncio.to_thread(pairing.sign_out, device.pairing_id)
+            return JSONResponse({"signed_out": True}, headers={"Cache-Control": "no-store"})
+        verified = await asyncio.to_thread(
+            network.trusted,
+            "device",
+            device.pairing_id,
+            network.fingerprint(token or ""),
+            app.state.trust_database,
+        )
+        if not verified:
+            return JSONResponse({"detail": "Device trust needs verification."}, 403)
+        request.state.network_scopes = device.allowed_scopes
+        if network_scope(path, request.method) not in device.allowed_scopes:
+            return JSONResponse({"detail": "Additional device permission required."}, 403)
+        response: Response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     live_service = live_api.install(
         app, database_url, live_stream_fn, active_model_label, active_backend_name == "mock"
@@ -2184,6 +2075,36 @@ def create_node_app(
         live_service.workspace_chat = workspace_chat_fn
         live_service.chat_router = chat_router
     app.state.research_daemon = research_daemon
+
+    @app.post("/api/v2/ask")
+    async def signed_chat(request: Request) -> Response:
+        from siri.identity.records import Denied, strict
+        from siri.live.schema import Question
+
+        if not live_api.local_only(request) or request.headers.get("x-siri-workspace") != "1":
+            return JSONResponse({"detail": "Local workspace only."}, 403)
+        length = request.headers.get("content-length", "")
+        if (
+            not length.isdecimal()
+            or len(length) > 6
+            or int(length) > 524288
+            or "transfer-encoding" in request.headers
+            or request.headers.get("content-type") != "application/json"
+        ):
+            return JSONResponse({"detail": "Invalid message."}, 400)
+        try:
+            packet = strict(await request.body())
+            if packet["proof"]["body"]["op"] != "node-chat":
+                raise ValueError
+            args = await asyncio.to_thread(commands.execute, packet, via_node=True)
+            item = Question.model_validate(args["item"])
+        except Denied:
+            return JSONResponse({"detail": "Sign in on a verified device."}, 403)
+        except (TypeError, KeyError, ValueError):
+            return JSONResponse({"detail": "Invalid request."}, 400)
+        if live_service is None:
+            return JSONResponse({"detail": "Model unavailable."}, 503)
+        return await live_service.ask(args["room"], item)
 
     @app.get("/api/research/status")
     def api_research_status() -> dict[str, Any]:
@@ -2202,7 +2123,7 @@ def create_node_app(
 
     @app.get("/", response_class=HTMLResponse)
     def workspace(request: Request) -> HTMLResponse:
-        html = get_pwa_html().replace('href="./live/"', 'href="/live"')
+        html = get_pwa_html()
         if live_api.local_only(request):
             html = html.replace("<body>", '<body data-node="1">')
         return HTMLResponse(html, headers={"Cache-Control": "no-store", "X-Frame-Options": "DENY"})
@@ -2296,7 +2217,7 @@ def create_node_app(
             "nostr_pubkey_hex": n_kp.pubkey_hex,
             "pwa_url": pwa_url,
             "lan_ip": lan_ip,
-            "phone_base_url": f"http://{lan_ip}:{bind_port}",
+            "phone_base_url": f"https://{lan_ip}:{bind_port}",
             "relay_urls": configured_relays,
             "nostr_relays": configured_nostr,
             "nostr_connected_relays": sorted(nostr_loop.connected_relays),
@@ -2337,7 +2258,7 @@ def create_node_app(
             )
         except (ValueError, PermissionError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return paired.model_dump()
+        return {**paired.model_dump(), "fingerprint": network.fingerprint(paired.token or "")}
 
     @app.post("/api/pair/revoke/{phone_device_id}")
     def api_pair_revoke(phone_device_id: str, request: Request) -> dict[str, Any]:
@@ -2403,7 +2324,7 @@ def create_node_app(
     self_direct = (
         [u.rstrip("/") for u in direct_endpoints if u.strip()]
         if direct_endpoints
-        else [f"http://{detect_lan_ip()}:{bind_port}"]
+        else [f"https://{detect_lan_ip()}:{bind_port}"]
     )
     self_peer_record = create_signed_peer_record(
         keypair=node_kp,
@@ -2507,7 +2428,7 @@ def create_node_app(
 
         lane: TrafficLane
         is_loopback = src_ip in {"127.0.0.1", "::1", "testclient"}
-        if (phone_tok and pairing.verify_token(phone_tok) is not None) or (
+        if (phone_tok and not hdr_peer and pairing.verify_token(phone_tok) is not None) or (
             hdr_lane == "owner_phone" and is_loopback
         ):
             lane = "owner_phone"
@@ -3058,9 +2979,7 @@ def create_node_app(
         gate.require(db, action, "pool/" + action, {actor: person.public}, terms)
 
     @app.post("/api/pool/devices/enroll")
-    def api_pool_enroll_device(
-        req: PoolDeviceEnrollRequest, request: Request
-    ) -> dict[str, Any]:
+    def api_pool_enroll_device(req: PoolDeviceEnrollRequest, request: Request) -> dict[str, Any]:
         _require_control_auth(request, "node:control")
         rec = pool_scheduler.enroll_device(
             admission=(
@@ -3120,9 +3039,7 @@ def create_node_app(
         }
 
     @app.post("/api/pool/evidence")
-    def api_pool_add_evidence(
-        req: PoolEvidenceCreateRequest, request: Request
-    ) -> dict[str, Any]:
+    def api_pool_add_evidence(req: PoolEvidenceCreateRequest, request: Request) -> dict[str, Any]:
         _require_control_auth(request, "p2p:sync")
         expires_dt: datetime | None = None
         if req.expires_at is not None:
@@ -3318,6 +3235,14 @@ def create_node_app(
             "promotion_count": base.promotion_count,
         }
 
+    commands.network_views = {
+        "learning": lambda: {
+            "baseline": api_release_baseline(),
+            "decisions": api_research_decisions(5),
+        },
+        "model": api_ask_status,
+    }
+
     @app.get("/api/release/proposals")
     def api_release_proposals() -> list[dict[str, Any]]:
         return [
@@ -3366,9 +3291,7 @@ def create_node_app(
         return res.model_dump()
 
     @app.post("/api/release/rollback")
-    def api_release_rollback(
-        req: ReleaseRollbackRequest, request: Request
-    ) -> dict[str, Any]:
+    def api_release_rollback(req: ReleaseRollbackRequest, request: Request) -> dict[str, Any]:
         _require_control_auth(request, "node:control")
         try:
             base = release_controller.rollback(
@@ -3395,7 +3318,7 @@ def create_node_app(
 
     def _member_kp(member_id: str) -> Ed25519KeyPair:
         if not isolated_fixture:
-            raise HTTPException(status_code=403,detail="No server-generated member keys")
+            raise HTTPException(status_code=403, detail="No server-generated member keys")
         if member_id not in member_keypairs:
             member_keypairs[member_id] = Ed25519KeyPair(key_id=member_id)
         return member_keypairs[member_id]
@@ -3412,9 +3335,7 @@ def create_node_app(
         return [o.model_dump() for o in catalog_engine.list_catalog(member_id=member_id)]
 
     @app.post("/api/catalog/offers")
-    def api_catalog_publish(
-        req: CatalogOfferCreateRequest, request: Request
-    ) -> dict[str, Any]:
+    def api_catalog_publish(req: CatalogOfferCreateRequest, request: Request) -> dict[str, Any]:
         _require_control_auth(request, "node:control")
         try:
             view = catalog_engine.publish_offer(
@@ -3439,9 +3360,7 @@ def create_node_app(
         return catalog_engine.seed_town_demo()
 
     @app.post("/api/negotiations")
-    def api_negotiation_start(
-        req: NegotiationStartRequest, request: Request
-    ) -> dict[str, Any]:
+    def api_negotiation_start(req: NegotiationStartRequest, request: Request) -> dict[str, Any]:
         _require_control_auth(request, "node:control")
         try:
             view = catalog_engine.start_negotiation(
@@ -3723,9 +3642,7 @@ def create_node_app(
             ]
 
     @app.post("/api/exclusions")
-    def api_record_exclusion(
-        req: ProvenExclusionCreateRequest, request: Request
-    ) -> dict[str, Any]:
+    def api_record_exclusion(req: ProvenExclusionCreateRequest, request: Request) -> dict[str, Any]:
         _require_control_auth(request, "node:control")
         # Legacy origin labels are hints. Proof comes from the signed journal.
         if len(set(req.corroborating_origins)) < 2:

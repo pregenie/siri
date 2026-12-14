@@ -23,6 +23,7 @@ from siri.crypto_gate.primitives import (
 )
 from siri.crypto_gate.schema import TrustProfile, TruthObservation
 from siri.node.artifacts import ArtifactIntegrityError, pull_verified_artifact_from_peers
+from siri.node.rehearsal import paired_client
 from siri.node.security_guard import DualGateMeshGuard, run_security_audit_and_benchmark
 from siri.node.server import create_node_app
 from siri.provenance import utc_now
@@ -111,7 +112,7 @@ def test_live_dual_gate_mesh_guard_http_endpoints_and_plain_english_receipts(
     kp = Ed25519KeyPair(key_id="peer-newcomer", pq_keypair=MerkleWOTSKeyPair(tree_height=3))
     env = kp.sign_payload({"action": "accept_checkpoint", "step": 60})
 
-    with TestClient(node_app) as client:
+    with paired_client(node_app) as client:
         # A requester cannot certify itself by supplying its own witnesses.
         ok_resp = client.post(
             "/api/p2p/security/evaluate",

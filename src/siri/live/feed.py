@@ -131,7 +131,10 @@ def main() -> None:
         parser.error("Values require --source and --unit.")
     try:
         room = TypeAdapter(Name).validate_python(args.room)
-        with httpx.Client(trust_env=False, timeout=10) as client:
+        from siri.node.network import session_hooks
+
+        origin = f"http://127.0.0.1:{args.port}"
+        with httpx.Client(trust_env=False, timeout=10, event_hooks=session_hooks(origin)) as client:
             for item in inputs(args):
                 endpoint = "media" if args.format == "media" else "events"
                 response = client.post(

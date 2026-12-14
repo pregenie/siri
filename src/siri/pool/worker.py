@@ -129,10 +129,17 @@ class PoolCoordinatorClient:
         headers: dict[str, str] = {}
         if auth_token:
             headers["X-SIRI-Phone-Token"] = auth_token
-        self._client: _HttpClientLike = client or httpx.Client(
-            base_url=self.coordinator_url,
-            headers=headers,
-            timeout=timeout_s,
+        from siri.node.network import in_process
+
+        self._client: _HttpClientLike = (
+            in_process(client)
+            if client is not None
+            else httpx.Client(
+                base_url=self.coordinator_url,
+                trust_env=False,
+                headers=headers,
+                timeout=timeout_s,
+            )
         )
         self.total_bytes_sent: int = 0
         self.total_bytes_received: int = 0
@@ -142,6 +149,10 @@ class PoolCoordinatorClient:
             self._client.close()
 
     def _headers(self) -> dict[str, str]:
+        from siri.node.network import external_session
+
+        if self._owns_client:
+            return external_session(self.coordinator_url, token=self.auth_token or "")
         if self.auth_token:
             return {"X-SIRI-Phone-Token": self.auth_token}
         return {}
@@ -416,9 +427,7 @@ class PoolCoordinatorClient:
         data = self._request_json("POST", f"/api/pool/workers/{device_id}/poll", payload=body)
         return WorkerPollResponse.model_validate(data)
 
-    def start_unit(
-        self, *, unit_id: str, device_id: str, lease_generation: int
-    ) -> dict[str, Any]:
+    def start_unit(self, *, unit_id: str, device_id: str, lease_generation: int) -> dict[str, Any]:
         res = self._request_json(
             "POST",
             f"/api/pool/units/{unit_id}/start",
@@ -592,9 +601,7 @@ class PoolWorker:
         if condition_probe is None:
             from siri.node.daemon import probe_live_host_conditions
 
-            self.condition_probe: Callable[[], DeviceConditionSnapshot] = (
-                probe_live_host_conditions
-            )
+            self.condition_probe: Callable[[], DeviceConditionSnapshot] = probe_live_host_conditions
         else:
             self.condition_probe = condition_probe
 
@@ -699,9 +706,7 @@ class PoolWorker:
             self._withdraw_event.set()
 
         wait_limit = (
-            timeout_s
-            if timeout_s is not None
-            else self.config.policy.max_stop_delay_ms / 1000.0
+            timeout_s if timeout_s is not None else self.config.policy.max_stop_delay_ms / 1000.0
         )
         self._unit_idle_event.wait(timeout=max(0.05, wait_limit))
         stop_delay_ms = round((time.monotonic() - t0) * 1000.0, 3)
@@ -721,9 +726,7 @@ class PoolWorker:
             reason=reason,
         )
 
-    def _can_locally_start_unit(
-        self, unit: PoolUnitView, snap: DeviceConditionSnapshot
-    ) -> bool:
+    def _can_locally_start_unit(self, unit: PoolUnitView, snap: DeviceConditionSnapshot) -> bool:
         if self._withdrawn or self._paused:
             return False
         if unit.workload_class not in self.config.policy.allowed_workload_classes:

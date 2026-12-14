@@ -19,6 +19,7 @@ from pathlib import Path
 import httpx
 from pydantic import BaseModel, Field
 
+from siri.node.network import in_process, session_hooks
 from siri.node.p2p import SyncHttpClient
 from siri.release.bundle import ArtifactTreeManifest, compute_artifact_tree_sha256
 
@@ -154,9 +155,11 @@ def pull_verified_artifact_from_peers(
 
         owned = client_factory is None
         client: SyncHttpClient = (
-            client_factory(peer)
+            in_process(client_factory(peer))
             if client_factory is not None
-            else httpx.Client(base_url=peer, timeout=timeout_s)
+            else httpx.Client(
+                trust_env=False, event_hooks=session_hooks(peer), base_url=peer, timeout=timeout_s
+            )
         )
         try:
             m_resp = client.get(f"/api/p2p/artifacts/{expected_tree_sha256}/manifest")

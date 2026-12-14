@@ -12,6 +12,7 @@ from siri.exchange.signed_commitments import (
     SignedCommitmentStore,
     SignedExchangeRecord,
 )
+from siri.node.network import in_process, session_hooks
 
 
 class SyncHttpClient(Protocol):
@@ -45,7 +46,11 @@ def pull_and_sync_from_peer(
     url = f"{base}/api/p2p/records"
     params = {"participant_id": participant_id} if participant_id else None
     owned = http_client is None
-    client: SyncHttpClient = http_client or httpx.Client(timeout=timeout_s)
+    client: SyncHttpClient = (
+        in_process(http_client)
+        if http_client is not None
+        else httpx.Client(trust_env=False, event_hooks=session_hooks(base), timeout=timeout_s)
+    )
     try:
         resp = client.get(url, params=params)
         resp.raise_for_status()
@@ -78,11 +83,14 @@ def push_records_to_peer(
     base = peer_url.rstrip("/")
     url = f"{base}/api/p2p/sync"
     records = [
-        r.model_dump(mode="json")
-        for r in local_store.export_records(participant_id=participant_id)
+        r.model_dump(mode="json") for r in local_store.export_records(participant_id=participant_id)
     ]
     owned = http_client is None
-    client: SyncHttpClient = http_client or httpx.Client(timeout=timeout_s)
+    client: SyncHttpClient = (
+        in_process(http_client)
+        if http_client is not None
+        else httpx.Client(trust_env=False, event_hooks=session_hooks(base), timeout=timeout_s)
+    )
     try:
         resp = client.post(url, json={"records": records})
         resp.raise_for_status()

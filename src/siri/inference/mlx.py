@@ -83,6 +83,14 @@ class MLXBackend(InferenceBackend):
         load_kwargs: dict[str, Any] = {}
         if resolved_adapter:
             load_kwargs["adapter_path"] = resolved_adapter
+        if resolved_adapter and not Path(resolved_adapter).is_dir():
+            raise ValueError("A local adapter directory is required.")
+        if not Path(resolved_base).is_dir():
+            hub = importlib.import_module("huggingface_hub")
+            config = hub.try_to_load_from_cache(resolved_base, "config.json")
+            if not isinstance(config, str):
+                raise ValueError("Import verified model files before loading.")
+            resolved_base = str(Path(config).parent)
         loaded = mlx_lm.load(resolved_base, **load_kwargs)
         model, tokenizer = loaded[0], loaded[1]
         self._cache[key] = (model, tokenizer)

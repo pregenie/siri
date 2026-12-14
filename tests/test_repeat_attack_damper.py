@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from siri.cli import app
@@ -19,6 +18,7 @@ from siri.node.rate_guard import (
     solve_micro_puzzle,
     verify_micro_puzzle,
 )
+from siri.node.rehearsal import paired_client
 from siri.node.server import create_node_app
 
 
@@ -108,11 +108,9 @@ def test_live_http_middleware_auto_mutes_repeat_attacker_while_honest_peers_succ
     )
     node_app.state.peer_book.upsert_peer(trusted_rec)
 
-    attacker_kp = Ed25519KeyPair(
-        key_id="attacker-x", pq_keypair=MerkleWOTSKeyPair(tree_height=3)
-    )
+    attacker_kp = Ed25519KeyPair(key_id="attacker-x", pq_keypair=MerkleWOTSKeyPair(tree_height=3))
 
-    with TestClient(node_app) as client:
+    with paired_client(node_app) as client:
         # Attacker sends 2 bad requests (blocked by DualGateMeshGuard -> auto-strikes Layer 0)
         for idx in range(2):
             env = attacker_kp.sign_payload({"attempt": idx})

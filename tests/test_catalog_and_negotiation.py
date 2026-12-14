@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 from credit_cases import Town
-from fastapi.testclient import TestClient
 
 from siri.crypto_gate.exclusion import ProvenExclusionRegistry
 from siri.crypto_gate.schema import TruthObservation
 from siri.exchange.catalog import check_negotiation_fsm_spec
+from siri.node.rehearsal import paired_client
 from siri.node.server import create_node_app
 
 
@@ -27,7 +27,7 @@ def test_member_value_dashboard_catalog_guided_negotiation_and_exclusions(
     db_url = f"sqlite:///{tmp_path / 'catalog_neg.db'}"
     web_app = create_node_app(isolated_fixture=True, database_url=db_url)
 
-    with TestClient(web_app) as client:
+    with paired_client(web_app) as client:
         # 1. Clean 4-tab plain-language PWA HTML check
         html = client.get("/classic.html").text
         assert "My Value" in html

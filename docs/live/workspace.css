@@ -2340,3 +2340,66 @@ code,
 .answerActions[hidden] {
   display: none;
 }
+
+/* Local monitoring and source review */
+.startRow, .systemBar, .condition .end, .watch .end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.startRow { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--border); }
+.startRow > .item { flex: 1 1 220px; min-width: 0; }
+.startRow > .quiet { margin-left: auto; }
+.systemBar .action { white-space: normal; overflow-wrap: anywhere; border-radius: 22px; }
+.systemBar .chosen { background: var(--tint); color: var(--mint); border-color: var(--mint); }
+.condition {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--mint);
+  background: var(--pane);
+  padding: 16px;
+  border-radius: 12px;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.condition span, .condition .muted { color: var(--second); font-size: .9rem; }
+.condition .end, .watch .end { justify-content: flex-start; }
+.watch .action, .watch .sens, .condition strong, .watch .num { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+.watch .sens > span { width: 100%; min-width: 0; gap: 6px; }
+.watch .sens small { overflow-wrap: anywhere; }
+.memory { margin: 10px 12px; }
+#previewAnswer { white-space: pre-wrap; overflow-wrap: anywhere; }
+#evidenceReview summary, .dialogbody details summary { color: var(--mint); cursor: pointer; padding-block: 8px; }
+.dialogbody details { min-width: 0; }
+#readingHistory { overflow-x: auto; }
+@media(max-width: 520px) {
+  .startRow { flex-wrap: nowrap; padding-right: 0; gap: 2px; }
+  .startRow .item .tag { display: none; }
+  .startRow .item .clip, .startRow .item small { white-space: normal; overflow-wrap: anywhere; }
+  .startRow .quiet { padding-inline: 8px; font-size: .82rem; }
+  .watch .grid2 { grid-template-columns: minmax(0,1fr); }
+  .watch .end .action { flex: 1 1 auto; }
+  .condition { padding: 12px; }
+}
+
+.systemCompact { display: none; }
+#analysisQuestion { width: 100%; resize: vertical; }
+@media (max-width: 600px) {
+  .watch .systemBar { display: none; }
+  .watch .systemCompact { display: flex; }
+  .systemCompact select {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 44px;
+    border-radius: 12px;
+    padding: 0 12px;
+    background: var(--pane);
+    color: inherit;
+    border: 1px solid var(--border);
+    font-size: 1rem;
+  }
+  .systemCompact .ico { flex: none; width: 44px; height: 44px; }
+  .watch #readings { display: flex; flex-direction: column; }
+  .watch #readings > .grid2 { order: -1; margin-top: 0; }
+  .watch .condition { gap: 8px; }
+}

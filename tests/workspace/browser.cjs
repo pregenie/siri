@@ -248,15 +248,20 @@ async function suite(engine, opts) {
       await click("dismiss");
       await click("sensors");
       await click("define:manual");
+      await fill("system", "Test system");
       await fill("sample", "7.8");
       await submit();
       await click("sensor:0");
       await click("history:0");
       await click("sync:0");
-      await p
-        .getByText(/"accepted": 1/)
-        .first()
-        .waitFor();
+      await p.getByText(/needs current independent verification/).waitFor();
+      await require("./verify.cjs")(p);
+      await click("sync:0");
+      await p.getByText("accepted", { exact: true }).first().waitFor();
+      assert.equal(
+        await p.getByText("accepted", { exact: true }).first().locator("xpath=../b").innerText(),
+        "1",
+      );
       await click("dismiss");
       await click("view:monitor");
       await click("panel");
@@ -264,10 +269,11 @@ async function suite(engine, opts) {
       await click("submitPanel");
       await fill("secret", pass);
       await submit();
-      await p
-        .getByText(/"usable": 1/)
-        .first()
-        .waitFor();
+      await p.getByText("usable", { exact: true }).first().waitFor();
+      assert.equal(
+        await p.getByText("usable", { exact: true }).first().locator("xpath=../b").innerText(),
+        "1",
+      );
       await click("dismiss");
       await p.waitForFunction(() => !!navigator.serviceWorker.controller);
       if (engine === chromium) {
@@ -300,7 +306,7 @@ async function suite(engine, opts) {
         await click("dismiss");
         await click("new");
         await click("models");
-        await click("pack");
+        await click("installAI");
         await p.setInputFiles(
           "#modelPack",
           (await fs.readdir(pack)).map((x) => path.join(pack, x)),

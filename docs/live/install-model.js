@@ -15,6 +15,15 @@ function check(ok, message) {
   if (!ok) throw Error(message);
 }
 
+let nextRequest = 0;
+const pending = new Map();
+function authorize(url) {
+  return new Promise((resolve) => {
+    const request = ++nextRequest;
+    pending.set(request, resolve);
+    self.postMessage({ provider: new URL(url).origin, request });
+  });
+}
 async function copyPart(file, bytes, start, end, allowFull) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const request = new AbortController();
@@ -22,7 +31,9 @@ async function copyPart(file, bytes, start, end, allowFull) {
     let timer = setTimeout(stop, 45000);
     let copied = 0;
     try {
+      await authorize(file.url);
       const response = await fetch(file.url, {
+        redirect: "error",
         signal: request.signal,
         credentials: "omit",
         referrerPolicy: "no-referrer",
@@ -97,8 +108,7 @@ async function install() {
     report("Verifying", true);
     const digest = await crypto.subtle.digest("SHA-256", bytes);
     check(
-      Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("") ===
-        file.sha256,
+      Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("") === file.sha256,
       "Model verification failed. The unverified file was discarded.",
     );
     const type = name.endsWith("js")
@@ -116,8 +126,12 @@ async function install() {
   }
   self.postMessage({ done: true });
 }
-self.onmessage = () => {
-  self.onmessage = null;
+self.onmessage = ({ data }) => {
+  if (data !== "start") return;
+  self.onmessage = ({ data }) => {
+    pending.get(data.verified)?.();
+    pending.delete(data.verified);
+  };
   install().catch((e) =>
     self.postMessage({
       error:

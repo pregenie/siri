@@ -6,8 +6,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from fastapi.testclient import TestClient
-
+from siri.node.rehearsal import paired_client
 from siri.node.schema import DeviceConditionSnapshot
 from siri.node.server import create_node_app
 from siri.pool.schema import StandingPolicy, UnitSpec, VerificationDecision
@@ -141,9 +140,7 @@ def _run_deterministic_workload(
                     now=t,
                 )
 
-        if include_verifier_wait and all(
-            u.state == "Submitted" for u in sched.list_units(job_id)
-        ):
+        if include_verifier_wait and all(u.state == "Submitted" for u in sched.list_units(job_id)):
             t = t + timedelta(seconds=15)
             sched.enroll_device(
                 device_id="verifier-indep",
@@ -390,7 +387,7 @@ def test_http_telemetry_endpoints_end_to_end(tmp_path: Path) -> None:
     """Fetch per-job telemetry and quarter-end summary over HTTP via PoolCoordinatorClient."""
     db_url = f"sqlite:///{tmp_path / 'tel_http.db'}"
     app = create_node_app(database_url=db_url)
-    client = PoolCoordinatorClient(coordinator_url="http://testserver", client=TestClient(app))
+    client = PoolCoordinatorClient(coordinator_url="http://testserver", client=paired_client(app))
 
     client.submit_job(
         job_id="job-http-tel",
@@ -413,7 +410,9 @@ def test_http_telemetry_endpoints_end_to_end(tmp_path: Path) -> None:
             offered_memory_gb=8.0,
             can_verify=False,
         ),
-        client=PoolCoordinatorClient(coordinator_url="http://testserver", client=TestClient(app)),
+        client=PoolCoordinatorClient(
+            coordinator_url="http://testserver", client=paired_client(app)
+        ),
         unit_executor=lambda u, ctx: {"ans": "ok"},
         condition_probe=healthy,
     )
@@ -426,7 +425,9 @@ def test_http_telemetry_endpoints_end_to_end(tmp_path: Path) -> None:
             max_concurrent_units=0,
             can_verify=True,
         ),
-        client=PoolCoordinatorClient(coordinator_url="http://testserver", client=TestClient(app)),
+        client=PoolCoordinatorClient(
+            coordinator_url="http://testserver", client=paired_client(app)
+        ),
         unit_verifier=lambda u: VerificationDecision(
             accepted=True, observed_payload=u.submitted_result
         ),

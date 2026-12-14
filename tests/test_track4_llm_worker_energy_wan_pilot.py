@@ -8,8 +8,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
-from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from siri.cli import app
@@ -21,6 +21,8 @@ from siri.inference.base import (
     InferenceStats,
 )
 from siri.inference.mock import MockBackend
+from siri.node.rehearsal import LockedTestClient as _LockedHttpClient
+from siri.node.rehearsal import paired_client
 from siri.node.schema import DeviceConditionSnapshot
 from siri.node.server import create_node_app
 from siri.pool.energy import (
@@ -33,7 +35,7 @@ from siri.pool.energy import (
     create_energy_probe,
 )
 from siri.pool.llm_executor import make_llm_claim_executor, make_llm_claim_verifier
-from siri.pool.pilot_runner import _LockedHttpClient, run_two_owner_http_pilot
+from siri.pool.pilot_runner import run_two_owner_http_pilot
 from siri.pool.schema import StandingPolicy, UnitSpec
 from siri.pool.telemetry import compute_job_telemetry
 from siri.pool.wan_pilot import run_remote_wan_pilot
@@ -41,23 +43,13 @@ from siri.pool.worker import PoolCoordinatorClient, PoolWorker, WorkerConfig
 from siri.provenance import sha256_bytes
 
 
-class _FakeSmartPlugHttpClient:
-    def __init__(self, responses: list[dict[str, Any]]) -> None:
-        self._responses = list(responses)
-        self._idx = 0
+def _fixture_meter(responses: list[dict[str, Any]]) -> httpx.Client:
+    samples = iter(responses)
 
-    def get(self, url: str, **kwargs: Any) -> Any:
-        payload = self._responses[min(self._idx, len(self._responses) - 1)]
-        self._idx += 1
+    def meter(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=next(samples, responses[-1]))
 
-        class _Resp:
-            status_code = 200
-
-            @staticmethod
-            def json() -> dict[str, Any]:
-                return payload
-
-        return _Resp()
+    return httpx.Client(transport=httpx.MockTransport(meter))
 
 
 class _FabricatingBackend(InferenceBackend):
@@ -148,7 +140,7 @@ def test_energy_probes_all_hardware_formats_and_honest_unknown(tmp_path: Path) -
     # 4. Smart-plug HTTP: Shelly Gen2 cumulative Wh + Tasmota instantaneous power
     shelly = SmartPlugHttpEnergyProbe(
         url="http://plug.local/rpc/Switch.GetStatus",
-        client=_FakeSmartPlugHttpClient(
+        client=_fixture_meter(
             [
                 {"apower": 35.0, "aenergy": {"total": 100.0}},
                 {"apower": 35.0, "aenergy": {"total": 100.25}},
@@ -161,7 +153,7 @@ def test_energy_probes_all_hardware_formats_and_honest_unknown(tmp_path: Path) -
 
     tasmota = SmartPlugHttpEnergyProbe(
         url="http://tasmota.local/cm?cmnd=Status%208",
-        client=_FakeSmartPlugHttpClient(
+        client=_fixture_meter(
             [
                 {"StatusSNS": {"ENERGY": {"Power": 40.0, "Total": 1.0}}},
                 {"StatusSNS": {"ENERGY": {"Power": 44.0, "Total": 1.0}}},
@@ -198,7 +190,7 @@ def test_live_llm_pool_worker_reproduction_anti_fabrication_and_energy_aggregati
     db_url = f"sqlite:///{tmp_path / 'llm_pool.db'}"
     node_app = create_node_app(database_url=db_url, require_pairing_for_remote=False)
 
-    with TestClient(node_app) as tc:
+    with paired_client(node_app) as tc:
         coord = PoolCoordinatorClient(coordinator_url="http://testserver", client=tc)
         unit_spec = UnitSpec(
             unit_id="claim-live-1",
@@ -334,7 +326,7 @@ def test_remote_wan_pilot_harness_signed_telemetry_and_manifest(
     db_url = f"sqlite:///{tmp_path / 'wan_pilot.db'}"
     node_app = create_node_app(database_url=db_url, require_pairing_for_remote=False)
 
-    with TestClient(node_app) as tc:
+    with paired_client(node_app) as tc:
         locked = _LockedHttpClient(tc)
         stop_workers = threading.Event()
 

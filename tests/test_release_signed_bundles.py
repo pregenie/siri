@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from fastapi.testclient import TestClient
 
 from siri.crypto_gate.primitives import Ed25519KeyPair
+from siri.node.rehearsal import paired_client
 from siri.node.server import create_node_app
 from siri.release.bundle import (
     BundleIntegrityViolation,
@@ -117,7 +117,7 @@ def test_cross_owner_signed_lora_bundle_http_import_auto_evolve_and_rollback(
 
     # Partial import on Owner 1 stays at Evaluated (MUST NOT promote without reproduction!)
     app = create_node_app(database_url=f"sqlite:///{tmp_path / 'release_node.db'}")
-    with TestClient(app) as tc:
+    with paired_client(app) as tc:
         imp_partial = tc.post(
             "/api/release/bundles/import",
             json={"bundle": loaded_eval.model_dump(), "auto_evolve": True},
@@ -179,8 +179,7 @@ def test_cross_owner_signed_lora_bundle_http_import_auto_evolve_and_rollback(
         # Replay endpoint & baseline endpoint reflect promoted state
         assert tc.get("/api/release/proposals/rel-mlx-001/replay").json()["consistent"] is True
         assert (
-            tc.get("/api/release/baseline").json()["current_version"]
-            == "gemma4-e2b-claim-lora-v1"
+            tc.get("/api/release/baseline").json()["current_version"] == "gemma4-e2b-claim-lora-v1"
         )
 
         # One-step local rollback restores prior baseline
@@ -268,7 +267,7 @@ def test_sybil_key_reuse_tampering_and_fabrication_are_mechanically_blocked(
     assert "verifier:invalid_ed25519_signature" in v_tampered.errors
 
     app = create_node_app(database_url=f"sqlite:///{tmp_path / 'sec_node.db'}")
-    with TestClient(app) as tc:
+    with paired_client(app) as tc:
         r_bad = tc.post(
             "/api/release/bundles/import",
             json={"bundle": tampered_bundle.model_dump(), "auto_evolve": True},
@@ -295,9 +294,7 @@ def test_sybil_key_reuse_tampering_and_fabrication_are_mechanically_blocked(
     b_fab = attach_signed_evaluation(
         b_fab,
         verifier_keypair=kp_ver2,
-        report=good_ev.model_copy(
-            update={"reporter_id": kp_ver2.key_id, "fabrication_count": 1}
-        ),
+        report=good_ev.model_copy(update={"reporter_id": kp_ver2.key_id, "fabrication_count": 1}),
     )
     ctrl = ReleaseController(f"sqlite:///{tmp_path / 'fab.db'}")
     res_fab = import_verified_bundle_into_controller(ctrl, b_fab, auto_evolve=True)

@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from siri.node.rehearsal import paired_client, witness_pairing
 from siri.node.schema import DeviceConditionSnapshot
 from siri.node.server import create_node_app
 from siri.pool.schema import StandingPolicy, UnitSpec, VerificationDecision
@@ -35,7 +36,7 @@ def _healthy_conditions(ram_gb: float = 16.0) -> DeviceConditionSnapshot:
 
 
 def _make_client(app: Any, auth_token: str | None = None) -> PoolCoordinatorClient:
-    http_client = TestClient(app)
+    http_client = paired_client(app)
     return PoolCoordinatorClient(
         coordinator_url="http://testserver",
         auth_token=auth_token,
@@ -411,7 +412,7 @@ def test_lease_renewal_and_cancellation_and_remote_pairing_auth(tmp_path: Path) 
 
     # HTTP cancellation & remote pairing enforcement
     app = create_node_app(database_url=db_url, require_pairing_for_remote=True)
-    tc = TestClient(app)
+    tc = paired_client(app)
 
     # Non-requester cancel rejected with 403 on loopback
     resp_bad = tc.post(
@@ -421,7 +422,7 @@ def test_lease_renewal_and_cancellation_and_remote_pairing_auth(tmp_path: Path) 
     assert resp_bad.status_code == 403
 
     # Remote request without token rejected with 401
-    resp_unauth = tc.post(
+    resp_unauth = TestClient(app).post(
         "/api/pool/jobs/job-lease/cancel",
         json={"requester_id": "req-1", "reason": "done"},
         headers={"X-SIRI-Remote-Client": "1"},
@@ -438,10 +439,12 @@ def test_lease_renewal_and_cancellation_and_remote_pairing_auth(tmp_path: Path) 
             "phone_label": "Owner Phone",
         },
     ).json()
+    witness_pairing(app, pair_claim)
     token = pair_claim["token"]
 
     remote_client = TestClient(
         app,
+        base_url="https://testserver",
         headers={"X-SIRI-Remote-Client": "1", "X-SIRI-Phone-Token": token},
     )
     pool_remote = PoolCoordinatorClient(

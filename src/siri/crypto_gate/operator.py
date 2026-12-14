@@ -288,3 +288,23 @@ def exclude(
         )
         raise typer.Exit(2) from exc
     typer.echo(result.model_dump_json())
+
+
+@app.command("connection")
+def connection(actor: str, channel: str, endpoint: str, credential: str) -> None:
+    """Review a destination and credential fingerprint, then admit on independent proof."""
+    from siri.node.network import admit, connection_terms
+
+    if len(credential) != 64 or any(c not in "0123456789abcdef" for c in credential):
+        raise typer.BadParameter("Use a lowercase SHA-256 or device public key, never a token.")
+    terms = connection_terms(channel, endpoint, credential)
+    with create_session_factory(get_settings().resolved_database_url()).begin() as db:
+        gate.serialize(db)
+        try:
+            admit(db, actor, terms)
+        except law.Held as exc:
+            if exc.intent:
+                typer.echo(json.dumps(exc.intent))
+            typer.echo(exc.reason, err=True)
+            raise typer.Exit(1) from exc
+    typer.echo("Connection admitted. Revalidation is required on each use.")

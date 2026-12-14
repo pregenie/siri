@@ -81,6 +81,8 @@ def call(client: httpx.Client, m: Market, member: str, op: str, **args: Any) -> 
 def test_two_process_partition_and_reconnect(tmp_path: Path) -> None:
     seller = Market(tmp_path / "seller")
     town = Market(tmp_path / "peer")
+    seller.admit_devices()
+    town.admit_devices()
     secret = vault.seed()
     origin = tmp_path / "origin"
     trust = tmp_path / "pins"
@@ -110,8 +112,8 @@ def test_two_process_partition_and_reconnect(tmp_path: Path) -> None:
                 )
             )
             assert call(peer, town, "devon", "sync", **delta)["accepted"] == 1
-            assert peer.get("listings").json() == {"listings": [], "remote": []}
-            assert c.get("listings").json() == {"listings": [], "remote": []}
+            assert peer.get("listings").status_code == 401
+            assert c.get("listings").status_code == 401
         # Issuer has stopped. A matching local listing ID never makes a remote order local.
         found = call(peer, town, "devon", "market")
         assert found["remote"][0]["discovery_only"] and len(found["listings"]) == 1

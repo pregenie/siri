@@ -16,6 +16,8 @@ from siri.config import get_settings
 from siri.eval.dataset import load_benchmark
 from siri.inference.base import InferenceBackend
 from siri.inference.factory import create_backend
+from siri.node.rehearsal import LockedTestClient as _LockedHttpClient
+from siri.node.rehearsal import paired_client
 from siri.node.schema import DeviceConditionSnapshot
 from siri.node.server import create_node_app
 from siri.pool.energy import EnergyProbe, create_energy_probe
@@ -142,21 +144,6 @@ def _ready_conditions() -> DeviceConditionSnapshot:
     )
 
 
-class _LockedHttpClient:
-    """Thread-safe wrapper around Starlette TestClient for concurrent local HTTP workers."""
-
-    def __init__(self, inner: TestClient) -> None:
-        self._inner = inner
-        self._lock = threading.Lock()
-
-    def request(self, method: str, url: str, **kwargs: Any) -> Any:
-        with self._lock:
-            return self._inner.request(method, url, **kwargs)
-
-    def close(self) -> None:
-        return None
-
-
 def _run_http_pool_pass(
     *,
     client: TestClient,
@@ -259,12 +246,7 @@ def _run_http_pool_pass(
         nonlocal stop_delay_ms, requeued_units, withdrawn_triggered
         ticks = 0
         while not done_event.is_set() and time.monotonic() < deadline:
-            if (
-                inject_mid_run_withdrawal
-                and idx == 0
-                and ticks >= 2
-                and not withdrawn_triggered
-            ):
+            if inject_mid_run_withdrawal and idx == 0 and ticks >= 2 and not withdrawn_triggered:
                 with withdrawal_lock:
                     if not withdrawn_triggered:
                         withdrawn_triggered = True
@@ -293,8 +275,7 @@ def _run_http_pool_pass(
     try:
         with ThreadPoolExecutor(max_workers=worker_count + 1) as ex:
             futures = [
-                ex.submit(_run_compute_loop, w, idx)
-                for idx, w in enumerate(compute_workers)
+                ex.submit(_run_compute_loop, w, idx) for idx, w in enumerate(compute_workers)
             ]
             futures.append(ex.submit(_run_verifier_loop))
             for fut in futures:
@@ -346,9 +327,7 @@ def run_two_owner_http_pilot(
         out_dir = artifacts_dir / "pilot" / f"{suite}_{len(held_out.items)}"
         out_dir.mkdir(parents=True, exist_ok=True)
 
-    db_url = database_url or (
-        f"sqlite:///{(out_dir or Path('/tmp')) / 'two_owner_pilot.db'}"
-    )
+    db_url = database_url or (f"sqlite:///{(out_dir or Path('/tmp')) / 'two_owner_pilot.db'}")
     app = create_node_app(
         database_url=db_url,
         host_node_id="pilot-coordinator",
@@ -370,12 +349,8 @@ def run_two_owner_http_pilot(
             opts["adapter_path"] = str(adapter_path)
         if norm_backend == "mock":
             opts["profile"] = "specialized"
-        compute_backend = create_backend(
-            norm_backend, settings, base_url=base_url, options=opts
-        )
-        verifier_backend = create_backend(
-            norm_backend, settings, base_url=base_url, options=opts
-        )
+        compute_backend = create_backend(norm_backend, settings, base_url=base_url, options=opts)
+        verifier_backend = create_backend(norm_backend, settings, base_url=base_url, options=opts)
         proto_ref = protocol_path or Path("configs/protocols/claim_control.yaml")
         unit_executor = make_llm_claim_executor(
             compute_backend,
@@ -392,7 +367,7 @@ def run_two_owner_http_pilot(
     measurements_by_job: dict[str, ResourceMeasurements] = {}
 
     try:
-        with TestClient(app) as client:
+        with paired_client(app) as client:
             # Register independent workload-version evidence once (satisfies StandingPolicy gate)
             ev_resp = client.post(
                 "/api/pool/evidence",
@@ -408,9 +383,7 @@ def run_two_owner_http_pilot(
 
             for w_count in counts:
                 job_id = f"pilot-scale-{w_count}w-{utc_now().strftime('%H%M%S')}"
-                units = benchmark_to_pool_units(
-                    held_out, job_prefix=job_id, required_memory_gb=2.0
-                )
+                units = benchmark_to_pool_units(held_out, job_prefix=job_id, required_memory_gb=2.0)
                 units_payload = [u.model_dump() for u in units]
                 bytes_est = len(json.dumps(units_payload).encode())
 
@@ -458,9 +431,7 @@ def run_two_owner_http_pilot(
                 unit_verifier=unit_verifier,
                 energy_probe=resolved_probe,
             )
-            turn_meas = ResourceMeasurements(
-                bytes_sent=turn_bytes, bytes_received=turn_bytes // 4
-            )
+            turn_meas = ResourceMeasurements(bytes_sent=turn_bytes, bytes_received=turn_bytes // 4)
             measurements_by_job[turn_job_id] = turn_meas
             turnover_tele = compute_scheduler_job_telemetry(
                 scheduler, turn_job_id, measurements=turn_meas
@@ -502,8 +473,7 @@ def run_two_owner_http_pilot(
     if out_dir is not None:
         nl = chr(10)
         (out_dir / "pilot_report.json").write_text(
-            json.dumps({"created_at": utc_now().isoformat(), **report.model_dump()}, indent=2)
-            + nl,
+            json.dumps({"created_at": utc_now().isoformat(), **report.model_dump()}, indent=2) + nl,
             encoding="utf-8",
         )
         (out_dir / "scaling_report.md").write_text(scaling_md + nl, encoding="utf-8")

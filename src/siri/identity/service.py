@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import secrets
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -116,6 +117,7 @@ class Commands:
     def __init__(self, database_url: str, *, checkout: bool = False):
         self.factory = create_session_factory(database_url)
         self.checkout = checkout
+        self.network_views: dict[str, Callable[[], Data]] = {}
         self.trusted: set[tuple[str, str]] = set()
         from siri.identity.records import strict
 
@@ -149,7 +151,7 @@ class Commands:
                 )
             self.ledger = str(setting.data["ledger"])
 
-    def execute(self, request: Data) -> Data:
+    def execute(self, request: Data, *, via_node: bool = False) -> Data:
         fields(request, "chain", "proof")
         chain = request["chain"]
         state = authority(chain)
@@ -266,6 +268,13 @@ class Commands:
                     "unauthenticated",
                 )
                 assert active
+                if via_node and op != "lock":
+                    from siri.node.network import verify as verify_connection
+
+                    try:
+                        verify_connection(db, "workspace", self.ledger, device)
+                    except PermissionError as exc:
+                        raise Denied("This device needs current independent verification.") from exc
                 if prev:
                     require(
                         op in {"settle", "round", "delivery", "publish"},
@@ -298,6 +307,39 @@ class Commands:
 
         if op in OPS:
             return trade(db, p, op, args, self)
+        if op == "verify-provider":
+            import httpx
+
+            from siri.node.network import service_access
+
+            fields(args, "url")
+            p.scope("workspace.write")
+            require(
+                args["url"] in {"https://cdn.jsdelivr.net", "https://huggingface.co"},
+                "Unknown provider",
+            )
+            try:
+                service_access(args["url"])
+            except httpx.HTTPError as exc:
+                raise Denied("Provider is unverified") from exc
+            return {"verified": True}
+        if op == "node-chat":
+            from pydantic import TypeAdapter
+
+            from siri.live.schema import Name, Question
+
+            p.scope("inputs.send")
+            fields(args, "room", "item")
+            TypeAdapter(Name).validate_python(args["room"])
+            item = Question.model_validate(args["item"])
+            require(item.source == "workspace-chat", "Invalid chat source")
+            return args
+        if op == "network-view":
+            fields(args, "view")
+            name = args["view"]
+            require(isinstance(name, str) and name in self.network_views, "Unknown view")
+            p.scope("research.read" if name == "learning" else "inputs.send")
+            return self.network_views[name]()
         if op == "guide-status":
             from siri.identity.local_status import status
 
@@ -382,20 +424,9 @@ def install(app: FastAPI, commands: Commands) -> None:
         )
 
     @app.get("/api/v2/listings")
-    def listings(request: Request) -> JSONResponse:
-        from siri.exchange.discovery import discovery
-        from siri.exchange.workspace import visible
-
-        if not local_only(request):
-            return JSONResponse({"error": "unauthorized"}, 403)
-        with commands.factory() as db:
-            return JSONResponse(
-                {
-                    "listings": visible(db, commands.ledger, True),
-                    "remote": discovery(db, commands.ledger, commands.origins, True),
-                },
-                headers={"Cache-Control": "no-store"},
-            )
+    def listings() -> JSONResponse:
+        # Even public discovery needs a signed, current market.read session.
+        return JSONResponse({"error": "Use the signed market command."}, 401)
 
     @app.post("/api/v2/command")
     async def command(request: Request) -> JSONResponse:
@@ -420,7 +451,7 @@ def install(app: FastAPI, commands: Commands) -> None:
             return JSONResponse({"error": "invalid"}, 413)
         try:
             parsed = strict(await request.body())
-            result = await run_in_threadpool(commands.execute, parsed)
+            result = await run_in_threadpool(commands.execute, parsed, via_node=True)
             return JSONResponse(result, headers={"Cache-Control": "no-store"})
         except Denied as e:
             return JSONResponse(

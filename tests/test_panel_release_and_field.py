@@ -9,12 +9,12 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from siri.cli import app
 from siri.crypto_gate.primitives import Ed25519KeyPair
 from siri.inference.mock import MockBackend
+from siri.node.rehearsal import paired_client
 from siri.node.server import create_node_app
 from siri.pool.wan_pilot import run_remote_wan_pilot
 from siri.release.bundle import (
@@ -98,7 +98,7 @@ def test_v3_panel_signed_local_peer_replay_and_rollback(tmp_path: Path) -> None:
     ctrl = ReleaseController(f"sqlite:///{tmp_path / 'repro.db'}")
     node = create_node_app(database_url=f"sqlite:///{tmp_path / 'node.db'}", artifact_roots=[tree])
     out = tmp_path / "completed.json"
-    with TestClient(node) as client:
+    with paired_client(node) as client:
         result = reproduce_and_cosign_bundle(
             bundle=bundle,
             reproducer_keypair=Ed25519KeyPair(key_id="reproducer"),

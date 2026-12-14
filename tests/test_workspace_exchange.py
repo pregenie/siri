@@ -109,6 +109,14 @@ class Market:
                 proof={"temporary": True},
             )
 
+    def admit_devices(self) -> None:
+        from siri.node.network import admit, connection_terms
+
+        with self.c.factory.begin() as db:
+            for member, profile in self.users.items():
+                device = vault.key(profile["device"]).public_key_hex
+                admit(db, member, connection_terms("workspace", self.c.ledger, device))
+
     def run(self, user: str, op: str, **args: Any) -> Data:
         return self.c.execute(
             signed_request(self.users[user], self.c.ledger, op, args, sid=self.sessions[user])

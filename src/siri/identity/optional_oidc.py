@@ -150,9 +150,13 @@ def browser_sign_in(config: Data) -> Data:
 
     with HTTPServer(("127.0.0.1", redirect.port), Receiver) as server:
         server.timeout = 1
+        from siri.node.network import service_access
+
+        service_access(request.url())
         require(webbrowser.open(request.url()), "System browser unavailable")
         while not callbacks and time.monotonic() < request.deadline:
             server.handle_request()
     require(callbacks, "No callback", "unreachable")
+    service_access(config["token"])
     with httpx.Client(trust_env=False, timeout=15) as client:
         return request.resolve(callbacks[0], client)

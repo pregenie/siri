@@ -5,11 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 
 from siri.crypto_gate.primitives import Ed25519KeyPair
 from siri.exchange.signed_commitments import SignedCommitmentStore
 from siri.node.p2p import pull_and_sync_from_peer, push_records_to_peer
+from siri.node.rehearsal import paired_client
 from siri.node.server import create_node_app
 
 
@@ -65,7 +65,7 @@ def test_two_independent_nodes_http_p2p_sync_and_tamper_rejection(tmp_path: Path
     app_c = create_node_app(database_url=db_c)
 
     # Pull from Node A over HTTP into Node B -> CRDT merge combines both offline histories!
-    with TestClient(app_a) as client_a:
+    with paired_client(app_a) as client_a:
         res = pull_and_sync_from_peer(
             local_store=store_b,
             peer_url="http://testserver",
@@ -94,7 +94,7 @@ def test_two_independent_nodes_http_p2p_sync_and_tamper_rejection(tmp_path: Path
         assert all(r["commitment_id"] == "cnc-job-1" for r in alice_only["records"])
 
     # Push from Node B over HTTP into independent Node C
-    with TestClient(app_c) as client_c:
+    with paired_client(app_c) as client_c:
         pushed_c = push_records_to_peer(
             local_store=store_b,
             peer_url="http://testserver",
@@ -110,7 +110,7 @@ def test_two_independent_nodes_http_p2p_sync_and_tamper_rejection(tmp_path: Path
         assert bad.status_code == 400
 
     # Zero-worker phone job submission persists in WaitingForCapacity
-    with TestClient(app_b) as client_b:
+    with paired_client(app_b) as client_b:
         sub = client_b.post(
             "/api/pool/submit",
             json={

@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi.testclient import TestClient
-
 from siri.node.export_pwa import export_github_pages_pwa
+from siri.node.rehearsal import paired_client
 from siri.node.server import create_node_app
 
 
@@ -26,7 +25,7 @@ def test_ask_siri_rich_endpoint_and_security_research_ui(tmp_path: Path) -> None
         live_answer_rich_fn=_rich_fn,
         active_model_label="Qwen2.5-1.5B + siri-qwen25-15b-multi-suite-mlx-lora (MLX)",
     )
-    with TestClient(node_app) as client:
+    with paired_client(node_app) as client:
         st = client.get("/api/ask/status").json()
         assert st["live_model_wired"] is True
         assert "siri-qwen25-15b-multi-suite-mlx-lora" in st["active_model_label"]

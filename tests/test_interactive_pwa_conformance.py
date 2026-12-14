@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from siri.node.export_pwa import export_github_pages_pwa
+from siri.node.rehearsal import paired_client, witness_pairing
 from siri.node.server import create_node_app
 from siri.node.ui_conformance import (
     IndependentWorkspaceVerifier,
@@ -35,7 +36,7 @@ def test_independent_results_based_conformance_across_exchange_exclusion_and_rec
     )
     remote_headers = {"X-SIRI-Remote-Client": "192.168.1.77"}
 
-    with TestClient(web_app) as client:
+    with TestClient(web_app, base_url="https://testserver") as client:
         # Verify mobile PWA HTML includes all interactive cards & static GitHub Pages export works
         html = client.get("/classic.html").text
         assert "Equitable Exchange (Commitments, Receipts" in html
@@ -78,12 +79,14 @@ def test_independent_results_based_conformance_across_exchange_exclusion_and_rec
         )
 
         # Host issues pairing code -> phone pairs cleanly
-        code = client.post("/api/pair/create").json()["challenge_code"]
+        ch = paired_client(web_app).post("/api/pair/create").json()
+        code, code_id = ch["challenge_code"], ch["pairing_id"]
         token = client.post(
             "/api/pair/claim",
             headers=remote_headers,
             json={"challenge_code": code, "phone_device_id": "elena-iphone"},
         ).json()["token"]
+        witness_pairing(web_app, {"pairing_id": code_id, "token": token})
         phone_headers = {**remote_headers, "X-SIRI-Phone-Token": token}
 
         # 1. Opt in node via phone

@@ -437,7 +437,7 @@ const deviceRoom = (() => {
       },
     );
   }
-  // Download only the selected packs, with no cookies, referrer, room name or observations.
+  // Standalone operation has no trust journal. Import pinned files locally.
   async function installModels() {
     const progress = el("modelProgress");
     if (!navigator.serviceWorker || !window.caches || !window.Worker)
@@ -467,7 +467,7 @@ const deviceRoom = (() => {
         const size = list.reduce((total, [_, file]) => total + file.size, 0);
         ready[feature] = !size;
         const button = el("get-" + feature);
-        button.textContent = labels[feature] + (size ? " · " + Math.ceil(size / 1e6) + " MB" : " · Ready");
+        button.textContent = (size?"Import ":"")+labels[feature] + (size ? " · " + Math.ceil(size / 1e6) + " MB" : " · Ready");
         button.disabled = !size;
       }
       liveMedia.configure(ready, true);
@@ -475,29 +475,17 @@ const deviceRoom = (() => {
         ? "SmolLM2 135M · On device · Direct readings when matched"
         : "Direct evidence · Install AI answers for interpretation";
     }
-    async function download(task) {
+    async function importPack(task, files) {
       for (const f of features) el("get-" + f).disabled = true;
       try {
         const list = await missing(task);
         for (const [i, [name, file]] of list.entries()) {
           const label = labels[task] + " · file " + (i + 1) + " of " + list.length;
           progress.textContent = label;
-          const res = await fetch(file.url, { credentials: "omit", referrerPolicy: "no-referrer" });
-          if (!res.ok) throw Error("Download failed for " + name + ". Retry when connected.");
-          const bytes = new Uint8Array(file.size);
-          const reader = res.body.getReader();
-          let offset = 0;
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            if (offset + value.length > bytes.length) {
-              await reader.cancel();
-              throw Error("File exceeds expected size.");
-            }
-            bytes.set(value, offset);
-            offset += value.length;
-            progress.textContent = label + " · " + Math.round((offset * 100) / file.size) + "%";
-          }
+          const entry=files.find(f=>f.name===name.split("/").at(-1) && f.size===file.size);
+          if(!entry) throw Error("Select the file "+name+" with the expected size.");
+          const bytes=new Uint8Array(await entry.arrayBuffer());
+          const offset=bytes.length;
           const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
           if (
             offset !== file.size ||
@@ -530,7 +518,12 @@ const deviceRoom = (() => {
         await update();
       }
     }
-    for (const task of features) el("get-" + task).onclick = () => download(task);
+    for (const task of features) el("get-" + task).onclick = () => {
+      const input=document.createElement("input");
+      input.type="file";input.multiple=true;
+      input.onchange=()=>importPack(task,[...input.files]);
+      input.click();
+    };
     await update();
   }
 

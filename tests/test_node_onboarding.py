@@ -5,13 +5,13 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from siri.cli import app
 from siri.inference.mock import MockBackend
 from siri.node.installer import resolve_and_pull_ollama_model
 from siri.node.platforms import PlatformRegistry
+from siri.node.rehearsal import paired_client
 from siri.node.schema import (
     DeviceConditionSnapshot,
     ModelTierSpec,
@@ -306,7 +306,7 @@ def test_condition_gating_pause_withdraw_fastapi_and_cli(tmp_path: Path) -> None
 
     # FastAPI local node & mobile-ready Opt-In PWA endpoints
     web_app = create_node_app(database_url=db_url)
-    client = TestClient(web_app)
+    client = paired_client(web_app)
     assert client.get("/").status_code == 200
     fav = client.get("/favicon.ico")
     assert fav.status_code == 200 and fav.headers["content-type"] == "image/png"

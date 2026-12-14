@@ -5,12 +5,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from siri.cli import app
 from siri.eval.dataset import load_benchmark
 from siri.inference.mock import MockBackend
+from siri.node.rehearsal import paired_client
 from siri.node.server import create_node_app
 from siri.pool.schema import UnitSpec
 from siri.pool.state_machine import PoolScheduler
@@ -131,9 +131,7 @@ def test_autonomous_research_daemon_idle_gating_halfway_stop_and_auto_rollback(
         hardware_class="laptop",
         available=True,
         offered_memory_gb=8.0,
-        policy=StandingPolicy(
-            policy_version="p1", allowed_workload_classes=["public_truth_eval"]
-        ),
+        policy=StandingPolicy(policy_version="p1", allowed_workload_classes=["public_truth_eval"]),
     )
 
     # 1b. Idle pool tick with real runner allocates & stops early on decisive negative
@@ -195,7 +193,7 @@ def test_autonomous_research_daemon_idle_gating_halfway_stop_and_auto_rollback(
         enable_auto_research=True,
         research_poll_interval_s=60.0,
     )
-    with TestClient(node_app) as client:
+    with paired_client(node_app) as client:
         st = client.get("/api/research/status").json()
         assert st["running"] is True
         tick = client.post("/api/research/tick").json()

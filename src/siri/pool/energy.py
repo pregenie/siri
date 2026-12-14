@@ -353,10 +353,6 @@ def _extract_smart_plug_metrics(payload: Any) -> tuple[float | None, float | Non
     return None, None
 
 
-class _HttpGetClientLike(Protocol):
-    def get(self, url: str, **kwargs: Any) -> Any: ...
-
-
 class SmartPlugHttpEnergyProbe:
     """Polls a local HTTP smart-plug / inline watt-meter (Shelly, Tasmota, or generic JSON)."""
 
@@ -367,19 +363,24 @@ class SmartPlugHttpEnergyProbe:
         url: str,
         *,
         timeout_s: float = 2.0,
-        client: _HttpGetClientLike | None = None,
+        client: httpx.Client | None = None,
     ) -> None:
         self.url = url
         self.probe_name = f"smart_plug_http({url})"
         self._timeout_s = timeout_s
-        self._client = client
+        from siri.node.network import in_process
+
+        self._client = in_process(client) if client is not None else None
 
     def _poll(self) -> tuple[float | None, float | None]:
         try:
             if self._client is not None:
                 resp = self._client.get(self.url, timeout=self._timeout_s)
             else:
-                resp = httpx.get(self.url, timeout=self._timeout_s)
+                from siri.node.network import service_access
+
+                service_access(self.url)
+                resp = httpx.get(self.url, timeout=self._timeout_s, trust_env=False)
             if getattr(resp, "status_code", 500) >= 400:
                 return None, None
             return _extract_smart_plug_metrics(resp.json())

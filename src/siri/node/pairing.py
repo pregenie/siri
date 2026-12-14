@@ -21,7 +21,7 @@ from urllib.parse import urlencode
 
 import segno
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from siri.pool.evidence import as_utc
@@ -131,8 +131,8 @@ class PhonePairingManager:
         ]
         expires = ts + timedelta(seconds=ttl_seconds)
         resolved_ip = lan_ip or detect_lan_ip()
-        lan_base = f"http://{resolved_ip}:{port}"
-        lan_url = f"{lan_base}/?code={code}"
+        lan_base = f"https://{resolved_ip}:{port}"
+        lan_url = f"{lan_base}/#code={code}"
         relays = [r.rstrip("/") for r in (relay_urls or []) if r.strip()]
         n_relays = [r.strip() for r in (nostr_relays or []) if r.strip()]
 
@@ -160,7 +160,7 @@ class PhonePairingManager:
                     "relays": ",".join(relays),
                 }
             )
-            connect_url = f"{relays[0]}/?{q}"
+            connect_url = f"{relays[0]}/#{q}"
         else:
             connect_url = lan_url
 
@@ -215,7 +215,7 @@ class PhonePairingManager:
                 raise PermissionError(
                     f"Pairing code already consumed or inactive (state={rec.state})."
                 )
-            if as_utc(ts) > as_utc(rec.challenge_expires_at):
+            if as_utc(ts) >= as_utc(rec.challenge_expires_at):
                 rec.state = "Expired"
                 session.commit()
                 raise PermissionError("Pairing code has expired; generate a fresh code on host.")
@@ -224,11 +224,23 @@ class PhonePairingManager:
             token_hash = sha256_bytes(raw_token.encode("utf-8"))
             tok_exp = ts + timedelta(hours=token_ttl_hours)
 
-            rec.state = "Paired"
-            rec.phone_device_id = phone_device_id
-            rec.phone_label = phone_label
-            rec.token_sha256 = token_hash
-            rec.token_expires_at = tok_exp
+            changed = session.execute(
+                update(PhonePairingRecord)
+                .where(
+                    PhonePairingRecord.pairing_id == rec.pairing_id,
+                    PhonePairingRecord.state == "PendingChallenge",
+                )
+                .values(
+                    state="Paired",
+                    phone_device_id=phone_device_id,
+                    phone_label=phone_label,
+                    token_sha256=token_hash,
+                    token_expires_at=tok_exp,
+                )
+                .returning(PhonePairingRecord.pairing_id)
+            ).first()
+            if not changed:
+                raise PermissionError("Pairing code already consumed.")
             session.commit()
 
             return PairedPhoneView(
@@ -260,7 +272,7 @@ class PhonePairingManager:
             ).first()
             if rec is None or rec.state != "Paired":
                 return None
-            if rec.token_expires_at is not None and as_utc(ts) > as_utc(rec.token_expires_at):
+            if rec.token_expires_at is not None and as_utc(ts) >= as_utc(rec.token_expires_at):
                 rec.state = "Expired"
                 session.commit()
                 return None
@@ -276,6 +288,18 @@ class PhonePairingManager:
                 token_expires_at=(
                     rec.token_expires_at.isoformat() if rec.token_expires_at else None
                 ),
+            )
+
+    def sign_out(self, pairing_id: str) -> None:
+        """End only the authenticated session, including when trust has since expired."""
+        with self._session_factory.begin() as session:
+            session.execute(
+                update(PhonePairingRecord)
+                .where(
+                    PhonePairingRecord.pairing_id == pairing_id,
+                    PhonePairingRecord.state == "Paired",
+                )
+                .values(state="Revoked", revoked_at=utc_now())
             )
 
     def revoke_phone(

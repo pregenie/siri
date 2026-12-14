@@ -1,5 +1,7 @@
 # SIRI personal workspace
 
+See [Local workspace and verified network access](LOCAL_WORKSPACE_AND_NETWORK.md) for the December 14 UI update, operator setup and current verification boundaries.
+
 Ask “What does SIRI stand for?” in a new chat, or open **SIRI guide** to search the offline handbook. See [Teach the installed AI about SIRI](PLATFORM_GUIDE.md) for sources, private status, training, qualification and corrections.
 
 ## Start with the AI on your computer
@@ -19,7 +21,7 @@ SIRI checks capacity first. Open the model picker and choose **Compare models** 
 
 The planner uses the smaller of 75% of physical memory and available memory minus a reserve of 8% of physical memory or 1 GiB, whichever reserve is larger. A new install needs 25% storage headroom beyond its estimated size and leaves 2 GiB free on the model volume. `--max-ram` caps estimated engine memory and `--max-disk` caps space for new models, both in GiB. Setting `--max-disk 0` still allows reuse. These checks apply when selecting a model. They do not enforce an operating system quota. CPU core count, Apple silicon and available NVIDIA memory influence optional Qwen2.5 suggestions between 0.5B and 14B.
 
-**Optional upgrades.** Choose **Review installation** to see the size, then **Download and install** to authorize that exact Ollama tag. The CLI equivalent is `siri workspace --install TAG` with the current recommendation. SIRI rechecks the plan and inventories the result before offering it for chat. Generation and installation are serialized. If Ollama runs under another account or uses an external volume, set `OLLAMA_MODELS` to the same location when starting SIRI.
+**Optional upgrades.** The personal workspace displays local inventory and capacity. Import a verified browser pack from local files or install approved weights on the host. The CLI command `siri workspace --install TAG` requires a verified system session for the registry. The signed-out desktop page cannot request a download.
 
 **Hosted or browser-only use.** The public page cannot read desktop model folders. **Use AI installed on this computer** opens the local workspace in a separate tab from the model picker, with no question or account data in the link. Hosted chat can reuse an already available browser AI or a verified offline pack. When neither is present it offers an optional compact pack and checks reported browser memory and storage before installation. Browsers can withhold those estimates. For a purely static preview use `python3 -m http.server 8422 --bind 127.0.0.1 --directory docs`.
 
@@ -28,22 +30,22 @@ The planner uses the smaller of 75% of physical memory and available memory minu
 1. Start with **Try the pump example**. Open the numbered source behind the change in pressure. Replay data is labeled and never submitted as a live reading.
 2. Start **New chat**. In **Monitor → Add sensor → External instrument**, enter a flow measurement of 7.8 L/min with a site and instrument. Ask about the flow. Enter 8.9 and reopen the earlier source. It should still show 7.8. **Stop all** releases capture. Retention follows the selected policy.
 3. Attach a text file and save an answer as a report. Guest chats are unencrypted. **My SIRI ID** opens a separate encrypted workspace. Export a recovery kit and a separate history archive before relying on local storage.
-4. Ask an ordinary question in a new chat. Check the engine name in the composer and the answer. Personal desktop chat sends just the current question and the selected model ID to the local process. Files, sensors and their direct evidence stay in the browser. **Evidence only** keeps direct lookup available. A separately authorized node can journal questions. For an offline browser import, use **Import files instead** with the eight runtime and language files in `docs/live/assets.json`.
+4. Ask a question in a new chat. A fresh desktop request contains the model ID and question. Follow-ups can include up to four matching local exchanges and 4,000 characters of selected evidence. Review a system snapshot in **Monitor → Analyze**. Use **Chat memory** to disable history or start fresh. A verified node receives only an explicitly sent question.
 5. **Marketplace** supports private service and order drafts. A draft can be compared with a refreshed listing when the issuing ledger is reachable. Reopening a draft never submits a transaction.
 
 ## Backend integration
 
-The installed node, relay and standalone export share `docs/index.html`, `docs/live/workspace.js`, `workspace-auth.js` and `workspace.css`. The old shell remains at `/classic.html`. The local node exposes private functionality only on the loopback origin. The standalone version provides local tools. It cannot read a node wallet or perform a checkout.
+The installed node, relay and standalone export share `docs/index.html`, `docs/live/workspace.js`, `workspace-auth.js` and `workspace.css`. The old shell remains at `/classic.html`. The signed workspace API is loopback-only. Paired device access requires independent verification and the right scopes. The standalone version provides local tools. It cannot read a node wallet or perform a checkout.
 
 | Surface | Contract |
 |---|---|
 | Local AI | Only `siri workspace` serves `GET /api/desktop/engines`, `GET /api/desktop/guide`, `POST /api/desktop/compare`, `POST /api/desktop/answer` and `POST /api/desktop/install`. The server binds to 127.0.0.1 and checks host, origin and forwarding headers. Writes require JSON and `X-SIRI-Workspace: 1`. There is no relay, enrollment or checkout in this process. |
-| Access | `GET /api/v2/status` identifies the ledger. `POST /api/v2/command` requires a same-origin JSON request with `X-SIRI-Workspace: 1` and the device proof. The signed command binds owner, current authority head, audience, session, nonce, expiry, operation and arguments. See `src/siri/identity/service.py`. |
+| Access | `GET /api/v2/status` identifies the ledger. `POST /api/v2/command` requires a same-origin JSON request with `X-SIRI-Workspace: 1` and the device proof. The signed command binds owner, current authority head, audience, session, nonce, expiry, operation and arguments. Resource access also requires current independent connection evidence. See `src/siri/node/network.py` and `src/siri/identity/service.py`. |
 | Device | `src/siri/identity/records.py`, `vault.py` and `pairing.py` implement grants, encrypted kits and invitation exchange. Membership requires proof from the pinned key and owner consent. Local admin access alone cannot select a member wallet. |
 | Observations | `capture`, `panel` and `coverage` use `src/siri/observations/registry.py`. Local collection and permission to submit are separate. Node question routing requires an unlocked grant and a configured local backend. A coverage report is insufficient to infer a fault or train a model. |
 | Contributions | `resources`, `limits` and `withdraw-device` use the existing pool scheduler for already enrolled computers belonging to the verified owner. Offering a device cannot itself create paid work. |
 | Accounts | `statement` in `src/siri/exchange/statements.py` uses ledger-specific snapshots, exact quantities, filters and export. A pending claim is excluded from the available balance. The browser and terminal use the same command service. |
-| Exchange | `GET /api/v2/listings` exposes the public projection locally. Signed requests cover publishing, offers, confirmation, stock, delivery and receipts. Checkout defaults off. Only the isolated acceptance harness enables fixture purchases. |
+| Exchange | Discovery requires the signed `market` command and current verification. Signed requests cover publishing, offers, confirmation, stock, delivery and receipts. Checkout defaults off. Only the isolated acceptance harness enables fixture purchases. |
 | Discovery | `siri market origin-init --out PATH` creates a private operator key file. `SIRI_INVENTORY_KEY` names that file. `SIRI_CATALOG_TRUST` names a JSON object mapping ledger IDs to independently verified inventory public keys. Export and import signed files through the UI or `siri market sync --file PATH`. |
 | Terminal | Run `siri identity --help`, `siri device --help`, `siri sensors --help`, `siri credits --help`, `siri market --help` or `siri shell --help`. Browser CLI view is scoped to the chat. It cannot execute OS commands. |
 
@@ -85,7 +87,9 @@ uv lock --check
 .venv/bin/python scripts/check_workspace.py --script guide
 .venv/bin/python scripts/check_workspace.py --mode node --script pairing
 .venv/bin/python scripts/check_workspace.py --mode node --script lifecycle
-.venv/bin/python tests/check_participation_market.py
+node tests/workspace/analysis.cjs
+.venv/bin/python scripts/check_workspace.py --script local
+PYTHONPATH=.:tests .venv/bin/python tests/check_participation_market.py
 SIRI_TEST_PACK="$PWD/artifacts/workspace/smollm2-135m" .venv/bin/python scripts/check_workspace.py --mode offline
 SIRI_TEST_PACK="$PWD/artifacts/workspace/smollm2-135m" .venv/bin/python scripts/check_workspace.py --mode offline --script ai
 ```

@@ -23,7 +23,6 @@ import tempfile
 from pathlib import Path
 
 import httpx
-from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
 from siri.eval.dataset import load_benchmark
@@ -41,6 +40,7 @@ from siri.node.mesh import (
     sync_peers_and_experiments,
 )
 from siri.node.p2p import SyncHttpClient
+from siri.node.rehearsal import paired_client
 from siri.node.server import create_node_app
 from siri.release.bundle import (
     attach_signed_candidate,
@@ -221,9 +221,9 @@ def run_three_household_shutdown_drill(
             app_founder.state.experiment_ledger.upsert(step60_state)
 
             with (
-                TestClient(app_founder) as c_founder,
-                TestClient(app_b) as c_b,
-                TestClient(app_c) as c_c,
+                paired_client(app_founder) as c_founder,
+                paired_client(app_b) as c_b,
+                paired_client(app_c) as c_c,
             ):
                 live_clients: dict[str, SyncHttpClient] = {
                     url_founder: c_founder,
@@ -296,7 +296,7 @@ def run_three_household_shutdown_drill(
                 for town in towns:
                     rec = app_d.state.peer_record
                     town.mesh("admit_peer", rec.peer_id, rec.signed_envelope, kp_d)
-                with TestClient(app_d) as c_d:
+                with paired_client(app_d) as c_d:
                     live_clients[url_d] = c_d
                     sync_peers_and_experiments(
                         peer_url=url_b,
@@ -374,9 +374,7 @@ def run_three_household_shutdown_drill(
                             "mask_prompt": True,
                         },
                     )
-                    resume_cmd = build_training_command(
-                        resume_cfg, local_mirror_dirs=[c_mirrors]
-                    )
+                    resume_cmd = build_training_command(resume_cfg, local_mirror_dirs=[c_mirrors])
                     has_resume_flag = "--resume-adapter-file" in resume_cmd
 
                     # Materialize resumed step-120 adapter artifact and publish on Household C
@@ -457,9 +455,7 @@ def run_three_household_shutdown_drill(
                         fabrication_count=0,
                         passed_all_criteria=True,
                     )
-                    bundle = attach_signed_evaluation(
-                        bundle, verifier_keypair=kp_b, report=eval_b
-                    )
+                    bundle = attach_signed_evaluation(bundle, verifier_keypair=kp_b, report=eval_b)
                     save_release_bundle(bundle, root / "household_b" / "cycle2_evaluated.json")
 
                     # Fresh Household D pulls candidate P2P from Household C (skipping Founder),

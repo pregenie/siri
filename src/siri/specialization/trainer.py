@@ -295,11 +295,8 @@ def run_training(
                 f"Missing training dependencies: {', '.join(missing)}. "
                 f"Install with `uv sync --extra {extra_hint}`."
             )
-        if config.attribute == "platform":
-            env = {**os.environ, "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"}
-            subprocess.run(command, check=True, env=env)
-        else:
-            subprocess.run(command, check=True)
+        env = {**os.environ, "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"}
+        subprocess.run(command, check=True, env=env)
 
     modelfile_path = write_ollama_modelfile(config)
     manifest_path = config.output_dir / "adapter_manifest.json"

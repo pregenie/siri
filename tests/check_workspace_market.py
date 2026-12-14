@@ -23,6 +23,7 @@ PASSWORD = "test ledger browser passphrase"
 
 def run(tmp: Path) -> None:
     market = Market(tmp)
+    market.admit_devices()
     for member in ("marcus", "devon"):
         vault.write(
             tmp / member / "device.json", vault.seal(market.users[member], PASSWORD, "device")

@@ -22,6 +22,7 @@ from siri.live.analysis import Record
 from siri.live.generation import StreamFn, _http_chunks, local_stream, prompt, simulate
 from siri.live.journal import Journal
 from siri.live.schema import Sensor, decode_observation
+from siri.node.rehearsal import paired_client
 from siri.node.server import create_node_app
 
 API = "/api/live/rig"
@@ -43,7 +44,7 @@ def reading(seq: int, value: float | None, **overrides: Any) -> Record:
 
 
 def client(path: Path, fn: StreamFn | None = simulate) -> TestClient:
-    return TestClient(
+    return paired_client(
         create_node_app(
             database_url=f"sqlite:///{path / 'local.db'}",
             live_stream_fn=fn,
@@ -336,6 +337,7 @@ def test_signal_block_adapter_honors_lineage_quality_and_integrity() -> None:
     with pytest.raises(ValueError, match="scalar"):
         from_block(raw.model_copy(update={"values": [[1, 2]]}))
 
+
 def test_workspace_general_chat_is_separate_from_measurements(tmp_path: Path) -> None:
     calls: list[str] = []
 
@@ -351,19 +353,47 @@ def test_workspace_general_chat_is_separate_from_measurements(tmp_path: Path) ->
         chat_router=lambda question: ("selected for " + question, general),
         active_backend_name="mlx",
     )
-    with TestClient(app) as c:
+    from network_fixtures import verify_fixture
+
+    from siri.identity import vault
+    from siri.identity.records import READ
+    from siri.identity.service import signed_request
+
+    with paired_client(app) as c:
         assert c.get("/api/ask/status").json()["workspace_stream"]
+        ledger = c.get("/api/v2/status").json()["ledger"]
+        profile = vault.create("Fixture", ledger)
+        device = vault.key(profile["device"]).public_key_hex
+        profile = vault.advance(
+            profile, {device: vault.grant("Chat", READ + ["inputs.send"], ledger)}
+        )
+        headers = {"X-SIRI-Workspace": "1"}
+        sid = c.post(
+            "/api/v2/command", json=signed_request(profile, ledger, "unlock", {}), headers=headers
+        ).json()["session"]
         question = {**ASK, "source": "workspace-chat", "text": "What is a planet?"}
-        answer = frames(c.post(API + "/ask", json=question))
+        assert c.post(API + "/ask", json=question).status_code == 403
+
+        def chat(seq: int) -> Lines:
+            data = {"room": "rig", "item": {**question, "sequence": seq}}
+            return c.post(
+                "/api/v2/ask",
+                headers=headers,
+                json=signed_request(profile, ledger, "node-chat", data, sid=sid),
+            )
+
+        assert getattr(chat(0), "status_code", None) == 403
+        verify_fixture(f"sqlite:///{tmp_path / 'chat.db'}", "workspace", ledger, device)
+        answer = frames(chat(0))
         assert answer[0]["evidence"] == []
         assert answer[0]["model"] == "selected for " + str(question["text"])
         assert answer[1]["text"] == "General answer"
         assert c.post(API + "/events", json=reading(0, 42)).is_success
         current = frames(c.post(API + "/ask", json=ASK))
         assert "42 kPa" in "".join(frame.get("text", "") for frame in current)
-        again = frames(c.post(API + "/ask", json={**question, "sequence": 1}))
+        again = frames(chat(1))
         assert again[0]["evidence"] == []
         assert calls == [question["text"], question["text"]]
     with client(tmp_path) as observation_only:
-        assert not observation_only.get("/api/ask/status").json()["workspace_stream"]
-        assert observation_only.post(API + "/ask", json=question).status_code == 503
+        assert observation_only.get("/api/ask/status").status_code == 200
+        assert observation_only.post(API + "/ask", json=question).status_code == 403

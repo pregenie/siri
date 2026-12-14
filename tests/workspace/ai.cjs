@@ -1,4 +1,4 @@
-// Real model bytes, served by test interceptors instead of contacting outside providers.
+// Real model bytes, imported without contacting outside providers.
 const { chromium, firefox, webkit } = require("playwright"),
   fs = require("node:fs"),
   path = require("node:path"),
@@ -13,29 +13,12 @@ const files = new Map(
     .map(([name, f]) => [f.url, path.join(pack, path.basename(name))]),
 );
 async function run(engine) {
-  let state = "blocked",
-    downloads = 0;
   const errors = [];
-  function part(url, headers) {
-    const file = files.get(url),
-      size = fs.statSync(file).size;
-    const range = /^bytes=(\d+)-(\d+)$/.exec(headers.range || "");
-    const start = range ? Number(range[1]) : 0,
-      end = range ? Number(range[2]) : size - 1;
-    const body = Buffer.alloc(end - start + 1),
-      fd = fs.openSync(file, "r");
-    try {
-      assert.equal(fs.readSync(fd, body, 0, body.length, start), body.length);
-    } finally {
-      fs.closeSync(fd);
-    }
-    if (state === "corrupt") body[0] ^= 1;
-
-    return { body, range, start, end, size };
-  }
+  const paths = [...files.values()];
+  const downloads = [];
   let origin = url,
     proxy;
-  if (process.env.SIRI_TEST_OFFLINE || engine === webkit) {
+  if (process.env.SIRI_TEST_OFFLINE || engine !== chromium) {
     const http = require("node:http");
     proxy = http.createServer((req, res) => {
       if (req.method !== "GET") {
@@ -45,38 +28,6 @@ async function run(engine) {
       }
       const dest = new URL(url);
       dest.pathname = new URL(req.url, url).pathname;
-      // WebKit's network interception omits dedicated-worker requests. Redirect only
-      // the worker transport to this isolated fixture while keeping the pinned manifest.
-      if (engine === webkit && dest.pathname === "/live/install-model.js") {
-        res.setHeader("Content-Type", "text/javascript");
-        res.end(
-          'const transport=self.fetch.bind(self); self.fetch=(url,opts)=>transport(url.startsWith("https://")?"/fixture/"+encodeURIComponent(url):url,opts);\n' +
-            fs.readFileSync(path.resolve(__dirname, "../../docs/live/install-model.js"), "utf8"),
-        );
-        return;
-      }
-      if (engine === webkit && dest.pathname.startsWith("/fixture/")) {
-        const asset = decodeURIComponent(dest.pathname.slice(9));
-        if (!files.has(asset) || state === "blocked" || req.headers.referer) {
-          errors.push("Unexpected request");
-          res.writeHead(403);
-          res.end();
-          return;
-        }
-        downloads++;
-        if (state === "pause") {
-          setTimeout(() => res.destroy(), 450);
-          return;
-        }
-        const { body, range, start, end, size } = part(asset, req.headers);
-        res.writeHead(range ? 206 : 200, {
-          "Content-Type": "application/octet-stream",
-          "Content-Length": body.length,
-          ...(range ? { "Content-Range": "bytes " + start + "-" + end + "/" + size } : {}),
-        });
-        res.end(body);
-        return;
-      }
       http
         .get(dest, (response) => {
           res.writeHead(response.statusCode, response.headers);
@@ -105,25 +56,8 @@ async function run(engine) {
         return route.abort();
       }
       if (url.startsWith(origin)) return route.continue();
-      if (!files.has(url) || state === "blocked" || req.headers().referer) {
-        errors.push("Unapproved model request");
-        return route.abort();
-      }
-      downloads++;
-      if (state === "pause") {
-        await new Promise((r) => setTimeout(r, 450));
-        return route.abort().catch(() => {});
-      }
-      const { body, range, start, end, size } = part(url, req.headers());
-      await route.fulfill({
-        status: range ? 206 : 200,
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-          "Content-Type": "application/octet-stream",
-          ...(range ? { "Content-Range": "bytes " + start + "-" + end + "/" + size } : {}),
-        },
-        body,
-      });
+      downloads.push(url);
+      return route.abort();
     });
     const click = (name) =>
       page
@@ -148,7 +82,7 @@ async function run(engine) {
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     await send(prompt);
     await page.locator("#modal [data-do=installAI]").waitFor();
-    assert.equal(downloads, 0);
+    assert.deepEqual(downloads, []);
     assert.equal(await page.locator("article").count(), 0);
     assert.equal(await page.inputValue("#prompt"), prompt);
     await click("dismiss");
@@ -156,31 +90,35 @@ async function run(engine) {
     await page.waitForSelector("#prompt");
     assert.equal(await page.inputValue("#prompt"), prompt);
     await page.locator(".send").click();
-    state = "pause";
     await click("installAI");
-    await page.waitForSelector("#installProgress");
-    await click("stopInstall");
-    await page.waitForSelector("[data-do=installAI]");
+    await page.waitForSelector("#modelPack");
+    await click("dismiss");
     assert.equal(await page.inputValue("#prompt"), prompt);
-    state = "corrupt";
+    await page.locator(".send").click();
     await click("installAI");
-    await page
-      .getByText(/verification failed/i)
-      .waitFor()
-      .catch(async (e) => {
-        console.log(await page.locator("dialog").innerText(), downloads, errors);
-        throw e;
-      });
+    // Same length, bad digest. File paths keep large weights out of Playwright's RPC.
+    const temp = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "siri-weights-"));
+    const original = paths[0],
+      damaged = path.join(temp, path.basename(original));
+    const data = fs.readFileSync(original);
+    data[0] ^= 1;
+    fs.writeFileSync(damaged, data);
+    try {
+      await page.setInputFiles("#modelPack", [damaged, ...paths.slice(1)]);
+      await page.click("#pack [type=submit]");
+      await page.getByText(/Incorrect file digest/i).waitFor();
+    } finally {
+      fs.unlinkSync(damaged);
+      fs.rmdirSync(temp);
+    }
     assert.equal(await page.inputValue("#prompt"), prompt);
-    state = "install";
-    await click("installAI");
+    await page.setInputFiles("#modelPack", paths);
+    await page.click("#pack [type=submit]");
     await page.locator("article").first().waitFor({ timeout: 125000 });
     const first = await answer();
     assert.match(first, /Paris/i);
     assert.equal(await page.locator("article").count(), 1);
-    const count = downloads;
-    state = "blocked";
-    assert.ok(count >= 8);
+    assert.deepEqual(downloads, []);
     if (proxy) {
       proxy.closeAllConnections();
       await new Promise((ok) => proxy.close(ok));
@@ -192,11 +130,11 @@ async function run(engine) {
     await send("What is the capital of Italy?");
     const second = await answer();
     assert.match(second, /Rome/i);
-    assert.equal(downloads, count);
+    assert.deepEqual(downloads, []);
     assert.deepEqual(errors, []);
     console.log(
       engine.name(),
-      "First question, cancel, damaged download, retry and offline new chat passed.",
+      "First question, cancel, damaged import, retry and offline new chat passed.",
     );
   } finally {
     proxy?.close();

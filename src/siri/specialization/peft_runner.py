@@ -41,7 +41,7 @@ def main() -> None:
         ) from exc
 
     torch.manual_seed(args.seed)
-    tokenizer = AutoTokenizer.from_pretrained(args.model)
+    tokenizer = AutoTokenizer.from_pretrained(args.model, local_files_only=True)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
@@ -63,7 +63,9 @@ def main() -> None:
 
     tokenized = dataset.map(_tokenize, batched=True, remove_columns=["text"])
 
-    model = AutoModelForCausalLM.from_pretrained(args.model, device_map="auto")
+    model = AutoModelForCausalLM.from_pretrained(
+        args.model, local_files_only=True, device_map="auto"
+    )
     lora_cfg = LoraConfig(
         r=args.lora_rank,
         lora_alpha=args.lora_alpha,

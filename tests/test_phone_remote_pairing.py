@@ -9,6 +9,7 @@ from typer.testing import CliRunner
 
 from siri.cli import app
 from siri.node.pairing import check_phone_pairing_fsm_spec
+from siri.node.rehearsal import paired_client, witness_pairing
 from siri.node.server import create_node_app
 
 
@@ -30,7 +31,7 @@ def test_remote_phone_pairing_blocks_unpaired_allows_paired_and_enforces_revocat
     )
     remote_headers = {"X-SIRI-Remote-Client": "192.168.1.99"}
 
-    with TestClient(web_app) as client:
+    with TestClient(web_app, base_url="https://testserver") as client:
         # 1. Unpaired remote phone CANNOT control host or generate pairing codes
         assert client.post("/api/pair/create", headers=remote_headers).status_code == 403
         assert (
@@ -56,10 +57,11 @@ def test_remote_phone_pairing_blocks_unpaired_allows_paired_and_enforces_revocat
         )
 
         # 2. Host (localhost) generates a single-use 6-char pairing code
-        ch = client.post("/api/pair/create").json()
+        host = paired_client(web_app)
+        ch = host.post("/api/pair/create").json()
         code = ch["challenge_code"]
         assert len(code) == 6
-        assert f"?code={code}" in ch["phone_connect_url"]
+        assert f"#code={code}" in ch["phone_connect_url"]
 
         # 3. Phone claims the pairing code -> receives revocable bearer token
         claim = client.post(
@@ -72,6 +74,7 @@ def test_remote_phone_pairing_blocks_unpaired_allows_paired_and_enforces_revocat
             },
         )
         assert claim.status_code == 200
+        witness_pairing(web_app, claim.json())
         token = claim.json()["token"]
         assert token.startswith("siri_ph_")
 
@@ -123,12 +126,12 @@ def test_remote_phone_pairing_blocks_unpaired_allows_paired_and_enforces_revocat
             == "Ready"
         )
 
-        info = client.get("/api/connect-info").json()
+        info = host.get("/api/connect-info").json()
         assert info["require_pairing_for_remote"] is True
-        assert len(info["paired_phones"]) == 1
+        assert len(info["paired_phones"]) == 2
 
         # 6. Host revokes phone -> token immediately fails with HTTP 401!
-        rev = client.post("/api/pair/revoke/philip-iphone")
+        rev = host.post("/api/pair/revoke/philip-iphone")
         assert rev.status_code == 200 and rev.json()["revoked_sessions"] == 1
         assert (
             client.post("/api/pause/workshop-linux-box", headers=paired_headers).status_code == 401
@@ -140,4 +143,4 @@ def test_remote_phone_pairing_blocks_unpaired_allows_paired_and_enforces_revocat
     res = runner.invoke(app, ["node", "pair-code", "--node-id", "remote-mac"], env=env)
     assert res.exit_code == 0, res.stdout
     assert "Phone Pairing Code:" in res.stdout
-    assert "?code=" in res.stdout
+    assert "#code=" in res.stdout

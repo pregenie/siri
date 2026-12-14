@@ -2,9 +2,10 @@
 // after the user requests them and their pinned SHA-256 has been checked.
 const root = self.registration.scope;
 const prefix = "siri-shell-" + new URL(root).pathname + "-";
-const shell = prefix + "workspace-v6";
+const shell = prefix + "workspace-v8";
 const files = [
   "./",
+  "live/analysis.js",
   "live/efficiency.js", "live/engine-policy.json",
   "live/guide.js", "live/guide-rules.json", "live/platform.json",
   "live/workspace.js", "live/workspace-auth.js", "live/workspace.css",

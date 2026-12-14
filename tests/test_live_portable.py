@@ -64,7 +64,9 @@ def test_server_uses_local_journal_and_no_device_storage_script(tmp_path: Path) 
         assert '<script src="/api/live/sensors.js">' in page
         assert c.get("/api/live/sensors.js").is_success
         assert "function init" in c.get("/api/live/capture.js").text
-        assert c.get("/api/live/device.js").status_code == 404
+        assert c.get("/api/live/device.js").status_code == 401
+        assert '<script src="./device.js">' in c.get("/live/").text
+        assert c.get("/live/device.js").is_success
         assert c.get("/live", headers={"origin": "https://other.example"}).status_code == 403
 
 

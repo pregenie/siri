@@ -205,7 +205,7 @@ const signer = (() => {
     assert(root);
     return seal({ root, chain, label }, await derive(secret), "owner-kit");
   }
-  async function command(profile, ledger, session, op, args) {
+  async function command(profile, ledger, session, op, args, signal) {
     const { chain, device } = profile;
     const proof = await sign(device, {
       purpose: "siri.command.v1",
@@ -218,7 +218,8 @@ const signer = (() => {
       op,
       args,
     });
-    const res = await fetch("/api/v2/command", {
+    const res = await fetch(op==="node-chat"?"/api/v2/ask":"/api/v2/command", {
+      signal,
       method: "POST",
       redirect: "error",
       credentials: "omit",
@@ -226,6 +227,7 @@ const signer = (() => {
       headers: { "Content-Type": "application/json", "X-SIRI-Workspace": "1" },
       body: JSON.stringify({ chain, proof }),
     });
+    if (op==="node-chat") return res;
     const reply = await res.json();
     if (!res.ok) {
       const error = new Error(reply.message || reply.error || "Node unavailable");
