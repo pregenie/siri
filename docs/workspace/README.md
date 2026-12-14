@@ -1,21 +1,32 @@
 # SIRI personal workspace
 
-Development and validation snapshot on December 13, 2026. Source base `main` at `134d737be039afa7c97f643e935d790e6036054e`. The validation runs used disposable accounts and no real transactions.
+## Start with the AI on your computer
 
-## Try the preview
-
-The verified static export is isolated from the ledger. On the development Mac, use the following command from the repository root to restart the extracted preview. For a fresh checkout use `python3 -m http.server 8421 --bind 127.0.0.1 --directory docs`.
+On macOS, double-click [Open_SIRI.command](../../scripts/Open_SIRI.command) in a configured checkout. It reuses the current environment and opens [local SIRI](http://127.0.0.1:8421/). Keep its terminal open during use. On any supported desktop, run these commands from the project root. Use `siri` directly if you have activated your environment.
 
 ```sh
-.venv/bin/python -m http.server 8421 --bind 127.0.0.1 --directory artifacts/workspace/preview/site
+.venv/bin/siri workspace --inspect
+.venv/bin/siri workspace
 ```
 
-Open [the local preview](http://127.0.0.1:8421/) in a fresh browser profile. Use Control-C in the serving terminal to stop it. Serve only the extracted `site` directory. Its parent contains local verification material and must remain private.
+For a fresh checkout, `uv sync --locked` installs the core environment. On Apple silicon use `uv sync --locked --extra train-mlx` for MLX support. An existing SIRI environment with `mlx-lm` needs no reinstall. Start Ollama if you want to use its local models. Stop the workspace with Control-C. A previous static preview on the same port must be stopped first. Reload once if an older offline copy opens. Chat histories stay with the browser profile and origin that created them.
+
+**How SIRI chooses.** The local workspace checks the MLX community cache in the Hugging Face hub and the configured loopback Ollama service. It checks supported chat architectures, tokenizer metadata, tensor file lengths and matching SIRI adapter metadata for MLX. For Ollama it checks installed tags and local completion support. These checks establish compatibility. They cannot authenticate the source. Only use trusted local models. No model weights load until a question needs them.
+
+SIRI ranks fitting installed models by estimated parameter count, then matching SIRI adapter, residency and MLX support. The picker reports unavailable models and the estimated memory for each choice. These estimates favor larger models within a budget. They do not measure accuracy or response time. Choose a specific model in the picker, or pin its exact ID with `--model` when launching. Unavailable pinned models fail closed.
+
+The planner uses the smaller of 75% of physical memory and available memory minus a reserve of 8% of physical memory or 1 GiB, whichever reserve is larger. A new install needs 25% storage headroom beyond its estimated size and leaves 2 GiB free on the model volume. `--max-ram` caps estimated engine memory and `--max-disk` caps space for new models, both in GiB. Setting `--max-disk 0` still allows reuse. These checks apply when selecting a model. They do not enforce an operating system quota. CPU core count, Apple silicon and available NVIDIA memory influence optional Qwen2.5 suggestions between 0.5B and 14B.
+
+**Optional upgrades.** Choose **Review installation** to see the size, then **Download and install** to authorize that exact Ollama tag. The CLI equivalent is `siri workspace --install TAG` with the current recommendation. SIRI rechecks the plan and inventories the result before offering it for chat. Generation and installation are serialized. If Ollama runs under another account or uses an external volume, set `OLLAMA_MODELS` to the same location when starting SIRI.
+
+**Hosted or browser-only use.** The public page cannot read desktop model folders. **Use AI installed on this computer** opens the local workspace in a separate tab from the model picker, with no question or account data in the link. Hosted chat can reuse an already available browser AI or a verified offline pack. When neither is present it offers an optional compact pack and checks reported browser memory and storage before installation. Browsers can withhold those estimates. For a purely static preview use `python3 -m http.server 8422 --bind 127.0.0.1 --directory docs`.
+
+## Try the workspace
 
 1. Start with **Try the pump example**. Open the numbered source behind the change in pressure. Replay data is labeled and never submitted as a live reading.
 2. Start **New chat**. In **Monitor → Add sensor → External instrument**, enter a flow measurement of 7.8 L/min with a site and instrument. Ask about the flow. Enter 8.9 and reopen the earlier source. It should still show 7.8. **Stop all** releases capture. Retention follows the selected policy.
 3. Attach a text file and save an answer as a report. Guest chats are unencrypted. **My SIRI ID** opens a separate encrypted workspace. Export a recovery kit and a separate history archive before relying on local storage.
-4. Ask an ordinary question in a new chat. If a verified browser model is installed, SIRI uses it automatically. Otherwise **Download & answer** offers a one-time 162 MB download of SmolLM2 135M and its runtime from Hugging Face and jsDelivr. The downloader only requests model files. Your question stays on the device. After verification the original question is answered automatically. For offline setup use **Import files instead** with all eight runtime and language files in `docs/live/assets.json`. **Evidence only** keeps the direct lookup workflow. The small model can make mistakes. A separately authorized local node can use its own model and journals the question.
+4. Ask an ordinary question in a new chat. Check the engine name in the composer and the answer. Personal desktop chat sends just the current question and the selected model ID to the local process. Files, sensors and their direct evidence stay in the browser. **Evidence only** keeps direct lookup available. A separately authorized node can journal questions. For an offline browser import, use **Import files instead** with the eight runtime and language files in `docs/live/assets.json`.
 5. **Marketplace** supports private service and order drafts. A draft can be compared with a refreshed listing when the issuing ledger is reachable. Reopening a draft never submits a transaction.
 
 ## Backend integration
@@ -24,6 +35,7 @@ The installed node, relay and standalone export share `docs/index.html`, `docs/l
 
 | Surface | Contract |
 |---|---|
+| Local AI | Only `siri workspace` serves `GET /api/desktop/engines`, `POST /api/desktop/answer` and `POST /api/desktop/install`. The server binds to 127.0.0.1 and checks host, origin and forwarding headers. Writes require JSON and `X-SIRI-Workspace: 1`. There is no relay, enrollment or checkout in this process. |
 | Access | `GET /api/v2/status` identifies the ledger. `POST /api/v2/command` requires a same-origin JSON request with `X-SIRI-Workspace: 1` and the device proof. The signed command binds owner, current authority head, audience, session, nonce, expiry, operation and arguments. See `src/siri/identity/service.py`. |
 | Device | `src/siri/identity/records.py`, `vault.py` and `pairing.py` implement grants, encrypted kits and invitation exchange. Membership requires proof from the pinned key and owner consent. Local admin access alone cannot select a member wallet. |
 | Observations | `capture`, `panel` and `coverage` use `src/siri/observations/registry.py`. Local collection and permission to submit are separate. Node question routing requires an unlocked grant and a configured local backend. A coverage report is insufficient to infer a fault or train a model. |
@@ -49,6 +61,8 @@ The compatibility change matters to existing clients. Unscoped legacy account, c
 | [M5 · Optional services](M5.md) | 0 | 2 | 0 |
 | Total | 19 | 12 | 1 |
 
+The capacity update passed 297 Python tests. The desktop smoke test used the installed SIRI Qwen2.5-1.5B model on an Apple silicon Mac in Chromium, Firefox and WebKit. Gemma 3 1B was checked separately. A simulated Ollama registry exercised confirmation, cancellation, a disk limit, installation, draft resumption and reuse without a new download. Native browser AI availability and low storage were simulated. The larger recommended model was not installed or benchmarked.
+
 The chat update on top of `7b12922` passed 279 Python tests. Ruff, mypy across 253 source and test files, Node syntax checks, lockfile verification and Git whitespace checks passed. Clean install used the built wheel and 33 pinned dependency wheels without network access. Browser tests used Playwright 1.64.1 on macOS 15.6.1 arm64. The installed wheel passed the node and static routes on Chrome, Firefox and WebKit. All three completed real local SmolLM2 generation with the static proxy stopped. This establishes execution only. Model quality is ungraded.
 
 Added checks cover 320–1440 CSS pixel layouts, enlarged text, focus return after Escape, draft recovery, guest and owner separation, frozen references, shell-only browser caching, offline inventory comparison, payment response loss, two purchases against one balance, offline unlink and a changed archive or wrong verification key. The plan test catches missing reports and accidental modifications to the supplied cases. Unit results and acceptance cases are counted separately.
@@ -72,16 +86,18 @@ SIRI_TEST_PACK="$PWD/artifacts/workspace/smollm2-135m" .venv/bin/python scripts/
 SIRI_TEST_PACK="$PWD/artifacts/workspace/smollm2-135m" .venv/bin/python scripts/check_workspace.py --mode offline --script ai
 ```
 
+With a running personal workspace and a compatible installed chat model, run `SIRI_TEST_ORIGIN=http://127.0.0.1:8421/ node tests/workspace/desktop.cjs`. This uses disposable browser profiles, makes a real inference request and cancels the optional upgrade review.
+
 ## Verify the AI workspace package
 
-The development ZIP, detached `.sig` and public `.pub` are under `artifacts/workspace`. The archive includes the public site, the node and CLI wheel, pinned requirements and Python 3.12 wheels for Apple silicon. A one-time Ed25519 key signed this preview. This trust anchor identifies the tested build only. Obtain a separate, independently pinned release key for distribution.
+The development ZIP, detached `.sig` and public `.pub` are under `artifacts/workspace`. The archive includes the public site, the node and CLI wheel, pinned requirements and Python 3.12 wheels for Apple silicon. Weights and the optional MLX runtime are separate. A one-time Ed25519 key signed this preview. This trust anchor identifies the tested build only. Obtain a separate, independently pinned release key for distribution.
 
 ```sh
-.venv/bin/python scripts/workspace_bundle.py artifacts/workspace/SIRI-AI-Workspace-macOS-arm64.zip \
-  --verify e797678ca6d45cbb9dc7b9bf13520a71ca481e849e5f5e8cf034c51d280af19c
+.venv/bin/python scripts/workspace_bundle.py artifacts/workspace/SIRI-Local-Workspace-macOS-arm64.zip \
+  --verify 8fd7dadb16854c78b93f12fe679b763314906e783e81075b68adba0a01d573f0
 ```
 
-SHA-256 `abae53805c3ae9c3424a32161b31cd5e21a1d42e735ce8bb7c8a4be820ba0a9d`.
+SHA-256 `de90ca999a8cc248fe3dd8e59f451392e4ea3595be99e87b1100a692203403fe`.
 
 To build your own local copy, use a fresh directory, a Python 3.12 environment with pip and a prepared build cache. Dependency collection is a build step that may use the network. The actual install and packaging steps run offline.
 

@@ -4923,6 +4923,52 @@ def relay_start(
     uvicorn.run(create_relay_app(), host=host, port=resolved_port, log_level="info")
 
 
+@app.command("workspace")
+def personal_workspace(
+    port: Annotated[int, typer.Option(min=1024, max=65535)] = 8421,
+    inspect_only: Annotated[
+        bool, typer.Option("--inspect", help="List installed models and capacity, then exit.")
+    ] = False,
+    model: Annotated[str | None, typer.Option(help="Use this installed model ID only.")] = None,
+    install: Annotated[
+        str | None, typer.Option(help="Explicitly install the recommended local Ollama tag.")
+    ] = None,
+    ram: Annotated[
+        float | None, typer.Option("--max-ram", min=0, help="Maximum engine memory in GiB.")
+    ] = None,
+    disk: Annotated[
+        float | None, typer.Option("--max-disk", min=0, help="Maximum new model storage in GiB.")
+    ] = None,
+) -> None:
+    """Run personal AI on this computer without enrollment or a shared ledger."""
+    import uvicorn
+
+    from siri.node.desktop import LocalChat, desktop_app
+
+    settings = get_settings()
+    chat = LocalChat(settings, model, ram, disk)
+    plan = chat.inspect()
+    if inspect_only:
+        typer.echo(json.dumps(plan.public(), indent=2))
+        return
+    if install:
+        if model:
+            raise typer.BadParameter("Choose either an installed model or an upgrade.")
+        try:
+            typer.echo(chat.install(install, typer.echo))
+        except (ValueError, RuntimeError) as exc:
+            raise typer.BadParameter(str(exc)) from exc
+        chat.preferred = install
+        plan = chat.inspect()
+    if chat.preferred and not plan.active:
+        raise typer.BadParameter("This installation is unavailable or exceeds current capacity.")
+    typer.echo("Selected " + (plan.active.label if plan.active else "local evidence only"))
+    typer.echo(f"Open http://127.0.0.1:{port}/")
+    uvicorn.run(
+        desktop_app(chat), host="127.0.0.1", port=port, access_log=False, proxy_headers=False
+    )
+
+
 @app.command("start")
 def start_node_ui(
     host: Annotated[str, typer.Option(help="Bind host (or use --lan for phone Wi-Fi).")] = (
@@ -4980,12 +5026,12 @@ def start_node_ui(
         ),
     ] = "auto",
     model_ref: Annotated[
-        str,
+        str | None,
         typer.Option(
             "--model-ref",
             help="Local open-weight model reference for Ask SIRI.",
         ),
-    ] = "mlx-community/Qwen2.5-1.5B-Instruct-4bit",
+    ] = None,
     adapter_path: Annotated[
         Path | None,
         typer.Option(
@@ -5028,21 +5074,26 @@ def start_node_ui(
     nostr_kp = NostrKeyPair()
     ch_key = secrets.token_hex(32)
 
-    default_multi_adapter = Path("artifacts/adapters/siri-qwen25-15b-multi-suite-mlx-lora")
-    resolved_adapter = adapter_path
-    if resolved_adapter is None and default_multi_adapter.exists():
-        resolved_adapter = default_multi_adapter
+    from siri.node.engines import DEFAULT_MODEL, compatible_adapter, discover
 
+    resolved_adapter = adapter_path
     effective_backend = backend
     live_unavailable = False
-    if effective_backend == "auto":
-        from importlib.util import find_spec
-
-        if resolved_adapter is not None and find_spec("mlx_lm") is not None:
-            effective_backend = "mlx"
+    candidate = None
+    if backend == "auto":
+        requested = model_ref or (DEFAULT_MODEL if adapter_path else None)
+        candidate = discover(settings.ollama_base_url, preferred=requested).active
+        if candidate:
+            effective_backend = candidate.runtime
+            resolved_adapter = adapter_path or candidate.adapter
+            model_ref = str(candidate.path) if candidate.path else candidate.ref
         else:
             effective_backend = "unavailable"
             live_unavailable = True
+    elif backend == "mlx" and adapter_path is None:
+        resolved_adapter = compatible_adapter(model_ref or DEFAULT_MODEL)
+    selected_ref = model_ref or DEFAULT_MODEL
+    display_ref = candidate.ref if backend == "auto" and candidate else selected_ref
 
     adapter_sha: str | None = None
     if resolved_adapter is not None and resolved_adapter.exists():
@@ -5076,10 +5127,10 @@ def start_node_ui(
                 adapter_path=str(resolved_adapter) if resolved_adapter else None
             )
             adapter_tag = f" + {resolved_adapter.name}" if resolved_adapter else ""
-            active_label = f"{model_ref}{adapter_tag} (MLX)"
+            active_label = f"{display_ref}{adapter_tag} (MLX)"
         else:
             ask_be = create_backend(effective_backend, settings=settings)
-            active_label = f"{model_ref} ({effective_backend})"
+            active_label = f"{display_ref} ({effective_backend})"
 
         def _live_ask_fn(question: str) -> dict[str, object]:
             sys_p = (
@@ -5090,7 +5141,7 @@ def start_node_ui(
             with infer_lock:
                 resp = ask_be.generate(
                     GenerationRequest(
-                        model_ref=model_ref,
+                        model_ref=selected_ref,
                         system_prompt=sys_p,
                         user_prompt=question,
                         temperature=0.0,
@@ -5108,9 +5159,9 @@ def start_node_ui(
             }
 
         live_rich_fn = _live_ask_fn
-        live_stream_fn = local_stream(ask_be, settings, model_ref, infer_lock)
+        live_stream_fn = local_stream(ask_be, settings, selected_ref, infer_lock)
         workspace_chat_fn = local_stream(
-            ask_be, settings, model_ref, infer_lock, workspace_chat=True
+            ask_be, settings, selected_ref, infer_lock, workspace_chat=True
         )
 
     web_app = create_node_app(

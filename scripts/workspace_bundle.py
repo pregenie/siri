@@ -107,8 +107,8 @@ def build(archive: Path, deps: Path, signing_key: Path | None) -> None:
         )
     files["README.txt"] = f"""SIRI personal workspace | Local preview
 For a browser preview, run this from the extracted folder
-    python3 -m http.server 8421 --bind 127.0.0.1 --directory site
-Open http://127.0.0.1:8421/ and use a fresh browser profile. Stop with Control-C.
+    python3 -m http.server 8422 --bind 127.0.0.1 --directory site
+Open http://127.0.0.1:8422/ and use a fresh browser profile. Stop with Control-C.
 Guest history stays unencrypted on this browser. A SIRI ID opens a separate encrypted
 workspace. Use only test information. This static copy has no connected ledger.
 Do not share your passphrase, recovery kit or keys. Model weights are optional and separate.
@@ -117,7 +117,11 @@ For the node and CLI use Python 3.{sys.version_info.minor} on {platform.system()
 {platform.machine()}.
     python3.{sys.version_info.minor} -m venv .venv
     .venv/bin/python -m pip install --no-index --find-links wheels wheels/{wheel.name}
-    .venv/bin/siri --help
+    .venv/bin/siri workspace --inspect
+    .venv/bin/siri workspace
+Open http://127.0.0.1:8421/ for personal chat. Start Ollama to reuse installed
+local chat models. The core wheel set excludes the optional MLX runtime.
+If you have a SIRI environment with mlx-lm already, use that environment instead.
 See docs/workspace in the source checkout for the isolated test harness.
 This is a development build. It has no independent release approval or live payment access.
 """.encode()

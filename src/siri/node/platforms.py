@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 
 from siri.crypto_gate.primitives import canonical_json_bytes
+from siri.node.engines import Capacity, ollama_inventory
 from siri.node.schema import (
     InstallStepContract,
     ModelTierSpec,
@@ -141,19 +142,22 @@ def default_platform_specs() -> list[PlatformSpec]:
     ]
 
 
-def probe_local_platform(disk_path: Path | None = None) -> PlatformProbe:
+def probe_local_platform(
+    disk_path: Path | None = None, *, for_install: bool = False
+) -> PlatformProbe:
     """Measure the live host machine's OS, architecture, RAM, free disk, and runtimes."""
     hw = collect_hardware_profile()
     os_name = platform.system().lower()
     arch = platform.machine().lower()
-    ram_gb = float(hw.get("memory_gb") or 8.0)
+    ram_gb = float(hw.get("memory_gb") or 0.0)
 
     target_dir = disk_path or Path.cwd()
     usage = shutil.disk_usage(target_dir)
     free_disk_gb = round(usage.free / (1024**3), 2)
 
     installed: list[str] = []
-    if shutil.which("ollama") is not None:
+    online, models = ollama_inventory("http://127.0.0.1:11434") if for_install else (False, [])
+    if online or shutil.which("ollama") is not None:
         installed.append("ollama")
     if shutil.which("llama-server") is not None:
         installed.append("llama_server")
@@ -174,6 +178,8 @@ def probe_local_platform(disk_path: Path | None = None) -> PlatformProbe:
         os_name=os_name,
         arch=arch,
         total_ram_gb=ram_gb,
+        available_ram_gb=float(hw.get("available_memory_gb") or 0.0),
+        installed_ollama_ram={m.ref: m.required for m in models if not m.issue},
         free_disk_gb=free_disk_gb,
         cpu_count=os.cpu_count() or 2,
         accelerator=(
@@ -238,6 +244,19 @@ class PlatformRegistry:
         effective_ram = round(min(probe.total_ram_gb, opt_in.max_ram_gb), 2)
         effective_disk = round(min(probe.free_disk_gb, opt_in.max_disk_gb), 2)
 
+        if probe.available_ram_gb is not None:
+            capacity = Capacity(
+                probe.total_ram_gb,
+                probe.available_ram_gb,
+                probe.free_disk_gb,
+                probe.accelerator,
+                probe.cpu_count,
+                opt_in.max_ram_gb,
+                opt_in.max_disk_gb,
+            )
+            effective_ram = round(capacity.budget, 2)
+            effective_disk = round(capacity.storage, 2)
+
         # Choose runtime: prefer an already-installed compatible runtime to minimize setup
         selected_runtime: str = spec.preferred_runtime
         if spec.preferred_runtime in probe.installed_runtimes:
@@ -249,22 +268,30 @@ class PlatformRegistry:
         )
         runtime_disk = 0.0 if runtime_present else spec.runtime_disk_gb
 
-        # Select largest verified model fitting user's RAM & disk caps, or degrade cleanly
-        # to submit_and_verify_only on phones / ultra-low-RAM devices
+        # Keep worker controls distinct from personal chat models. Only exact registered
+        # references qualify for a zero-download plan. Verification still runs.
+        local = probe.installed_ollama_ram if selected_runtime == "ollama" else {}
         selected_model: ModelTierSpec | None = None
+        reuse = False
         if spec.supports_compute_worker:
-            for model in sorted(spec.supported_models, key=lambda m: (-m.min_ram_gb, m.model_id)):
-                if (
-                    model.min_ram_gb <= effective_ram
-                    and (model.disk_gb + runtime_disk + 0.05) <= effective_disk
+            for model in sorted(
+                spec.supported_models,
+                key=lambda m: (m.runtime_ref not in local, -m.min_ram_gb, m.model_id),
+            ):
+                present = model.runtime_ref in local
+                required_ram = max(model.min_ram_gb, local.get(model.runtime_ref, 0.0))
+                required_disk = (0.0 if present else model.disk_gb) + runtime_disk + 0.05
+                if (present or opt_in.allow_auto_install) and (
+                    required_ram <= effective_ram and required_disk <= effective_disk
                 ):
                     selected_model = model
+                    reuse = present
                     break
 
         node_role: NodeRole = (
             "compute_and_verify" if selected_model is not None else "submit_and_verify_only"
         )
-        model_disk = selected_model.disk_gb if selected_model is not None else 0.0
+        model_disk = selected_model.disk_gb if selected_model and not reuse else 0.0
         total_disk = round(0.05 + runtime_disk + model_disk, 3)
 
         fits_caps = True
@@ -316,12 +343,15 @@ class PlatformRegistry:
                 InstallStepContract(
                     step_id="step-4-weights",
                     kind="fetch_verified_weights",
-                    description=(
+                    description=f"Verify installed {selected_model.runtime_ref}."
+                    if reuse
+                    else (
                         f"Fetch & verify {selected_model.model_id} "
                         f"({selected_model.disk_gb} GB) within {effective_ram} GB RAM cap."
                     ),
-                    command=pull_cmd,
-                    required_disk_gb=selected_model.disk_gb,
+                    command=[] if reuse else pull_cmd,
+                    skipped_already_present=reuse,
+                    required_disk_gb=model_disk,
                     expected_sha256=selected_model.weights_sha256,
                 )
             )

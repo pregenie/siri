@@ -55,7 +55,11 @@ class PlatformProbe(BaseModel):
 
     os_name: str  # "darwin" | "linux" | "windows" | "ios" | "android"
     arch: str  # "arm64" | "x86_64" | "wasm"
-    total_ram_gb: float = Field(gt=0.0)
+    total_ram_gb: float = Field(ge=0.0)
+    # Legacy static probes specify only total RAM. Live probes use zero for unknown.
+    available_ram_gb: float | None = Field(default=None, ge=0.0)
+    # Local planning input only. Never publish an owner's inventory via /api/probe.
+    installed_ollama_ram: dict[str, float] = Field(default_factory=dict, exclude=True)
     free_disk_gb: float = Field(ge=0.0)
     cpu_count: int = Field(default=2, ge=1)
     accelerator: Literal["apple_metal", "nvidia_cuda", "vulkan", "cpu", "webgpu"] = "cpu"

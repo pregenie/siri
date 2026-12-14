@@ -154,6 +154,13 @@ class MLXBackend(InferenceBackend):
         """Generate directly from available weights. Never fetch a model for a live query."""
         model, tokenizer, prompt, sampler, _ = self._prepare(request, offline=True)
         mlx_lm = importlib.import_module("mlx_lm")
+        # Some Gemma chat snapshots only declare document EOS in config.json.
+        if (
+            "<end_of_turn>" in prompt
+            and hasattr(tokenizer, "add_eos_token")
+            and "<end_of_turn>" in tokenizer.get_added_vocab()
+        ):
+            tokenizer.add_eos_token("<end_of_turn>")
         for step in mlx_lm.stream_generate(
             model, tokenizer, prompt=prompt, max_tokens=request.max_tokens, sampler=sampler
         ):

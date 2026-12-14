@@ -349,13 +349,38 @@ const assistant = (scope = "This browser") =>
 function message(t) {
   return `<div class="ask">${esc(t)}</div>`;
 }
-let deviceReady = false,
+const desktop = document.body.dataset.desktop === "1";
+let enginePlan = null,
+  nativeReady = false,
+  browserLimit = "",
+  installingEngine = false,
+  deviceReady = false,
   installing = null,
   resumeQuestion = null;
+function computerModel() {
+  if (R.mode === "Auto") return enginePlan?.active;
+  if (R.mode === "Computer")
+    return enginePlan?.installed.find((m) => m.model === R.desktopModel && !m.issue);
+}
+function useNative() {
+  return nativeReady && (R.mode === "Native" || (R.mode === "Auto" && !desktop));
+}
+function localScope() {
+  return computerModel() ? "This computer" : R.scope;
+}
 function modelLabel() {
   if (R.mode === "Node") return "Node";
   if (R.mode === "Evidence")
     return '<span class="modeFull">Evidence</span><span class="modeShort">Data</span>';
+  const selected = computerModel();
+  if (selected) {
+    const name = selected.label.replace(/^SIRI · /, "");
+    const short = name.match(/^[a-z]+/i)?.[0] || "Local";
+    return `<span class="modeFull">${esc(name)}</span><span class="modeShort">${esc(short)}</span>`;
+  }
+  if (useNative()) return "Browser AI";
+  if (R.mode === "Computer" || R.mode === "Native" || (desktop && R.mode === "Auto"))
+    return "Check AI";
   return (
     '<span class="modeFull">' +
     (deviceReady ? "Local AI" : "Set up AI") +
@@ -368,6 +393,8 @@ function setReady(ready) {
   deviceReady = ready;
   const label = q(".model .clip");
   if (label && R) label.innerHTML = modelLabel();
+  if ($("localScope")) $("localScope").textContent = localScope();
+  if ($("engineHint")) $("engineHint").textContent = engineHint();
 }
 function dock() {
   return `<div class="reading dock"><form id="composer" class="composer"><div class="files">${S() && view !== "monitor" ? btn("stopall", "Stop all", "square", "chip stopCapture") : ""}${R.pending.map((f, j) => `<span class="chip">${i("file", 16)}<span class="clip">${esc(f.name)}</span>${ib("remove:" + j, "x", "Remove attachment", 15)}</span>`).join("")}</div>
@@ -376,7 +403,7 @@ function dock() {
  ${btn("sensors", `${S() ? S() + ' <span class="smallHide">sensors</span>' : "Sensors"}`, "activity", "selector live")}
  <div class="auto"></div>${btn("models", `<span class="clip">${modelLabel()}</span>${i("chevron-down", 15)}`, "", "selector model", 'aria-label="Choose model"')}${ib("voice", "mic", "Audio and speech options", 20)}
  <button type="submit" class="ico send" aria-label="Send message">${i("send", 19)}</button></div></form>
- <div class="disclaimer">${i("lock", 13)} ${esc(R.scope)} · ${profile ? "Unlocked" : "Guest · Unencrypted"} · ${btn("about", "Details", "", "small")}</div></div>`;
+ <div class="disclaimer">${i("lock", 13)} <span id="localScope">${esc(localScope())}</span> · ${profile ? "Unlocked" : "Guest · Unencrypted"} · ${btn("about", "Details", "", "small")}</div></div>`;
 }
 const modal = $("modal"),
   menu = (s) => `<div class="menu">${s}</div>`,
@@ -496,6 +523,7 @@ const safe =
 function dismiss() {
   stopInstall();
   resumeQuestion = null;
+  reviewedModel = null;
   paymentReview = null;
   proposalReview = null;
   modal.close();
@@ -1818,12 +1846,18 @@ function answer(l, j) {
  <div class="row answerActions wrap" ${l.pending ? "hidden" : ""}>${ib("copy:" + j, "copy", "Copy answer") + ib("output:" + j, "file-down", "Save as output") + ib("again:" + j, "refresh-cw", "Reevaluate with current sources") + btn("refs:" + j, "Sources · " + l.refs.length, "book-open", "sourceBtn")}</div></article>`
   );
 }
+function engineHint() {
+  const model = computerModel();
+  if (model) return model.label + " · " + model.runtime.toUpperCase() + " on this computer";
+  return desktop ? "Check installed AI and capacity" : "Use AI installed on this computer";
+}
 function chat() {
   return `<div class="reading history ${R.logs.length ? "" : "welcome"}">${
     R.logs.length
       ? R.logs.map(answer).join("")
       : `<div class="empty stack">${brand(54)}<h1>What would you like to explore?</h1><p class="muted">Ask a question, work with a file, or explore live readings.</p>
  <div class="row wrap">${btn("focus", "Ask a question", "message-square") + btn("attach", "Add a document", "file-text") + btn("pump", "Try the pump example", "activity")}</div>
+ ${!node && R.mode !== "Evidence" ? btn("installed", '<span id="engineHint">' + esc(engineHint()) + "</span>", "bot", "sub muted") : ""}
  ${profile ? "" : btn("owner", vault ? "Unlock my SIRI ID" : "Create or restore a SIRI ID", "shield-check", "mint sub secure")}</div>`
   }</div>`;
 }
@@ -1884,7 +1918,9 @@ function cancelTask() {
     l.parts.push({
       kind: "Stopped",
       text:
-        R.mode === "Node" ? "Stopped locally. The node may finish processing." : "Response stopped.",
+        R.mode === "Node" || computerModel()
+          ? "Stopped here. The local engine may finish processing."
+          : "Response stopped.",
     });
   }
   currentTask?.abort();
@@ -1931,7 +1967,8 @@ async function ask(prompt) {
   const room = R;
   if (R.mode !== "Node" && R.mode !== "Evidence") {
     const currentDraft = R.draft;
-    const ready = await localReady();
+    // The server validates the displayed model against live inventory and RAM on each answer.
+    const ready = computerModel() ? deviceReady : await checkEngines();
     if (room !== R || currentDraft !== room.draft || currentTask || modal.open) return;
     setReady(ready);
   }
@@ -1948,10 +1985,17 @@ async function ask(prompt) {
       prompt.length <= 3000,
       "This on-device model accepts 3,000 characters at a time. Shorten your question to continue.",
     );
-  const useDevice =
-    R.mode === "Device" ||
-    (R.mode === "Auto" && deviceReady && !R.sensors.some((s) => s.adapter === "replay"));
-  if (R.mode !== "Node" && ((missing && !useDevice) || (useDevice && !deviceReady))) {
+  // Only the current question crosses the desktop boundary. Evidence stays in the tab.
+  const computer = missing && computerModel(),
+    native = missing && useNative(),
+    pack =
+      R.mode === "Device" ||
+      (R.mode === "Auto" &&
+        !desktop &&
+        deviceReady &&
+        !R.sensors.some((s) => s.adapter === "replay")),
+    useDevice = computer || native || pack;
+  if (R.mode !== "Node" && ((missing && !useDevice) || (pack && !deviceReady))) {
     if (R.mode === "Evidence") {
       return show(
         "Evidence only",
@@ -1975,7 +2019,13 @@ async function ask(prompt) {
   R.pending = [];
   const question = prompt || "Review the attached files",
     refs = snapshot(R, question);
-  const l = { question, refs, scope: R.scope, at: Date.now(), parts: evidence(refs) };
+  const l = {
+    question,
+    refs,
+    scope: computer ? computer.label + " · This computer" : R.scope,
+    at: Date.now(),
+    parts: evidence(refs),
+  };
   if (R.name === "New chat") R.name = question.slice(0, 44);
   R.logs.push(l);
   R.draft = "";
@@ -1986,9 +2036,18 @@ async function ask(prompt) {
     currentTask = controller;
     render(true);
     try {
-      const text = await deviceAnswer(l, controller.signal);
+      const text = computer
+        ? (await desktopRequest("answer", { model: computer.model, question }, controller.signal))
+            .answer
+        : native
+          ? await nativeAnswer(question, controller.signal)
+          : await deviceAnswer(l, controller.signal);
       if (!controller.signal.aborted)
-        l.parts.push({ kind: "Interpretation", text, model: "SmolLM2 135M" });
+        l.parts.push({
+          kind: "Interpretation",
+          text,
+          model: computer?.label || (native ? "Browser AI" : "SmolLM2 135M"),
+        });
     } catch (e) {
       if (!controller.signal.aborted) l.parts.push({ kind: "Device", text: e.message });
     } finally {
@@ -2571,8 +2630,8 @@ async function act(action) {
           "Guest data stays in this browser. Encrypted profiles lock after five minutes idle or when the node session expires. Capture stops on hide, lock and chat change. Downloaded reports are readable files.",
         ) +
           kv(
-            info("Execution", R.scope) +
-              info("Model", R.mode) +
+            info("Execution", localScope()) +
+              info("Model", computerModel()?.label || R.mode) +
               info("Sharing", "Off") +
               info("Checkout", "Disabled") +
               info("Node", node ? ledger : "Standalone"),
@@ -2604,8 +2663,22 @@ async function act(action) {
             "Check files & install",
           ),
       );
+    case "installed":
     case "models":
       return setupAI();
+    case "computer": {
+      const model = enginePlan?.installed[Number(id)];
+      assert(model && !model.issue, "Check installed models again");
+      R.desktopModel = model.model;
+      R.mode = "Computer";
+      R.scope = "This browser";
+      R.evidenceOnly = false;
+      return finishSetup();
+    }
+    case "reviewEngine":
+      return reviewEngine();
+    case "installEngine":
+      return installEngine();
     case "installAI":
       return installAI();
     case "stopInstall":
@@ -2616,7 +2689,7 @@ async function act(action) {
         assert(profile && session, "Unlock a local identity first");
         need("inputs.send");
       }
-      assert(["Evidence", "Device", "Node", "Auto"].includes(id));
+      assert(["Evidence", "Device", "Native", "Node", "Auto"].includes(id));
       R.mode = id;
       R.evidenceOnly = id === "Evidence";
       R.scope = id === "Node" ? "Local node" : "This browser";
@@ -2815,6 +2888,7 @@ async function submit(f) {
     s = R.sensors[d.idx];
   switch (id) {
     case "pack":
+      assert(!(await packLimit()), "Check available memory and browser storage before importing");
       assert(await languageFiles([...$("modelPack").files]), "Offline cache not ready");
       setReady(true);
       if (resumeQuestion) return act("mode:Device");
@@ -2998,10 +3072,12 @@ async function boot() {
     }
   }
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
-    navigator.serviceWorker.addEventListener("controllerchange", () => localReady().then(setReady));
+    navigator.serviceWorker.addEventListener("controllerchange", () =>
+      checkEngines().then(setReady),
+    );
     navigator.serviceWorker.register("./sw.js").catch(() => tell("Offline caching unavailable"));
-    localReady().then(setReady);
   }
+  checkEngines().then(setReady);
 }
 
 // Exact rational prices and inventory. Convert to strings before signing.
@@ -3786,6 +3862,182 @@ async function syncInput(s) {
   return details(response);
 }
 
+// The public site never probes the computer. Only a local workspace serves these APIs.
+async function desktopRequest(path, payload, signal) {
+  assert(desktop, "Open SIRI on this computer");
+  const r = await fetch("/api/desktop/" + path, {
+    method: payload ? "POST" : "GET",
+    body: payload && JSON.stringify(payload),
+    headers: payload ? { "Content-Type": "application/json", "X-SIRI-Workspace": "1" } : {},
+    cache: "no-store",
+    credentials: "omit",
+    mode: "same-origin",
+    redirect: "error",
+    signal,
+  });
+  const data = await r.json();
+  assert(r.ok, data.detail || "Check the local engine");
+  return data;
+}
+async function browserAI() {
+  try {
+    return (await globalThis.LanguageModel?.availability()) === "available";
+  } catch {
+    return false;
+  }
+}
+async function nativeAnswer(question, signal) {
+  assert(await browserAI(), "The browser model is no longer available");
+  const session = await globalThis.LanguageModel.create({ signal });
+  try {
+    return await session.prompt(question, { signal });
+  } finally {
+    session.destroy();
+  }
+}
+async function packLimit() {
+  if (navigator.deviceMemory && navigator.deviceMemory < 2)
+    return "This browser reports too little memory for the offline pack.";
+  try {
+    const storage = await navigator.storage?.estimate();
+    if (storage && storage.quota - storage.usage < 220 * 1024 * 1024)
+      return "Allow at least 220 MiB of free browser storage for the offline pack.";
+  } catch {
+    // Browsers may withhold estimates. Never initiate an automatic download.
+  }
+  return "";
+}
+async function checkEngines() {
+  const [plan, native, limit, cached] = await Promise.all([
+    desktop ? desktopRequest("engines").catch(() => null) : null,
+    browserAI(),
+    packLimit(),
+    localReady(),
+  ]);
+  enginePlan = plan;
+  nativeReady = native;
+  browserLimit =
+    limit ||
+    (plan && (plan.hardware.storage < 0.22 || plan.hardware.budget < 1)
+      ? "Free up memory or disk space to install an offline pack."
+      : "");
+  return cached;
+}
+function computerChoices() {
+  if (!desktop) {
+    if (node) return "";
+    return box(
+      "<strong>Use AI already on this computer</strong>" +
+        intro(
+          "The local workspace checks installed MLX and Ollama models, memory and disk space. Start it with <code>siri workspace</code> or <code>scripts/Open_SIRI.command</code> from the SIRI project. This tab keeps your drafts.",
+        ) +
+        '<a class="action primary" href="http://127.0.0.1:8421/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open local SIRI ↗</a>',
+    );
+  }
+  if (!enginePlan)
+    return (
+      note("Start siri workspace on this computer and check again.") +
+      btn("installed", "Check again")
+    );
+  const { hardware: h, installed, active, upgrade, ollama } = enginePlan;
+  const choices = installed
+    .map((m, j) =>
+      m.issue
+        ? ""
+        : item(
+            "computer:" + j,
+            "bot",
+            m.label,
+            m.runtime.toUpperCase() +
+              " · " +
+              m.gb +
+              " GiB installed · " +
+              m.ram +
+              " GiB RAM estimate" +
+              (m.model === active?.model ? " · Recommended" : ""),
+            "mint",
+            tick(m.model === computerModel()?.model),
+          ),
+    )
+    .join("");
+  const issues = installed
+    .filter((m) => m.issue)
+    .map((m) => info(m.label, m.issue))
+    .join("");
+  return (
+    kv(
+      info("Processor", h.accelerator + " · " + h.cores + " CPU cores") +
+        info("Memory", h.available + " of " + h.total + " GiB available") +
+        info("Free disk", h.free_disk + " GiB") +
+        (h.gpu_free != null ? info("Free GPU memory", h.gpu_free + " GiB") : "") +
+        info("Budget for new models", h.budget + " GiB RAM · " + h.storage + " GiB disk"),
+    ) +
+    (choices
+      ? intro("General questions run on this computer. Files and readings stay in the browser.") +
+        menu(choices)
+      : note("No compatible local chat model fits right now.")) +
+    (issues ? "<details><summary>Unavailable models</summary>" + kv(issues) + "</details>" : "") +
+    (installingEngine
+      ? note("Installing the selected model…")
+      : upgrade
+        ? box(
+            "<strong>Optional upgrade · " +
+              esc(upgrade.label) +
+              "</strong>" +
+              intro(
+                esc(
+                  `Estimated ${upgrade.gb} GiB disk and ${upgrade.ram} GiB RAM. Larger models can be slower.`,
+                ),
+              ) +
+              btn("reviewEngine", "Review installation", "download"),
+          )
+        : !ollama
+          ? intro("Start Ollama to check its installed models and available upgrades.")
+          : "") +
+    btn("installed", "Check again", "refresh-cw", "sub muted")
+  );
+}
+let reviewedModel = null;
+function reviewEngine() {
+  const m = enginePlan?.upgrade;
+  assert(m && !installingEngine);
+  reviewedModel = m.model;
+  show(
+    "Install " + m.label + "?",
+    intro(
+      "Ollama will download this model from its registry. Existing models will stay on the computer. SIRI checks capacity again before starting.",
+    ) +
+      kv(info("Estimated disk", m.gb + " GiB") + info("Estimated memory", m.ram + " GiB")) +
+      actions(btn("models", "Cancel") + go("installEngine", "Download and install", "download")),
+    "download",
+  );
+}
+async function installEngine() {
+  assert(
+    reviewedModel && !installingEngine && reviewedModel === enginePlan?.upgrade?.model,
+    "Check capacity again",
+  );
+  const model = reviewedModel;
+  reviewedModel = null;
+  installingEngine = true;
+  show(
+    "Installing " + model,
+    '<p id="engineProgress" role="status">Ollama is downloading the model. You can close this dialog. Local chat will resume when the installation finishes.</p>',
+    "download",
+  );
+  let message;
+  try {
+    const result = await desktopRequest("install", { model });
+    message = result.message;
+  } catch (e) {
+    message = e.message;
+  } finally {
+    installingEngine = false;
+  }
+  if ($("engineProgress")) return setupAI(message);
+  tell(message);
+  setReady(await checkEngines());
+}
 async function localReady() {
   try {
     return await languageFiles();
@@ -3807,11 +4059,12 @@ async function finishSetup() {
   $("prompt")?.focus();
 }
 async function setupAI(message = "") {
+  reviewedModel = null;
   const room = R,
     owner = profile,
     pending = resumeQuestion;
   const [ready, status] = await Promise.all([
-    localReady(),
+    checkEngines(),
     node ? get("ask/status").catch(() => null) : null,
   ]);
   if (room !== R || owner !== profile || resumeQuestion !== pending) return;
@@ -3830,7 +4083,7 @@ async function setupAI(message = "") {
         "On-device AI · SmolLM2 135M",
         pending ? "Use this model and answer" : "Ready for general questions and local excerpts",
         "mint",
-        tick(R.mode === "Device" || R.mode === "Auto"),
+        tick(R.mode === "Device" || (R.mode === "Auto" && !desktop && !nativeReady)),
       )
     : "";
   const onNode = status?.workspace_stream && !status.is_simulated && !status.live_model_unavailable;
@@ -3844,29 +4097,50 @@ async function setupAI(message = "") {
           "lav",
           tick(R.mode === "Node"),
         )
-      : intro("A node model is available. To use it, unlock your SIRI ID and approve sending inputs.")
+      : intro(
+          "A node model is available. To use it, unlock your SIRI ID and approve sending inputs.",
+        )
     : "";
-  const explain = note(
-    "Questions stay on this device. A one-time download from Hugging Face and jsDelivr installs SmolLM2 135M for offline use. The model is small and can make mistakes.",
-  );
-  const setup = ready
-    ? ""
-    : canRun
-      ? explain +
-        actions(
-          go("installAI", pending ? "Download & answer · 162 MB" : "Download AI · 162 MB", "download"),
-        ) +
-        btn("pack", "Import files instead", "file-text", "sub action quiet")
-      : note(
-          "This browser cannot run local AI here. Open SIRI over HTTPS in a browser with offline storage enabled.",
-        );
+  const builtIn = nativeReady
+    ? item(
+        "mode:Native",
+        "bot",
+        "Browser AI",
+        "Already installed · general questions only",
+        "mint",
+        tick(useNative()),
+      )
+    : "";
+  const hasEngine = ready || nativeReady || enginePlan?.active ||
+    (onNode && profile && session && allowed("inputs.send"));
+  const setup =
+    hasEngine || enginePlan?.upgrade || (desktop && !enginePlan)
+      ? ""
+      : browserLimit
+        ? note(esc(browserLimit))
+        : canRun
+          ? intro(
+              "<strong>Optional browser model</strong> · SmolLM2 135M is a compact fallback for basic questions. Files come from Hugging Face and jsDelivr. Questions stay in this browser.",
+            ) +
+            actions(
+              go(
+                "installAI",
+                pending ? "Download & answer · 162 MB" : "Download AI · 162 MB",
+                "download",
+              ),
+            ) +
+            btn("pack", "Import files instead", "file-text", "sub action quiet")
+          : note(
+              "This browser cannot run local AI here. Open SIRI over HTTPS in a browser with offline storage enabled.",
+            );
   return show(
-    ready ? "Choose how to answer" : "Set up on-device AI",
+    hasEngine ? "Choose how to answer" : "Choose an AI engine",
     (message ? '<div role="alert" class="infoStrip">' + esc(message) + "</div>" : "") +
       (pending
         ? intro("Your question is saved in the composer. No document or sensor is required.")
         : "") +
-      menu(already + nodeChoice) +
+      computerChoices() +
+      menu(nodeChoice + builtIn + already) +
       setup +
       (pending
         ? ""
@@ -3886,6 +4160,18 @@ async function setupAI(message = "") {
 }
 async function installAI() {
   if (installing) return;
+  const room = R;
+  const ready = await checkEngines();
+  if (R !== room || installing || !modal.open || !q("[data-do=installAI]")) return;
+  if (
+    ready ||
+    nativeReady ||
+    enginePlan?.active ||
+    enginePlan?.upgrade ||
+    browserLimit ||
+    (desktop && !enginePlan)
+  )
+    return setupAI(browserLimit);
   if (!navigator.serviceWorker?.controller)
     return setupAI("Offline storage is starting. Try again in a moment or reload the page.");
   const worker = new Worker("./live/install-model.js");

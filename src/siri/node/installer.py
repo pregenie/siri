@@ -17,7 +17,7 @@ def query_ollama_models(
     """Return installed Ollama model tags if server is reachable, else None."""
     url = f"{base_url.rstrip('/')}/api/tags"
     try:
-        resp = httpx.get(url, timeout=timeout_s)
+        resp = httpx.get(url, timeout=timeout_s, trust_env=False, follow_redirects=False)
         resp.raise_for_status()
         data = resp.json()
         return [str(m.get("name", "")) for m in data.get("models", []) if m.get("name")]
@@ -68,6 +68,8 @@ def stream_ollama_pull(
             "POST",
             url,
             json={"name": model_ref, "stream": True},
+            trust_env=False,
+            follow_redirects=False,
             timeout=httpx.Timeout(connect=15.0, read=600.0, write=30.0, pool=30.0),
         ) as resp:
             if resp.status_code != 200:
@@ -114,6 +116,7 @@ def resolve_and_pull_ollama_model(
     base_url: str = "http://127.0.0.1:11434",
     installed_models: Sequence[str] | None = None,
     pull_runner: Callable[[str], bool] | None = None,
+    allow_pull: bool = True,
     progress_callback: Callable[[str], None] | None = None,
 ) -> tuple[str, bool, list[str]]:
     """Reuse an already-pulled candidate or pull primary/fallback open-weight model tags.
@@ -124,17 +127,21 @@ def resolve_and_pull_ollama_model(
     existing = (
         list(installed_models)
         if installed_models is not None
-        else (query_ollama_models(base_url=base_url) or [])
+        else query_ollama_models(base_url=base_url)
     )
+    if existing is None:
+        raise RuntimeError("Could not check installed Ollama models.")
     existing_norm = {m.lower() for m in existing}
 
-    for cand in candidates:
+    for cand in candidates if allow_pull else [primary_ref]:
         c_low = cand.lower()
         if c_low in existing_norm or f"{c_low}:latest" in existing_norm:
             if progress_callback:
                 progress_callback(f"reusing already-installed model: {cand}")
             return cand, False, [cand]
 
+    if not allow_pull:
+        raise RuntimeError("Installed weights no longer available. Recheck the installation plan.")
     runner = pull_runner or (
         lambda ref: stream_ollama_pull(
             ref, base_url=base_url, progress_callback=progress_callback

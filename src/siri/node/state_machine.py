@@ -150,7 +150,7 @@ class NodeOnboardingMachine:
             session.commit()
 
         # Step 1: Probe platform -> PlanningInstall
-        actual_probe = probe or probe_local_platform()
+        actual_probe = probe or probe_local_platform(for_install=True)
         try:
             plan = self.registry.plan_provisioning(probe=actual_probe, opt_in=opt_in)
         except LookupError as exc:
@@ -266,6 +266,10 @@ class NodeOnboardingMachine:
                     resolved_runtime_ref, _, _ = resolve_and_pull_ollama_model(
                         primary_ref=plan.selected_model.runtime_ref,
                         fallback_refs=plan.selected_model.fallback_runtime_refs,
+                        allow_pull=opt_in.allow_auto_install and not any(
+                            step.kind == "fetch_verified_weights" and step.skipped_already_present
+                            for step in plan.steps
+                        ),
                         progress_callback=progress_callback,
                     )
                 except RuntimeError as exc:

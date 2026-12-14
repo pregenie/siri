@@ -24,6 +24,7 @@ async function run(engine) {
       const install = (object, key, value) =>
         Object.defineProperty(object, key, { value, configurable: true });
       window.calls = [];
+      install(window, "LanguageModel", { availability: async () => "downloadable" });
       install(navigator, "mediaDevices", {
         getUserMedia: async () => {
           calls.push("denied");
@@ -66,6 +67,34 @@ async function run(engine) {
     await page.keyboard.press("Escape");
     assert.equal(await page.inputValue("#prompt"), question);
     assert.deepEqual(await page.evaluate(() => calls), []);
+    assert.deepEqual(external, []);
+    const link = page.locator('a[href="http://127.0.0.1:8421/"]');
+    await page.locator(".model").click();
+    await link.waitFor();
+    assert.equal(await link.getAttribute("referrerpolicy"), "no-referrer");
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "storage", {
+        configurable: true,
+        value: { estimate: async () => ({ quota: 1024, usage: 0 }) },
+      });
+    });
+    await page.locator(".send").click();
+    await page.getByText(/free browser storage/).waitFor();
+    assert.equal(await page.locator("[data-do=installAI]").count(), 0);
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => {
+      Object.assign(window.LanguageModel, {
+        availability: async () => "available",
+        create: async () => ({
+          prompt: async (question) => "Built-in answer to " + question,
+          destroy: () => window.calls.push("closed"),
+        }),
+      });
+    });
+    await page.locator(".send").click();
+    await page.getByText("Built-in answer to " + question, { exact: false }).waitFor();
+    assert.deepEqual(await page.evaluate(() => calls.splice(0)), ["closed"]);
     assert.deepEqual(external, []);
     await page.goto(root + "live/?room=sensor-test");
     await page.waitForSelector("#status.online");

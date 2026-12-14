@@ -11,6 +11,7 @@
 - [Community credits and verified outcomes](docs/guides/COMMUNITY_CREDITS.md) covers the reference basket, signed work, independent review and metering.
 - **Plain-Language Field Guide:** [`docs/guides/TOWN_ECONOMY_FIELD_GUIDE.md`](docs/guides/TOWN_ECONOMY_FIELD_GUIDE.md)
 - **[CI workflow](.github/workflows/ci.yml)** covers Linux and macOS, focused Windows media tests and Chromium, Firefox and WebKit browser checks.
+- **Use installed AI on this computer.** Run `.venv/bin/siri workspace` from a configured checkout, or double-click [Open_SIRI.command](scripts/Open_SIRI.command) on macOS. [Open local SIRI](http://127.0.0.1:8421/) to chat. Run `.venv/bin/siri workspace --inspect` to check available memory, storage and installed models without downloading weights.
 - [Open the SIRI workspace](https://pregenie.github.io/siri/) for Chat, Monitor and CLI view. [Workspace setup and validation](docs/workspace/README.md) · [Classic interface](https://pregenie.github.io/siri/classic.html)
 - **Live Zero-Trust Stateless Relay:** `https://siri-relay-production.up.railway.app/relay/health`
 - **Public Research Overview:** [sovereignforlife.com/research/siri](https://sovereignforlife.com/research/siri/)
