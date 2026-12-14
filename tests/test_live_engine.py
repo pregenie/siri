@@ -54,6 +54,9 @@ def client(path: Path, fn: StreamFn | None = simulate) -> TestClient:
 
 
 class Lines(Protocol):
+    @property
+    def status_code(self) -> int: ...
+
     def iter_lines(self) -> Iterator[str]: ...
 
 
@@ -376,13 +379,14 @@ def test_workspace_general_chat_is_separate_from_measurements(tmp_path: Path) ->
 
         def chat(seq: int) -> Lines:
             data = {"room": "rig", "item": {**question, "sequence": seq}}
-            return c.post(
+            response: Lines = c.post(
                 "/api/v2/ask",
                 headers=headers,
                 json=signed_request(profile, ledger, "node-chat", data, sid=sid),
             )
+            return response
 
-        assert getattr(chat(0), "status_code", None) == 403
+        assert chat(0).status_code == 403
         verify_fixture(f"sqlite:///{tmp_path / 'chat.db'}", "workspace", ledger, device)
         answer = frames(chat(0))
         assert answer[0]["evidence"] == []
