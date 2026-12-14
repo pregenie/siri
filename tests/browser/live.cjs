@@ -57,6 +57,16 @@ async function run(engine) {
         },
       );
     });
+    await page.goto(root);
+    const question = "What is a solar eclipse?";
+    await page.fill("#prompt", question);
+    await page.locator(".send").click();
+    await page.locator('[data-do="installAI"]').waitFor();
+    assert.equal(await page.locator("article").count(), 0);
+    await page.keyboard.press("Escape");
+    assert.equal(await page.inputValue("#prompt"), question);
+    assert.deepEqual(await page.evaluate(() => calls), []);
+    assert.deepEqual(external, []);
     await page.goto(root + "live/?room=sensor-test");
     await page.waitForSelector("#status.online");
     await page.waitForFunction(() => document.querySelector("#get-speech").disabled === false);

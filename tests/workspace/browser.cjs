@@ -73,6 +73,14 @@ async function suite(engine, opts) {
     assert.equal(await p.locator("dialog:visible").count(), 0);
     assert.equal(await p.locator(".sens").count(), 0);
     await shot("start");
+    await fill("prompt", "Can I ask a general question?");
+    await p.locator(".send").click();
+    await wait('[data-do="installAI"]');
+    assert.equal(await p.locator("article").count(), 0);
+    await click("dismiss");
+    await p.reload();
+    await wait("#prompt");
+    assert.equal(await p.inputValue("#prompt"), "Can I ask a general question?");
     await fill("prompt", "unsent message");
     await p.waitForTimeout(380);
     await p.reload();
@@ -95,7 +103,7 @@ async function suite(engine, opts) {
     await p.evaluate(() => document.documentElement.style.removeProperty("font-size"));
     for (const width of [1100, 890, 768, 660, 390, 360, 320, 1440]) {
       await p.setViewportSize({ width, height: 790 });
-      assert.equal(await text(".model .clip"), width <= 660 ? "Local" : "Evidence");
+      assert.equal(await text(".model .clip"), width <= 660 ? "AI setup" : "Set up AI");
       if (width <= 870) {
         await click("left");
         await wait(".openL");

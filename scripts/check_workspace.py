@@ -72,7 +72,9 @@ def run(directory: Path, script: str, offline: bool) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=["node", "offline", "both"], default="both")
-    parser.add_argument("--script", choices=["browser", "lifecycle", "pairing"], default="browser")
+    parser.add_argument(
+        "--script", choices=["browser", "lifecycle", "pairing", "ai"], default="browser"
+    )
     options = parser.parse_args()
     with tempfile.TemporaryDirectory() as temp:
         if options.mode != "offline":

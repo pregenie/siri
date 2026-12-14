@@ -2001,7 +2001,15 @@ def workspace_assets(app: FastAPI) -> None:
 
     @app.get("/live/{name}", include_in_schema=False)
     def asset(name: str) -> Response:
-        if name not in {"workspace.css", "workspace-auth.js", "workspace.js", "sensors.js"}:
+        if name not in {
+            "workspace.css",
+            "workspace-auth.js",
+            "workspace.js",
+            "sensors.js",
+            "install-model.js",
+            "assets.json",
+            "models.js",
+        }:
             return Response(status_code=404)
         return FileResponse(WEB / name, headers={"X-Content-Type-Options": "nosniff"})
 
@@ -2040,6 +2048,7 @@ def create_node_app(
     live_answer_fn: Callable[[str], tuple[str, str, float]] | None = None,
     live_answer_rich_fn: Callable[[str], dict[str, Any]] | None = None,
     live_stream_fn: StreamFn | None = None,
+    workspace_chat_fn: StreamFn | None = None,
     active_model_label: str = "local-sovereign-model",
     active_backend_name: str = "mock",
     active_adapter_sha256: str | None = None,
@@ -2165,6 +2174,8 @@ def create_node_app(
     live_service = live_api.install(
         app, database_url, live_stream_fn, active_model_label, active_backend_name == "mock"
     )
+    if live_service is not None:
+        live_service.workspace_chat = workspace_chat_fn
     app.state.research_daemon = research_daemon
 
     @app.get("/api/research/status")
@@ -2638,7 +2649,7 @@ def create_node_app(
             "adapter_sha256": active_adapter_sha256,
             "is_simulated": is_sim,
             "live_model_unavailable": live_model_unavailable,
-            "workspace_stream": bool(live_stream_fn and live_service),
+            "workspace_stream": bool(workspace_chat_fn and live_service),
             "live_model_wired": (
                 not live_model_unavailable
                 and (live_answer_rich_fn is not None or live_answer_fn is not None)

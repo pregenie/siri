@@ -335,3 +335,33 @@ def test_signal_block_adapter_honors_lineage_quality_and_integrity() -> None:
         from_block(raw.model_copy(update={"content_digest": "false"}))
     with pytest.raises(ValueError, match="scalar"):
         from_block(raw.model_copy(update={"values": [[1, 2]]}))
+
+def test_workspace_general_chat_is_separate_from_measurements(tmp_path: Path) -> None:
+    calls: list[str] = []
+
+    def general(question: str, evidence: list[Record]) -> Iterator[str]:
+        assert evidence == []
+        calls.append(question)
+        yield "General answer"
+
+    app = create_node_app(
+        database_url=f"sqlite:///{tmp_path / 'chat.db'}",
+        live_stream_fn=simulate,
+        workspace_chat_fn=general,
+        active_backend_name="mlx",
+    )
+    with TestClient(app) as c:
+        assert c.get("/api/ask/status").json()["workspace_stream"]
+        question = {**ASK, "source": "workspace-chat", "text": "What is a planet?"}
+        answer = frames(c.post(API + "/ask", json=question))
+        assert answer[0]["evidence"] == []
+        assert answer[1]["text"] == "General answer"
+        assert c.post(API + "/events", json=reading(0, 42)).is_success
+        current = frames(c.post(API + "/ask", json=ASK))
+        assert "42 kPa" in "".join(frame.get("text", "") for frame in current)
+        again = frames(c.post(API + "/ask", json={**question, "sequence": 1}))
+        assert again[0]["evidence"] == []
+        assert calls == [question["text"], question["text"]]
+    with client(tmp_path) as observation_only:
+        assert not observation_only.get("/api/ask/status").json()["workspace_stream"]
+        assert observation_only.post(API + "/ask", json=question).status_code == 503

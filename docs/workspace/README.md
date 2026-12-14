@@ -15,7 +15,7 @@ Open [the local preview](http://127.0.0.1:8421/) in a fresh browser profile. Use
 1. Start with **Try the pump example**. Open the numbered source behind the change in pressure. Replay data is labeled and never submitted as a live reading.
 2. Start **New chat**. In **Monitor → Add sensor → External instrument**, enter a flow measurement of 7.8 L/min with a site and instrument. Ask about the flow. Enter 8.9 and reopen the earlier source. It should still show 7.8. **Stop all** releases capture. Retention follows the selected policy.
 3. Attach a text file and save an answer as a report. Guest chats are unencrypted. **My SIRI ID** opens a separate encrypted workspace. Export a recovery kit and a separate history archive before relying on local storage.
-4. The default Evidence mode works with no model. To try local generation on this Mac, open the model selector, choose **Import local pack** and select all eight files from `artifacts/workspace/smollm2-135m`. Choose **Installed language model** after verification. This optional local copy matches the signed site manifest. The ZIP excludes model weights.
+4. Ask an ordinary question in a new chat. If a verified browser model is installed, SIRI uses it automatically. Otherwise **Download & answer** offers a one-time 162 MB download of SmolLM2 135M and its runtime from Hugging Face and jsDelivr. The downloader only requests model files. Your question stays on the device. After verification the original question is answered automatically. For offline setup use **Import files instead** with all eight runtime and language files in `docs/live/assets.json`. **Evidence only** keeps the direct lookup workflow. The small model can make mistakes. A separately authorized local node can use its own model and journals the question.
 5. **Marketplace** supports private service and order drafts. A draft can be compared with a refreshed listing when the issuing ledger is reachable. Reopening a draft never submits a transaction.
 
 ## Backend integration
@@ -49,7 +49,7 @@ The compatibility change matters to existing clients. Unscoped legacy account, c
 | [M5 · Optional services](M5.md) | 0 | 2 | 0 |
 | Total | 19 | 12 | 1 |
 
-The full Python suite passed 260 tests. Ruff, mypy across 178 source files, Node syntax checks, lockfile verification and Git whitespace checks passed. Clean install used the built wheel and 33 pinned dependency wheels without network access. Browser tests used Playwright 1.64.1 on macOS 15.6.1 arm64. The installed wheel passed the node and static routes on Chrome, Firefox and WebKit. All three completed real local SmolLM2 generation with the static proxy stopped. This establishes execution only. Model quality is ungraded.
+The chat update on top of `7b12922` passed 279 Python tests. Ruff, mypy across 253 source and test files, Node syntax checks, lockfile verification and Git whitespace checks passed. Clean install used the built wheel and 33 pinned dependency wheels without network access. Browser tests used Playwright 1.64.1 on macOS 15.6.1 arm64. The installed wheel passed the node and static routes on Chrome, Firefox and WebKit. All three completed real local SmolLM2 generation with the static proxy stopped. This establishes execution only. Model quality is ungraded.
 
 Added checks cover 320–1440 CSS pixel layouts, enlarged text, focus return after Escape, draft recovery, guest and owner separation, frozen references, shell-only browser caching, offline inventory comparison, payment response loss, two purchases against one balance, offline unlink and a changed archive or wrong verification key. The plan test catches missing reports and accidental modifications to the supplied cases. Unit results and acceptance cases are counted separately.
 
@@ -67,20 +67,21 @@ uv lock --check
 .venv/bin/python scripts/check_workspace.py
 .venv/bin/python scripts/check_workspace.py --mode node --script pairing
 .venv/bin/python scripts/check_workspace.py --mode node --script lifecycle
-.venv/bin/python tests/check_workspace_market.py
+.venv/bin/python tests/check_participation_market.py
 SIRI_TEST_PACK="$PWD/artifacts/workspace/smollm2-135m" .venv/bin/python scripts/check_workspace.py --mode offline
+SIRI_TEST_PACK="$PWD/artifacts/workspace/smollm2-135m" .venv/bin/python scripts/check_workspace.py --mode offline --script ai
 ```
 
-## Verify the local package
+## Verify the AI workspace package
 
 The development ZIP, detached `.sig` and public `.pub` are under `artifacts/workspace`. The archive includes the public site, the node and CLI wheel, pinned requirements and Python 3.12 wheels for Apple silicon. A one-time Ed25519 key signed this preview. This trust anchor identifies the tested build only. Obtain a separate, independently pinned release key for distribution.
 
 ```sh
-.venv/bin/python scripts/workspace_bundle.py artifacts/workspace/SIRI-Workspace-macOS-arm64.zip \
-  --verify 7415657adb1a291db69936595ad0ab395ac4159c2319e79e5a35ca8e5ca8cfa3
+.venv/bin/python scripts/workspace_bundle.py artifacts/workspace/SIRI-AI-Workspace-macOS-arm64.zip \
+  --verify e797678ca6d45cbb9dc7b9bf13520a71ca481e849e5f5e8cf034c51d280af19c
 ```
 
-SHA-256 `ee5c14d21ed7854923bc63b775b6a614774c48223dd188a2a35f1b4ce08d209c`.
+SHA-256 `abae53805c3ae9c3424a32161b31cd5e21a1d42e735ce8bb7c8a4be820ba0a9d`.
 
 To build your own local copy, use a fresh directory, a Python 3.12 environment with pip and a prepared build cache. Dependency collection is a build step that may use the network. The actual install and packaging steps run offline.
 

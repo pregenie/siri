@@ -296,7 +296,7 @@ class Journal:
                     "about_source": json.loads(target[0])["input"]["source"],
                 }
             elif isinstance(item, Question):
-                evidence = self._context(room, now)
+                evidence = [] if item.source == "workspace-chat" else self._context(room, now)
                 view = {"evidence": [r["cursor"] for r in evidence]}
             cursor = self._append(room, data, now, view)
             if features is not None:

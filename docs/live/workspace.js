@@ -349,12 +349,32 @@ const assistant = (scope = "This browser") =>
 function message(t) {
   return `<div class="ask">${esc(t)}</div>`;
 }
+let deviceReady = false,
+  installing = null,
+  resumeQuestion = null;
+function modelLabel() {
+  if (R.mode === "Node") return "Node";
+  if (R.mode === "Evidence")
+    return '<span class="modeFull">Evidence</span><span class="modeShort">Data</span>';
+  return (
+    '<span class="modeFull">' +
+    (deviceReady ? "Local AI" : "Set up AI") +
+    '</span><span class="modeShort">' +
+    (deviceReady ? "AI" : "AI setup") +
+    "</span>"
+  );
+}
+function setReady(ready) {
+  deviceReady = ready;
+  const label = q(".model .clip");
+  if (label && R) label.innerHTML = modelLabel();
+}
 function dock() {
   return `<div class="reading dock"><form id="composer" class="composer"><div class="files">${S() && view !== "monitor" ? btn("stopall", "Stop all", "square", "chip stopCapture") : ""}${R.pending.map((f, j) => `<span class="chip">${i("file", 16)}<span class="clip">${esc(f.name)}</span>${ib("remove:" + j, "x", "Remove attachment", 15)}</span>`).join("")}</div>
  <textarea rows="1" id="prompt" aria-label="Message SIRI" placeholder="${view === "monitor" ? "Ask about these readings…" : "Ask SIRI anything…"}">${esc(R.draft)}</textarea>
  <div class="row composeBottom">${ib("plus", "plus", "Attach files or add context", 23)}
  ${btn("sensors", `${S() ? S() + ' <span class="smallHide">sensors</span>' : "Sensors"}`, "activity", "selector live")}
- <div class="auto"></div>${btn("models", `<span class="clip">${R.mode === "Evidence" ? '<span class="modeFull">Evidence</span><span class="modeShort">Local</span>' : esc(R.mode)}</span>${i("chevron-down", 15)}`, "", "selector model", 'aria-label="Choose model"')}${ib("voice", "mic", "Audio and speech options", 20)}
+ <div class="auto"></div>${btn("models", `<span class="clip">${modelLabel()}</span>${i("chevron-down", 15)}`, "", "selector model", 'aria-label="Choose model"')}${ib("voice", "mic", "Audio and speech options", 20)}
  <button type="submit" class="ico send" aria-label="Send message">${i("send", 19)}</button></div></form>
  <div class="disclaimer">${i("lock", 13)} ${esc(R.scope)} · ${profile ? "Unlocked" : "Guest · Unencrypted"} · ${btn("about", "Details", "", "small")}</div></div>`;
 }
@@ -431,7 +451,7 @@ const seedRoom = () => ({
   pending: [],
   pinned: false,
   scope: "This browser",
-  mode: "Evidence",
+  mode: "Auto",
   listings: [],
 });
 const readFile = async (f) => {
@@ -474,6 +494,8 @@ const safe =
       .then(() => fn(...args))
       .catch(error);
 function dismiss() {
+  stopInstall();
+  resumeQuestion = null;
   paymentReview = null;
   proposalReview = null;
   modal.close();
@@ -582,8 +604,13 @@ async function enter(account = null, unlockKeys = null, data = null, version = 0
   rooms = data?.rooms?.length ? data.rooms : [seedRoom()];
   R = rooms.find((x) => x.id === data?.current) || rooms[0];
   for (const r of rooms) {
+    for (const l of r.logs)
+      if (l.pending) {
+        delete l.pending;
+        l.parts.push({ kind: "Interrupted", text: "Use retry to ask again." });
+      }
     for (const c of r.sensors) if (c.status === "Manual") c.status = "Stopped";
-    r.mode = "Evidence";
+    r.mode = r.evidenceOnly ? "Evidence" : "Auto";
     r.scope = "This browser";
     for (const a of r.agents) if (a.status === "Running") a.status = "Interrupted";
   }
@@ -1017,7 +1044,7 @@ async function identityForm(id, d, file) {
         r.id = random(12);
         r.name = "Imported · " + r.name;
         r.scope = "This browser";
-        r.mode = "Evidence";
+        r.mode = r.evidenceOnly ? "Evidence" : "Auto";
         for (const s of r.sensors) {
           s.status = "Stopped";
           s.closed = Date.now();
@@ -1758,11 +1785,6 @@ function evidence(refs) {
       text: "The readings changed over this interval. Timing, sensor drift and changing conditions could each affect the result. Check an independent reference at the same site before assigning a cause.",
       index: refs.findIndex((r) => r.change),
     });
-  if (!parts.length && R.mode === "Evidence")
-    parts.push({
-      kind: "Evidence",
-      text: "I have no readings or readable sources in this chat yet. Attach a text file, enter a measurement, or try the pump example. For open-ended questions, choose a local model.",
-    });
   return parts;
 }
 const report = (l) =>
@@ -1778,17 +1800,29 @@ const report = (l) =>
   "\n" +
   JSON.stringify(l.refs, null, 2);
 function answer(l, j) {
+  if (
+    !l.refs.length &&
+    l.parts.length === 1 &&
+    l.parts[0].kind === "Evidence" &&
+    l.parts[0].text.startsWith("I have no readings or readable sources")
+  ) {
+    return (
+      message(l.question) +
+      `<article class="reply">${assistant(l.scope)}<p>This question has no AI answer yet.</p>${btn("again:" + j, "Ask AI", "bot", "action primary")}</article>`
+    );
+  }
   return (
     message(l.question) +
     `<article class="reply">${assistant(l.scope)}${l.refs.find((x) => x.trend?.length > 2) ? plot(l.refs.find((x) => x.trend?.length > 2)) : ""}${l.parts.map((x) => "<p><b>" + esc(x.kind) + "</b> · " + esc(x.text) + (x.index != null ? btn("ref:" + j + ":" + x.index, x.index + 1, "", "ref", 'aria-label="Source ' + (x.index + 1) + '"') : "") + "</p>").join("")}
- <div class="row answerActions wrap">${ib("copy:" + j, "copy", "Copy answer") + ib("output:" + j, "file-down", "Save as output") + ib("again:" + j, "refresh-cw", "Reevaluate with current sources") + btn("refs:" + j, "Sources · " + l.refs.length, "book-open", "sourceBtn")}</div></article>`
+ ${l.pending ? '<p class="muted" id="generating" role="status">Thinking…</p>' : ""}
+ <div class="row answerActions wrap" ${l.pending ? "hidden" : ""}>${ib("copy:" + j, "copy", "Copy answer") + ib("output:" + j, "file-down", "Save as output") + ib("again:" + j, "refresh-cw", "Reevaluate with current sources") + btn("refs:" + j, "Sources · " + l.refs.length, "book-open", "sourceBtn")}</div></article>`
   );
 }
 function chat() {
   return `<div class="reading history ${R.logs.length ? "" : "welcome"}">${
     R.logs.length
       ? R.logs.map(answer).join("")
-      : `<div class="empty stack">${brand(54)}<h1>What would you like to explore?</h1><p class="muted">Ask about your files or take a reading on this device.</p>
+      : `<div class="empty stack">${brand(54)}<h1>What would you like to explore?</h1><p class="muted">Ask a question, work with a file, or explore live readings.</p>
  <div class="row wrap">${btn("focus", "Ask a question", "message-square") + btn("attach", "Add a document", "file-text") + btn("pump", "Try the pump example", "activity")}</div>
  ${profile ? "" : btn("owner", vault ? "Unlock my SIRI ID" : "Create or restore a SIRI ID", "shield-check", "mint sub secure")}</div>`
   }</div>`;
@@ -1844,6 +1878,15 @@ function update(bottom = false) {
   save().catch(error);
 }
 function cancelTask() {
+  const l = R?.logs.at(-1);
+  if (currentTask && l?.pending) {
+    delete l.pending;
+    l.parts.push({
+      kind: "Stopped",
+      text:
+        R.mode === "Node" ? "Stopped locally. The node may finish processing." : "Response stopped.",
+    });
+  }
   currentTask?.abort();
   currentTask = null;
 }
@@ -1885,6 +1928,49 @@ async function ask(prompt) {
     return act(target);
   }
   if (!prompt && !R.pending.length) return;
+  const room = R;
+  if (R.mode !== "Node" && R.mode !== "Evidence") {
+    const currentDraft = R.draft;
+    const ready = await localReady();
+    if (room !== R || currentDraft !== room.draft || currentTask || modal.open) return;
+    setReady(ready);
+  }
+  if (R.mode === "Node") {
+    assert(
+      node && profile && session && sessionUntil > now(),
+      "Unlock on your local node to use this model",
+    );
+    need("inputs.send");
+  }
+  const missing = !R.pending.length && !snapshot(R, prompt).length;
+  if (R.mode !== "Node" && R.mode !== "Evidence")
+    assert(
+      prompt.length <= 3000,
+      "This on-device model accepts 3,000 characters at a time. Shorten your question to continue.",
+    );
+  const useDevice =
+    R.mode === "Device" ||
+    (R.mode === "Auto" && deviceReady && !R.sensors.some((s) => s.adapter === "replay"));
+  if (R.mode !== "Node" && ((missing && !useDevice) || (useDevice && !deviceReady))) {
+    if (R.mode === "Evidence") {
+      return show(
+        "Evidence only",
+        intro("There are no sources in this chat. Switch to AI to ask a general question.") +
+          go("models", "Choose AI", "bot"),
+        "book-open",
+      );
+    }
+    if (!R.draft) {
+      R.draft = prompt;
+      render();
+    }
+    clearTimeout(timerDraft);
+    const pendingDraft = R.draft;
+    await save();
+    if (R !== room || R.draft !== pendingDraft || modal.open) return;
+    resumeQuestion = { room, draft: R.draft, prompt };
+    return setupAI();
+  }
   R.files.push(...R.pending.filter((f) => !R.files.some((x) => x.digest === f.digest)));
   R.pending = [];
   const question = prompt || "Review the attached files",
@@ -1893,17 +1979,20 @@ async function ask(prompt) {
   if (R.name === "New chat") R.name = question.slice(0, 44);
   R.logs.push(l);
   R.draft = "";
+  if (useDevice || R.mode === "Node") l.pending = true;
   update(true);
-  if (R.mode === "Device") {
+  if (useDevice) {
     const controller = new AbortController();
     currentTask = controller;
     render(true);
     try {
       const text = await deviceAnswer(l, controller.signal);
-      l.parts.push({ kind: "Interpretation", text });
+      if (!controller.signal.aborted)
+        l.parts.push({ kind: "Interpretation", text, model: "SmolLM2 135M" });
     } catch (e) {
-      l.parts.push({ kind: "Device", text: e.message });
+      if (!controller.signal.aborted) l.parts.push({ kind: "Device", text: e.message });
     } finally {
+      delete l.pending;
       if (controller === currentTask) {
         currentTask = null;
         update(true);
@@ -1912,8 +2001,6 @@ async function ask(prompt) {
     return;
   }
   if (R.mode !== "Node") return;
-  assert(node && profile, "Local node access required");
-  need("inputs.send");
   const controller = new AbortController();
   currentTask = controller;
   render(true);
@@ -1923,7 +2010,7 @@ async function ask(prompt) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         kind: "question",
-        source: "workspace",
+        source: "workspace-chat",
         session: random(12),
         sequence: 0,
         text: question,
@@ -1936,6 +2023,7 @@ async function ask(prompt) {
       .split("\n")
       .map((x) => JSON.parse(x));
     assert(events.at(-1).type === "done", "Generation interrupted");
+    if (controller.signal.aborted) return;
     l.parts.push({
       kind: events[0].simulated ? "Simulation" : "Interpretation",
       text:
@@ -1947,11 +2035,13 @@ async function ask(prompt) {
           .join(""),
     });
   } catch (e) {
+    if (controller.signal.aborted) return;
     l.parts.push({
       kind: "Node",
       text: controller.signal.aborted ? "Stopped locally. The node may finish processing." : e.message,
     });
   } finally {
+    delete l.pending;
     if (controller === currentTask) {
       currentTask = null;
       update(true);
@@ -2023,7 +2113,7 @@ function switchRoom(room) {
   stopAll();
   cancelTask();
   R = room;
-  R.mode = "Evidence";
+  R.mode = R.evidenceOnly ? "Evidence" : "Auto";
   R.scope = "This browser";
   view = "chat";
   drawer = "";
@@ -2198,7 +2288,7 @@ async function act(action) {
       return ask(id);
     case "cancel":
       cancelTask();
-      return render();
+      return update();
     case "plus":
       return show(
         "Add to this chat",
@@ -2252,6 +2342,10 @@ async function act(action) {
     case "ref":
       return details(l.refs[k]);
     case "again":
+      assert(
+        !R.draft.trim() && !R.pending.length,
+        "Send or save your current draft before retrying an earlier question.",
+      );
       dismiss();
       return ask(l.question);
     case "copy":
@@ -2510,55 +2604,23 @@ async function act(action) {
             "Check files & install",
           ),
       );
-    case "models": {
-      const status = node ? await get("ask/status") : null;
-      const device = (await languageFiles())
-        ? item(
-            "mode:Device",
-            "bot",
-            "Installed language model",
-            "Question and excerpts stay on this device",
-            "mint",
-            tick(R.mode === "Device"),
-          )
-        : node
-          ? ""
-          : item("pack", "download", "Import local pack", "Select verified model files from storage");
-      return show(
-        "Choose how to answer",
-        menu(
-          device +
-            item(
-              "mode:Evidence",
-              "book-open",
-              "Local evidence",
-              "Readings, calculations and file excerpts",
-              "mint",
-              tick(R.mode === "Evidence"),
-            ) +
-            (status?.workspace_stream && !status.is_simulated
-              ? item(
-                  "mode:Node",
-                  "bot",
-                  status.active_model_label,
-                  "Send questions only to this node. The node keeps a journal.",
-                  "lav",
-                  tick(R.mode === "Node"),
-                )
-              : intro("No active node model. Use Live observations for installed model packs.")),
-        ) + liveLink(),
-        "bot",
-      );
-    }
+    case "models":
+      return setupAI();
+    case "installAI":
+      return installAI();
+    case "stopInstall":
+      stopInstall();
+      return setupAI();
     case "mode":
       if (id === "Node") {
         assert(profile && session, "Unlock a local identity first");
         need("inputs.send");
       }
+      assert(["Evidence", "Device", "Node", "Auto"].includes(id));
       R.mode = id;
+      R.evidenceOnly = id === "Evidence";
       R.scope = id === "Node" ? "Local node" : "This browser";
-      dismiss();
-      return update();
+      return finishSetup();
     case "devices": {
       const access = profile && session && allowed("resources.offer");
       const owned = access ? (await call("resources")).devices : [];
@@ -2754,6 +2816,8 @@ async function submit(f) {
   switch (id) {
     case "pack":
       assert(await languageFiles([...$("modelPack").files]), "Offline cache not ready");
+      setReady(true);
+      if (resumeQuestion) return act("mode:Device");
       return act("models");
     case "limits":
     case "withdrawDevice": {
@@ -2905,7 +2969,9 @@ modal.addEventListener("cancel", (e) => {
 });
 function hide() {
   stopAll();
+  const busy = !!currentTask;
   cancelTask();
+  if (busy) render();
   if (R) save().catch(error);
 }
 document.addEventListener("visibilitychange", () => {
@@ -2931,8 +2997,11 @@ async function boot() {
       tell("Node unreachable · working locally");
     }
   }
-  if ("serviceWorker" in navigator && location.protocol !== "file:")
+  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    navigator.serviceWorker.addEventListener("controllerchange", () => localReady().then(setReady));
     navigator.serviceWorker.register("./sw.js").catch(() => tell("Offline caching unavailable"));
+    localReady().then(setReady);
+  }
 }
 
 // Exact rational prices and inventory. Convert to strings before signing.
@@ -3717,10 +3786,151 @@ async function syncInput(s) {
   return details(response);
 }
 
+async function localReady() {
+  try {
+    return await languageFiles();
+  } catch {
+    return false;
+  }
+}
+function stopInstall() {
+  installing?.terminate();
+  installing = null;
+}
+async function finishSetup() {
+  const pending = resumeQuestion;
+  dismiss();
+  update();
+  if (pending && pending.room === R && R.draft === pending.draft && R.mode !== "Evidence") {
+    return ask(pending.prompt);
+  }
+  $("prompt")?.focus();
+}
+async function setupAI(message = "") {
+  const room = R,
+    owner = profile,
+    pending = resumeQuestion;
+  const [ready, status] = await Promise.all([
+    localReady(),
+    node ? get("ask/status").catch(() => null) : null,
+  ]);
+  if (room !== R || owner !== profile || resumeQuestion !== pending) return;
+  setReady(ready);
+  const canRun = !!(
+    window.isSecureContext &&
+    window.caches &&
+    navigator.serviceWorker &&
+    window.Worker &&
+    window.WebAssembly
+  );
+  const already = ready
+    ? item(
+        "mode:Device",
+        "bot",
+        "On-device AI · SmolLM2 135M",
+        pending ? "Use this model and answer" : "Ready for general questions and local excerpts",
+        "mint",
+        tick(R.mode === "Device" || R.mode === "Auto"),
+      )
+    : "";
+  const onNode = status?.workspace_stream && !status.is_simulated && !status.live_model_unavailable;
+  const nodeChoice = onNode
+    ? profile && session && allowed("inputs.send")
+      ? item(
+          "mode:Node",
+          "bot",
+          status.active_model_label,
+          "Send the question to your local node. It keeps a journal.",
+          "lav",
+          tick(R.mode === "Node"),
+        )
+      : intro("A node model is available. To use it, unlock your SIRI ID and approve sending inputs.")
+    : "";
+  const explain = note(
+    "Questions stay on this device. A one-time download from Hugging Face and jsDelivr installs SmolLM2 135M for offline use. The model is small and can make mistakes.",
+  );
+  const setup = ready
+    ? ""
+    : canRun
+      ? explain +
+        actions(
+          go("installAI", pending ? "Download & answer · 162 MB" : "Download AI · 162 MB", "download"),
+        ) +
+        btn("pack", "Import files instead", "file-text", "sub action quiet")
+      : note(
+          "This browser cannot run local AI here. Open SIRI over HTTPS in a browser with offline storage enabled.",
+        );
+  return show(
+    ready ? "Choose how to answer" : "Set up on-device AI",
+    (message ? '<div role="alert" class="infoStrip">' + esc(message) + "</div>" : "") +
+      (pending
+        ? intro("Your question is saved in the composer. No document or sensor is required.")
+        : "") +
+      menu(already + nodeChoice) +
+      setup +
+      (pending
+        ? ""
+        : menu(
+            item(
+              "mode:Evidence",
+              "book-open",
+              "Evidence only",
+              "Readings, calculations and file excerpts without AI",
+              "mint",
+              tick(R.mode === "Evidence"),
+            ),
+          )) +
+      (pending ? btn("dismiss", "Keep editing") : liveLink()),
+    "bot",
+  );
+}
+async function installAI() {
+  if (installing) return;
+  if (!navigator.serviceWorker?.controller)
+    return setupAI("Offline storage is starting. Try again in a moment or reload the page.");
+  const worker = new Worker("./live/install-model.js");
+  installing = worker;
+  show(
+    "Installing on-device AI",
+    '<p id="installStatus" role="status">Checking saved files…</p><progress id="installProgress" aria-label="AI download"></progress>' +
+      intro(
+        "Keep this tab open. Your question stays on your device. You can stop and retry without losing your draft.",
+      ) +
+      btn("stopInstall", "Stop download", "square"),
+    "download",
+  );
+  const fail = safe(async (text) => {
+    if (installing !== worker) return;
+    stopInstall();
+    await setupAI(text);
+  });
+  worker.onerror = () =>
+    fail("The installer could not start. Check offline storage or use local files.");
+  worker.onmessage = safe(async ({ data }) => {
+    if (installing !== worker) return;
+    if (data.error) return fail(data.error);
+    if (data.done) {
+      const valid = await localReady();
+      if (installing !== worker) return;
+      if (!valid) return fail("Some model files are missing. Retry to complete setup.");
+      stopInstall();
+      setReady(true);
+      return act("mode:Device");
+    }
+    const { stage, received, total } = data;
+    if (total && $("installProgress")) {
+      $("installProgress").value = received / total;
+      $("installStatus").textContent =
+        stage + " · " + (received / 1e6).toFixed(1) + " of " + (total / 1e6).toFixed(1) + " MB";
+    }
+  });
+  worker.postMessage("start");
+}
 // Model files are imported by explicit selection. Only bytes matching the packaged manifest can execute.
 async function languageFiles(selection) {
-  if (node || !navigator.serviceWorker?.controller || !window.caches) return false;
+  if (!navigator.serviceWorker?.controller || !window.caches) return false;
   const base = new URL("./live/assets/", location.href).href;
+  if (!selection && !(await caches.has("siri-models-" + base))) return false;
   const manifest = await (await fetch("./live/assets.json")).json();
   const cache = await caches.open("siri-models-" + base);
   const entries = Object.entries(manifest).filter(([, x]) => ["language", "runtime"].includes(x.group));
@@ -3770,17 +3980,35 @@ function deviceAnswer(l, signal) {
     signal.addEventListener("abort", () => finish(), { once: true });
     worker.onerror = () => finish();
     worker.onmessage = (e) => {
-      if (e.data.id === id && e.data.delta === undefined) finish(e.data.result);
+      if (e.data.id !== id || signal.aborted) return;
+      if (e.data.delta !== undefined) {
+        const target = $("generating");
+        if (target) {
+          if (!target.dataset.started) {
+            target.dataset.started = "1";
+            target.textContent = "";
+          }
+          target.textContent += e.data.delta;
+        }
+      } else finish(e.data.result);
     };
     worker.postMessage({
       task: "language",
-      data:
-        l.question +
-        "\nObservations\n" +
-        l.refs
-          .map((x) => x.name + " " + x.quote)
-          .join("\n")
-          .slice(0, 2400),
+      chat: true,
+      data: l.question,
+      context: l.refs
+        .map((x) => x.name + " " + x.quote)
+        .join("\n")
+        .slice(0, 1800),
+      history: R.logs.slice(-3, -1).flatMap((turn) => {
+        const answer = turn.parts.find((x) => x.model && x.kind === "Interpretation");
+        return answer
+          ? [
+              { role: "user", content: turn.question.slice(0, 420) },
+              { role: "assistant", content: answer.text.slice(0, 600) },
+            ]
+          : [];
+      }),
       id,
     });
   });

@@ -74,6 +74,7 @@ class LiveService:
     ) -> None:
         self.database_url = database_url
         self.stream = stream
+        self.workspace_chat: StreamFn | None = None
         self.label = label
         self.simulated = simulated
         self._journal: Journal | None = None
@@ -160,7 +161,9 @@ class LiveService:
                 await asyncio.gather(reader, wake, return_exceptions=True)
 
     async def ask(self, room: str, item: Question) -> Response:
-        stream = self.stream
+        # Keep a general question independent of the observation-only generation contract.
+        chat = item.source == "workspace-chat"
+        stream = self.workspace_chat if chat else self.stream
         if not stream:
             raise HTTPException(503, "A supported local model is required.")
         if self.busy:

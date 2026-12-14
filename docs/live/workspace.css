@@ -2327,3 +2327,16 @@ code,
     display: inline;
   }
 }
+
+#installProgress {
+  width: 100%;
+  accent-color: var(--mint);
+  height: 10px;
+}
+#generating {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.answerActions[hidden] {
+  display: none;
+}
