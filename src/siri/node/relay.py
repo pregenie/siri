@@ -27,7 +27,8 @@ import httpx
 import segno
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from siri.crypto_gate.primitives import (
@@ -36,10 +37,9 @@ from siri.crypto_gate.primitives import (
     verify_signed_envelope,
 )
 from siri.exchange.signed_commitments import SignedCommitmentStore
-from siri.node.daemon import build_background_service_manifest
+from siri.live import WEB
 from siri.node.p2p import SyncHttpClient
 from siri.node.pairing import PhonePairingManager
-from siri.node.platforms import PlatformRegistry
 from siri.node.schema import OptInContract
 from siri.node.state_machine import NodeOnboardingMachine
 from siri.pool.evidence import as_utc
@@ -107,15 +107,27 @@ def create_relay_app(*, pwa_html_provider: Callable[[], str] | None = None) -> F
         allow_headers=["*"],
     )
     mailboxes: dict[str, dict[str, RelayedEnvelope]] = {}
-    reg = PlatformRegistry()
 
     @app.get("/", response_class=HTMLResponse)
-    def relay_pwa_index() -> HTMLResponse:
-        if pwa_html_provider is not None:
-            return HTMLResponse(pwa_html_provider())
+    def workspace() -> HTMLResponse:
         from siri.node.server import get_pwa_html
 
+        if pwa_html_provider is not None:
+            return HTMLResponse(pwa_html_provider())
         return HTMLResponse(get_pwa_html())
+
+    # The relay serves only the standalone client. Never mount private node APIs here.
+    app.mount("/live", StaticFiles(directory=WEB, html=True), name="live")
+
+    @app.get("/favicon.png", include_in_schema=False)
+    def workspace_icon() -> FileResponse:
+        return FileResponse(_FAVICON_PATH, media_type="image/png")
+
+    @app.get("/classic.html", response_class=HTMLResponse)
+    def relay_pwa_index() -> HTMLResponse:
+        from siri.node.server import get_classic_html
+
+        return HTMLResponse(get_classic_html())
 
     @app.get("/favicon.ico")
     def relay_favicon() -> FileResponse:
@@ -133,8 +145,8 @@ def create_relay_app(*, pwa_html_provider: Callable[[], str] | None = None) -> F
                 "short_name": "SIRI",
                 "start_url": "/",
                 "display": "standalone",
-                "background_color": "#0b1120",
-                "theme_color": "#0f172a",
+                "background_color": "#18191c",
+                "theme_color": "#18191c",
                 "icons": [
                     {"src": "/favicon.ico", "sizes": "64x64", "type": "image/png"},
                     {"src": "/logo.jpeg", "sizes": "512x512", "type": "image/jpeg"},
@@ -143,13 +155,12 @@ def create_relay_app(*, pwa_html_provider: Callable[[], str] | None = None) -> F
         )
 
     @app.get("/sw.js")
-    def relay_sw() -> Response:
-        mobile_spec = next(
-            (s for s in reg.list_platforms() if s.platform_id == "mobile_pwa"),
-            reg.list_platforms()[0],
+    def relay_sw() -> FileResponse:
+        return FileResponse(
+            WEB.parent / "sw.js",
+            media_type="application/javascript",
+            headers={"Cache-Control": "no-cache"},
         )
-        manifest = build_background_service_manifest(node_id="pwa", spec=mobile_spec)
-        return Response(content=manifest.content, media_type="application/javascript")
 
     @app.get("/relay/health")
     def relay_health() -> dict[str, Any]:

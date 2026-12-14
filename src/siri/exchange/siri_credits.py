@@ -241,6 +241,12 @@ class SiriCreditsLedger:
 
     def activity(self, member: str) -> dict[str, Any]:
         """Accrue completed work only. Unknown costs remain unknown."""
+        with self._session_factory() as session:
+            return self.activity_in(session, member)
+
+    @staticmethod
+    def activity_in(session: Session, member: str) -> dict[str, Any]:
+        """Keep economic activity and statement pagination on the same ledger snapshot."""
         gross = community = spent = reserved = costs = Fraction()
         unknown = 0
         consumed: dict[str, Fraction] = {}
@@ -250,45 +256,45 @@ class SiriCreditsLedger:
         independent = 0
         review = Fraction()
         benefits: dict[str, int] = {}
-        with self._session_factory() as session:
-            for row in session.scalars(select(CreditOrderRecord)):
-                q = rules.get_quote(row)
-                o = q.order
-                if row.state == "funded" and member == o.sponsor:
-                    reserved += Fraction(q.total)
-                if row.state != "paid":
-                    continue
-                label = (
-                    f"{o.purpose} projects"
-                    if o.service == "community"
-                    else f"{o.service} ({q.metric})"
+        for row in session.scalars(select(CreditOrderRecord)):
+            q = rules.get_quote(row)
+            o = q.order
+            if row.state == "funded" and member == o.sponsor:
+                reserved += Fraction(q.total)
+            if row.state != "paid":
+                continue
+            label = (
+                f"{o.purpose} projects"
+                if o.service == "community"
+                else f"{o.service} ({q.metric})"
+            )
+            if member == o.sponsor:
+                spent += Fraction(q.total)
+                consumed[label] = consumed.get(label, Fraction()) + Fraction(o.quantity)
+            if member == o.reviewer:
+                review += Fraction(q.review)
+            if member != o.provider:
+                continue
+            d = Acceptance.model_validate(row.receipt).delivery
+            gross += Fraction(q.reward)
+            if o.service == "community":
+                community += Fraction(q.reward)
+                benefits[q.metric] = (
+                    benefits.get(q.metric, 0) + (d.after or 0) - (d.before or 0)
                 )
-                if member == o.sponsor:
-                    spent += Fraction(q.total)
-                    consumed[label] = consumed.get(label, Fraction()) + Fraction(o.quantity)
-                if member == o.reviewer:
-                    review += Fraction(q.review)
-                if member != o.provider:
-                    continue
-                d = Acceptance.model_validate(row.receipt).delivery
-                gross += Fraction(q.reward)
-                if o.service == "community":
-                    community += Fraction(q.reward)
-                    benefits[q.metric] = (
-                        benefits.get(q.metric, 0) + (d.after or 0) - (d.before or 0)
-                    )
-                energy_mwh += d.energy_mwh or 0
-                unknown_energy += int(d.energy_mwh is None)
-                independent += int(d.meter is not None)
-                quantities[label] = quantities.get(label, Fraction()) + Fraction(d.quantity)
-                if d.energy_mwh is None or d.other_cost_millicredits is None:
-                    unknown += 1
-                else:
-                    costs += Fraction(d.energy_mwh, 1000000) + Fraction(
-                        d.other_cost_millicredits, 1000
-                    )
+            energy_mwh += d.energy_mwh or 0
+            unknown_energy += int(d.energy_mwh is None)
+            independent += int(d.meter is not None)
+            quantities[label] = quantities.get(label, Fraction()) + Fraction(d.quantity)
+            if d.energy_mwh is None or d.other_cost_millicredits is None:
+                unknown += 1
+            else:
+                costs += Fraction(d.energy_mwh, 1000000) + Fraction(
+                    d.other_cost_millicredits, 1000
+                )
+        historical = session.get(HistoricalCreditAccount, member)
         return {
-            "historical": self.get_savings(member).historical_balance_exact,
+            "historical": historical.balance_exact if historical else "0",
             "earned": str(gross),
             "community": str(community),
             "review": str(review),

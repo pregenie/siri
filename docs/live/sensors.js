@@ -341,5 +341,5 @@ const deviceSensors = (() => {
       if (document.hidden) stopAll();
     });
   }
-  return { init, stopAll, active: () => active.size };
+  return { sources, init, stopAll, active: () => active.size };
 })();

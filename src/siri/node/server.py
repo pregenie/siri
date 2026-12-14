@@ -1985,6 +1985,26 @@ if ('serviceWorker' in navigator) {
 
 
 def get_pwa_html() -> str:
+    from siri.live import WEB
+
+    return (WEB.parent / "index.html").read_text(encoding="utf8")
+
+
+def workspace_assets(app: FastAPI) -> None:
+    from siri.live import WEB
+
+    @app.get("/live/{name}", include_in_schema=False)
+    def asset(name: str) -> Response:
+        if name not in {"workspace.css", "workspace-auth.js", "workspace.js", "sensors.js"}:
+            return Response(status_code=404)
+        return FileResponse(WEB / name, headers={"X-Content-Type-Options": "nosniff"})
+
+    @app.get("/favicon.png", include_in_schema=False)
+    def workspace_icon() -> FileResponse:
+        return FileResponse(_FAVICON_PATH, media_type="image/png")
+
+
+def get_classic_html() -> str:
     """Return the shared mobile-ready SIRI PWA HTML shell (served by both nodes & relays)."""
     return _OPT_IN_HTML
 
@@ -2020,6 +2040,7 @@ def create_node_app(
     live_model_unavailable: bool = False,
     rate_guard: Any | None = None,
     enable_auto_research: bool = False,
+    isolated_fixture: bool = False,
     research_poll_interval_s: float = 30.0,
 ) -> FastAPI:
     """Create the FastAPI local node, background monitors & mobile-ready Opt-In PWA."""
@@ -2103,6 +2124,38 @@ def create_node_app(
             await monitor.stop()
 
     app = FastAPI(title="SIRI Zero-Setup Sovereign Node", version="0.1.0", lifespan=_lifespan)
+    from siri.identity.service import Commands, install
+
+    commands = Commands(database_url)
+    install(app, commands)
+
+    # Pre-v2 clients can neither select a private account by name nor sign on its behalf.
+    # Exercise their compatibility handlers only inside explicit in-process fixture tests.
+    @app.middleware("http")
+    async def owner_boundary(request: Request, call_next: Callable[[Request], Any]) -> Response:
+        path = request.url.path.rstrip("/")
+        protected = path.startswith(
+            (
+                "/api/value/",
+                "/api/exchange/",
+                "/api/recovery/",
+                "/api/negotiations",
+                "/api/exclusions",
+                "/api/catalog/",
+                "/api/credits/",
+            )
+        )
+        fixture = (
+            isolated_fixture and request.client is not None and request.client.host == "testclient"
+        )
+        if (
+            protected
+            and not fixture
+            and path not in {"/api/credits/policy", "/api/credits/record-work"}
+        ):
+            return JSONResponse({"detail": "Owner proof required. Use the signed workspace."}, 403)
+        return await call_next(request)  # type: ignore[no-any-return]
+
     live_service = live_api.install(
         app, database_url, live_stream_fn, active_model_label, active_backend_name == "mock"
     )
@@ -2124,14 +2177,25 @@ def create_node_app(
         return {"decision_count": len(items), "decisions": items}
 
     @app.get("/", response_class=HTMLResponse)
+    def workspace(request: Request) -> HTMLResponse:
+        html = get_pwa_html().replace('href="./live/"', 'href="/live"')
+        if live_api.local_only(request):
+            html = html.replace("<body>", '<body data-node="1">')
+        return HTMLResponse(html, headers={"Cache-Control": "no-store", "X-Frame-Options": "DENY"})
+
+    workspace_assets(app)
+
+    @app.get("/classic.html", response_class=HTMLResponse)
     def index(request: Request) -> HTMLResponse:
         if live_service and live_api.local_only(request):
-            return HTMLResponse(_OPT_IN_HTML.replace(
-                '<span id="pairBadge"',
-                '<a href="/live" style="color:#67e8f9;font-weight:600">Live observations</a>'
-                ' <span id="pairBadge"',
-                1,
-            ))
+            return HTMLResponse(
+                _OPT_IN_HTML.replace(
+                    '<span id="pairBadge"',
+                    '<a href="/live" style="color:#67e8f9;font-weight:600">Live observations</a>'
+                    ' <span id="pairBadge"',
+                    1,
+                )
+            )
         return HTMLResponse(_OPT_IN_HTML)
 
     @app.get("/favicon.ico")
@@ -2178,8 +2242,8 @@ def create_node_app(
                 "short_name": "SIRI",
                 "start_url": "/",
                 "display": "standalone",
-                "background_color": "#0b1120",
-                "theme_color": "#0f172a",
+                "background_color": "#18191c",
+                "theme_color": "#18191c",
                 "icons": [
                     {"src": "/favicon.ico", "sizes": "64x64", "type": "image/png"},
                     {"src": "/logo.jpeg", "sizes": "512x512", "type": "image/jpeg"},
@@ -2512,6 +2576,7 @@ def create_node_app(
             "adapter_sha256": active_adapter_sha256,
             "is_simulated": is_sim,
             "live_model_unavailable": live_model_unavailable,
+            "workspace_stream": bool(live_stream_fn and live_service),
             "live_model_wired": (
                 not live_model_unavailable
                 and (live_answer_rich_fn is not None or live_answer_fn is not None)
@@ -3180,6 +3245,8 @@ def create_node_app(
     default_exposure_policy = ExposureTierPolicy()
 
     def _member_kp(member_id: str) -> Ed25519KeyPair:
+        if not isolated_fixture:
+            raise HTTPException(status_code=403,detail="No server-generated member keys")
         if member_id not in member_keypairs:
             member_keypairs[member_id] = Ed25519KeyPair(key_id=member_id)
         return member_keypairs[member_id]

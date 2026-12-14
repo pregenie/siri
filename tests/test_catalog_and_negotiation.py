@@ -24,11 +24,11 @@ def test_member_value_dashboard_catalog_guided_negotiation_and_exclusions(
     tmp_path: Path,
 ) -> None:
     db_url = f"sqlite:///{tmp_path / 'catalog_neg.db'}"
-    web_app = create_node_app(database_url=db_url)
+    web_app = create_node_app(isolated_fixture=True, database_url=db_url)
 
     with TestClient(web_app) as client:
         # 1. Clean 4-tab plain-language PWA HTML check
-        html = client.get("/").text
+        html = client.get("/classic.html").text
         assert "My Value" in html
         assert "Use My Credits" in html
         assert "Negotiate &amp; Agree" in html

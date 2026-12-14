@@ -27,6 +27,7 @@ def test_independent_results_based_conformance_across_exchange_exclusion_and_rec
     results independently from raw SQLite tables (never trusting HTTP responses alone)."""
     db_url = f"sqlite:///{tmp_path / 'interactive_pwa.db'}"
     web_app = create_node_app(
+        isolated_fixture=True,
         database_url=db_url,
         require_pairing_for_remote=True,
         host_node_id="town-node-1",
@@ -35,14 +36,14 @@ def test_independent_results_based_conformance_across_exchange_exclusion_and_rec
 
     with TestClient(web_app) as client:
         # Verify mobile PWA HTML includes all interactive cards & static GitHub Pages export works
-        html = client.get("/").text
+        html = client.get("/classic.html").text
         assert "Equitable Exchange (Commitments, Receipts" in html
         assert "Proven Exclusions (Zero Bank / Gov Exemptions)" in html
         assert "Non-Custodial Backup &amp; Device Recovery Kit" in html
 
         export_res = export_github_pages_pwa(tmp_path / "gh_pages_out")
         assert "index.html" in export_res.files_written
-        assert "Non-Custodial Backup" in (tmp_path / "gh_pages_out" / "index.html").read_text(
+        assert "Non-Custodial Backup" in (tmp_path / "gh_pages_out" / "classic.html").read_text(
             encoding="utf-8"
         )
 

@@ -22,7 +22,7 @@ def test_pwa_html_and_github_pages_bundle_include_research_job_and_offline_queue
     """Verify both live server HTML and static GitHub Pages PWA include all phone job controls."""
     app = create_node_app(database_url=f"sqlite:///{tmp_path / 'pwa_jobs.db'}")
     with TestClient(app) as client:
-        html = client.get("/").text
+        html = client.get("/classic.html").text
 
     required_markers = [
         "Research Jobs &amp; Offline Queue",
@@ -50,7 +50,7 @@ def test_pwa_html_and_github_pages_bundle_include_research_job_and_offline_queue
         assert marker in html, f"Missing marker in live PWA HTML: {marker}"
 
     exported = export_github_pages_pwa(tmp_path / "gh_pages")
-    static_html = (tmp_path / "gh_pages" / "index.html").read_text(encoding="utf-8")
+    static_html = (tmp_path / "gh_pages" / "classic.html").read_text(encoding="utf-8")
     assert "index.html" in exported.files_written
     for marker in required_markers:
         assert marker in static_html, f"Missing marker in static GitHub Pages HTML: {marker}"

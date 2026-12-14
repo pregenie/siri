@@ -312,7 +312,7 @@ def test_condition_gating_pause_withdraw_fastapi_and_cli(tmp_path: Path) -> None
     assert fav.status_code == 200 and fav.headers["content-type"] == "image/png"
     logo = client.get("/logo.jpeg")
     assert logo.status_code == 200 and logo.headers["content-type"] == "image/jpeg"
-    assert '<img class="logo" src="/logo.jpeg"' in client.get("/").text
+    assert '<img class="logo" src="/logo.jpeg"' in client.get("/classic.html").text
     assert client.get("/manifest.json").status_code == 200
     assert client.get("/api/probe").status_code == 200
     assert len(client.get("/api/platforms").json()) == 6

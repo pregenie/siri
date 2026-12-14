@@ -1,0 +1,3799 @@
+const icons = {
+  activity:
+    '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+  "audio-lines":
+    '<path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/>',
+  award:
+    '<path d="m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526"/><circle cx="12" cy="8" r="6"/>',
+  "badge-check":
+    '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76"/><path d="m16 9-5.5 5.5L8 12"/>',
+  bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
+  "book-open":
+    '<path d="M12 5v16"/><path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/>',
+  bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
+  box: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+  boxes:
+    '<path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3z"/><path d="m7 16.5-4.74-2.85"/><path d="m7 16.5 5-3"/><path d="M7 16.5v5.17"/><path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5z"/><path d="m17 16.5-5-3"/><path d="m17 16.5 4.74-2.85"/><path d="M17 16.5v5.17"/><path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0z"/><path d="M12 8 7.26 5.15"/><path d="m12 8 4.74-2.85"/><path d="M12 13.5V8"/>',
+  brain:
+    '<path d="M12 18V5"/><path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4"/><path d="M17.707 6.294A3 3 0 1 0 12 5a3 3 0 1 0-5.707 1.294"/><path d="M17.996 5.125a4 4 0 0 1 2.526 5.77"/><path d="M18 18a4 4 0 0 0 2-7.465"/><path d="M19.967 17.482a4 4 0 1 1-7.967.517 4 4 0 1 1-7.967-.517"/><path d="M6 18a4 4 0 0 1-2-7.465"/><path d="M6.004 5.125a4 4 0 0 0-2.526 5.77"/>',
+  "brain-circuit":
+    '<path d="M12 13h4"/><path d="M12 18h6a2 2 0 0 1 2 2v1"/><path d="M12 8h8"/><path d="M12 9a4.17 4.17 0 0 1-3 4"/><path d="M16 8V5a2 2 0 0 1 2-2"/><path d="M6 18a4 4 0 0 1-2-7.465"/><path d="M6.004 5.125a4 4 0 0 0-2.526 5.77"/><path d="M6.294 6.294A3 3 0 1 1 12 5v13a4 4 0 1 1-7.967-.518"/><circle cx="16" cy="13" r=".5" fill="currentColor"/><circle cx="18" cy="3" r=".5" fill="currentColor"/><circle cx="20" cy="21" r=".5" fill="currentColor"/><circle cx="20" cy="8" r=".5" fill="currentColor"/>',
+  "chart-no-axes-combined":
+    '<path d="M12 16v5"/><path d="M16 14.639V21"/><path d="M20 10.656V21"/><path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"/><path d="M4 18.463V21"/><path d="M8 14.656V21"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  "check-check": '<path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/>',
+  "circle-check": '<circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/>',
+  "circle-pause":
+    '<circle cx="12" cy="12" r="10"/><line x1="10" x2="10" y1="15" y2="9"/><line x1="14" x2="14" y1="15" y2="9"/>',
+  "circle-play":
+    '<path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z"/><circle cx="12" cy="12" r="10"/>',
+  "circle-stop": '<circle cx="12" cy="12" r="10"/><rect x="9" y="9" width="6" height="6" rx="1"/>',
+  "chevron-down": '<path d="m6 9 6 6 6-6"/>',
+  "chevron-left": '<path d="m15 18-6-6 6-6"/>',
+  "chevron-right": '<path d="m9 18 6-6-6-6"/>',
+  "chevron-up": '<path d="m18 15-6-6-6 6"/>',
+  clipboard:
+    '<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
+  "clipboard-list":
+    '<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  "clock-3": '<circle cx="12" cy="12" r="10"/><path d="M12 6v6h4"/>',
+  "cloud-off":
+    '<path d="M10.94 5.274A7 7 0 0 1 15.71 10h1.79a4.5 4.5 0 0 1 4.222 6.057"/><path d="M18.796 18.81A4.5 4.5 0 0 1 17.5 19H9A7 7 0 0 1 5.79 5.78"/><path d="m2 2 20 20"/>',
+  "columns-2": '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/>',
+  command: '<path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/>',
+  compass:
+    '<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/>',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  cpu: '<path d="M12 20v2"/><path d="M12 2v2"/><path d="M17 20v2"/><path d="M17 2v2"/><path d="M2 12h2"/><path d="M2 17h2"/><path d="M2 7h2"/><path d="M20 12h2"/><path d="M20 17h2"/><path d="M20 7h2"/><path d="M7 20v2"/><path d="M7 2v2"/><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="8" y="8" width="8" height="8" rx="1"/>',
+  database:
+    '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>',
+  download:
+    '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
+  ellipsis:
+    '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+  "ellipsis-vertical":
+    '<circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/>',
+  expand:
+    '<path d="m15 15 6 6"/><path d="m15 9 6-6"/><path d="M21 16v5h-5"/><path d="M21 8V3h-5"/><path d="M3 16v5h5"/><path d="m3 21 6-6"/><path d="M3 8V3h5"/><path d="M9 9 3 3"/>',
+  "external-link":
+    '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+  eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+  file: '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/>',
+  "file-check":
+    '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="m9 15 2 2 4-4"/>',
+  "file-chart-column":
+    '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M8 18v-1"/><path d="M12 18v-6"/><path d="M16 18v-3"/>',
+  "file-chart-line":
+    '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="m16 13-3.5 3.5-2-2L8 17"/>',
+  "file-down":
+    '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/>',
+  "file-spreadsheet":
+    '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M8 13h2"/><path d="M14 13h2"/><path d="M8 17h2"/><path d="M14 17h2"/>',
+  "file-text":
+    '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+  files:
+    '<path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8"/><path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z"/><path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1"/>',
+  folder:
+    '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  "folder-closed":
+    '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M2 10h20"/>',
+  "folder-open":
+    '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
+  gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+  globe:
+    '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+  "grip-vertical":
+    '<circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/>',
+  "hard-drive":
+    '<path d="M10 16h.01"/><path d="M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><path d="M21.946 12.013H2.054"/><path d="M6 16h.01"/>',
+  house:
+    '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+  "key-round":
+    '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
+  laptop:
+    '<path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z"/><path d="M20.054 15.987H3.946"/>',
+  layers:
+    '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/>',
+  "layout-dashboard":
+    '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
+  list: '<path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 19h.01"/><path d="M8 5h13"/><path d="M8 12h13"/><path d="M8 19h13"/>',
+  "list-checks":
+    '<path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/>',
+  "loader-circle": '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
+  lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  "lock-keyhole":
+    '<circle cx="12" cy="16" r="1"/><rect x="3" y="10" width="18" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/>',
+  "log-out":
+    '<path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>',
+  "map-pin":
+    '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
+  "maximize-2": '<path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/>',
+  menu: '<path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/>',
+  "message-circle":
+    '<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>',
+  "message-square":
+    '<path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/>',
+  "messages-square":
+    '<path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/><path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"/>',
+  mic: '<path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/>',
+  "mic-off":
+    '<path d="M12 19v3"/><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/><path d="M16.95 16.95A7 7 0 0 1 5 12v-2"/><path d="M18.89 13.23A7 7 0 0 0 19 12v-2"/><path d="m2 2 20 20"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/>',
+  minimize:
+    '<path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/>',
+  minus: '<path d="M5 12h14"/>',
+  monitor:
+    '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
+  moon: '<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>',
+  network:
+    '<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>',
+  "panel-left": '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',
+  "panel-left-close":
+    '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/>',
+  "panel-left-open":
+    '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/>',
+  "panel-right": '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/>',
+  "panel-right-close":
+    '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/><path d="m8 9 3 3-3 3"/>',
+  "panel-right-open":
+    '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/><path d="m10 15-3-3 3-3"/>',
+  "panels-top-left":
+    '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/>',
+  paperclip:
+    '<path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/>',
+  pause:
+    '<rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/>',
+  pencil:
+    '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+  "pencil-line":
+    '<path d="M13 21h8"/><path d="m15 5 4 4"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>',
+  pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
+  "pin-off":
+    '<path d="M12 17v5"/><path d="M15 9.34V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H7.89"/><path d="m2 2 20 20"/><path d="M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h11"/>',
+  play: '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
+  radio:
+    '<path d="M16.247 7.761a6 6 0 0 1 0 8.478"/><path d="M19.075 4.933a10 10 0 0 1 0 14.134"/><path d="M4.925 19.067a10 10 0 0 1 0-14.134"/><path d="M7.753 16.239a6 6 0 0 1 0-8.478"/><circle cx="12" cy="12" r="2"/>',
+  "refresh-cw":
+    '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  repeat:
+    '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
+  "rotate-ccw": '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  route:
+    '<path d="M9 5h8.5a1 1 0 0 1 0 7h-11a1 1 0 0 0 0 7H15"/><circle cx="18" cy="19" r="3"/><circle cx="6" cy="5" r="3"/>',
+  scale:
+    '<path d="M12 3v18"/><path d="m19 8 3 8a5 5 0 0 1-6 0zV7"/><path d="M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1"/><path d="m5 8 3 8a5 5 0 0 1-6 0zV7"/><path d="M7 21h10"/>',
+  scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/>',
+  search: '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
+  send: '<path d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z"/><path d="M20.7 3.3 9.34 14.66"/>',
+  "send-horizontal":
+    '<path d="M22 12H6"/><path d="M3.1 5.43a1 1 0 0 1 1.28-1.35l17 7a1 1 0 0 1 0 1.84l-17 7a1 1 0 0 1-1.28-1.35l2.5-5.28a3 3 0 0 0 0-2.58z"/>',
+  server:
+    '<rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>',
+  settings:
+    '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
+  "settings-2":
+    '<path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+  share:
+    '<path d="M12 2v13"/><path d="m16 6-4-4-4 4"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/>',
+  "share-2":
+    '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/>',
+  shield:
+    '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+  "shield-check":
+    '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+  "sliders-horizontal":
+    '<path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/>',
+  smartphone: '<rect x="6" y="2" width="12" height="20" rx="2" ry="2"/><path d="M12 18h.01"/>',
+  sparkles:
+    '<path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/>',
+  square: '<rect width="18" height="18" x="3" y="3" rx="2"/>',
+  "square-pen":
+    '<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/>',
+  "square-terminal":
+    '<path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>',
+  "square-check": '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="m16 9-5.5 5.5L8 12"/>',
+  star: '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z"/>',
+  "sticky-note":
+    '<path d="M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z"/><path d="M15 3v5a1 1 0 0 0 1 1h5"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+  terminal: '<path d="M12 19h8"/><path d="m4 17 6-6-6-6"/>',
+  thermometer: '<path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0"/>',
+  "thumbs-down":
+    '<path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88"/><path d="M17 14V2"/>',
+  "thumbs-up":
+    '<path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88"/><path d="M7 10v12"/>',
+  timer:
+    '<line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/>',
+  "toggle-left": '<circle cx="9" cy="12" r="3"/><rect width="20" height="14" x="2" y="5" rx="7"/>',
+  "trending-down": '<path d="M16 17h6v-6"/><path d="m22 17-8.5-8.5-5 5L2 7"/>',
+  "trending-up": '<path d="M16 7h6v6"/><path d="m22 7-8.5 8.5-5-5L2 17"/>',
+  user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  "user-round": '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+  users:
+    '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/>',
+  "user-round-check":
+    '<path d="M2 21a8 8 0 0 1 13.292-6"/><circle cx="10" cy="8" r="5"/><path d="m16 19 2 2 4-4"/>',
+  wallet:
+    '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+  "wallet-cards":
+    '<path d="M3 11h3.75a2 2 0 0 1 1.6.8l.45.6a4 4 0 0 0 6.4 0l.45-.6a2 2 0 0 1 1.6-.8H21"/><path d="M3 7h18"/><rect x="3" y="3" width="18" height="18" rx="2"/>',
+  webcam:
+    '<circle cx="12" cy="10" r="8"/><circle cx="12" cy="10" r="3"/><path d="M7 22h10"/><path d="M12 22v-4"/>',
+  wifi: '<path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/>',
+  wind: '<path d="M12.8 19.6A2 2 0 1 0 14 16H2"/><path d="M17.5 8a2.5 2.5 0 1 1 2 4H2"/><path d="M9.8 4.4A2 2 0 1 1 11 8H2"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  zap: '<path d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z"/>',
+  "arrow-left-right":
+    '<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>',
+  "arrow-right-left":
+    '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>',
+  "bell-ring":
+    '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M22 8c0-2.3-.8-4.3-2-6"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/><path d="M4 2C2.8 3.7 2 5.7 2 8"/>',
+  table:
+    '<path d="M12 3v18"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/>',
+  "table-2": '<path d="M3 9h18"/><path d="M9 3v18"/><rect x="3" y="3" width="18" height="18" rx="2"/>',
+  "chart-line": '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/>',
+  link: '<path d="m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13"/><path d="m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11"/><path d="m9 15 6-6"/>',
+  bluetooth: '<path d="m7 7 10 10-5 5V2l5 5L7 17"/>',
+  camera:
+    '<path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/>',
+  headphones:
+    '<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>',
+  cable:
+    '<path d="M17 19a1 1 0 0 1-1-1v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a1 1 0 0 1-1 1z"/><path d="M17 21v-2"/><path d="M19 14V6.5a1 1 0 0 0-7 0v11a1 1 0 0 1-7 0V10"/><path d="M21 21v-2"/><path d="M3 5V3"/><path d="M4 10a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2a2 2 0 0 1-2 2z"/><path d="M7 5V3"/>',
+  "git-branch":
+    '<path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/>',
+  archive:
+    '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
+  "clock-4": '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  notebook:
+    '<path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><rect width="16" height="20" x="4" y="2" rx="2"/><path d="M16 2v20"/>',
+  "text-search":
+    '<path d="M21 5H3"/><path d="M10 12H3"/><path d="M10 19H3"/><circle cx="17" cy="15" r="3"/><path d="m21 19-1.9-1.9"/>',
+  "arrow-up": '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  maximize:
+    '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
+  "flask-conical":
+    '<path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"/><path d="M6.453 15h11.094"/><path d="M8.5 2h7"/>',
+  mail: '<path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"/><rect x="2" y="4" width="20" height="16" rx="2"/>',
+  "git-compare":
+    '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/>',
+  "file-search":
+    '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><circle cx="11.5" cy="14.5" r="2.5"/><path d="M13.3 16.3 15 18"/>',
+  "notebook-tabs":
+    '<path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><rect width="16" height="20" x="4" y="2" rx="2"/><path d="M15 2v20"/><path d="M15 7h5"/><path d="M15 12h5"/><path d="M15 17h5"/>',
+  "radio-tower":
+    '<path d="M4.9 16.1C1 12.2 1 5.8 4.9 1.9"/><path d="M7.8 4.7a6.14 6.14 0 0 0-.8 7.5"/><circle cx="12" cy="9" r="2"/><path d="M16.2 4.8c2 2 2.26 5.11.8 7.47"/><path d="M19.1 1.9a9.96 9.96 0 0 1 0 14.1"/><path d="M9.5 18h5"/><path d="m8 22 4-11 4 11"/>',
+  "plug-zap":
+    '<path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/><path d="m2 22 3-3"/><path d="M7.5 13.5 10 11"/><path d="M10.5 16.5 13 14"/><path d="m18 3-4 4h6l-4 4"/>',
+  "mouse-pointer-click":
+    '<path d="M14 4.1 12 6"/><path d="m5.1 8-2.9-.8"/><path d="m6 12-1.9 2"/><path d="M7.2 2.2 8 5.1"/><path d="M9.037 9.69a.498.498 0 0 1 .653-.653l11 4.5a.5.5 0 0 1-.074.949l-4.349 1.041a1 1 0 0 0-.74.739l-1.04 4.35a.5.5 0 0 1-.95.074z"/>',
+  tags: '<path d="M13.172 2a2 2 0 0 1 1.414.586l6.71 6.71a2.4 2.4 0 0 1 0 3.408l-4.592 4.592a2.4 2.4 0 0 1-3.408 0l-6.71-6.71A2 2 0 0 1 6 9.172V3a1 1 0 0 1 1-1z"/><path d="M2 7v6.172a2 2 0 0 0 .586 1.414l6.71 6.71a2.4 2.4 0 0 0 3.191.193"/><circle cx="10.5" cy="6.5" r=".5" fill="currentColor"/>',
+};
+("use strict");
+const $ = (id) => document.getElementById(id),
+  q = (sel) => document.querySelector(sel),
+  esc = (s) =>
+    String(s ?? "").replace(
+      /[&<>"']/g,
+      (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+    );
+const i = (n, z = 18) =>
+  `<svg class="i" width="${z}" height="${z}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[n] || icons.activity}</svg>`;
+const brand = (size = 28) =>
+  `<svg class="logo" width="${size}" height="${size}" viewBox="-20 -20 40 40" fill="none" aria-hidden="true">${Array.from({ length: 6 }, (_, j) => `<path d="M-3 -5 Q-2 -17 5 -16 C11 -16 11 -8 5 -3" transform="rotate(${j * 60})" stroke="currentColor" stroke-linecap="round" stroke-width="2.55"/>`).join("")}<circle r="2.8" fill="currentColor"/></svg>`;
+const btn = (act, label, ic = "", cls = "action", props = "") =>
+  `<button type="button" data-do="${esc(act)}" class="${cls}" ${props}>${ic ? i(ic, 17) : ""}${label}</button>`;
+const ib = (act, n, title, sz = 18, cl = "") =>
+  btn(act, i(n, sz), "", "ico " + cl, `aria-label="${esc(title)}" title="${esc(title)}"`);
+const item = (act, n, name, desc = "", c = "mint", tail = "") =>
+  btn(
+    act,
+    `<span class="slot ${c}">${i(n, 18)}</span><span class="col auto"><span class="clip">${esc(name)}</span>${desc ? `<small>${esc(desc)}</small>` : ""}</span>${tail}`,
+    "",
+    "item",
+  );
+const pill = (t, c = "") => `<span class="tag ${c}">${t}</span>`;
+const line = (a, b) => `<div><span>${a}</span><b>${b}</b></div>`;
+const point = (c = "mint") => `<span class="dot ${c}"></span>`;
+const compact = () => window.innerWidth <= 660;
+const nav = (act, ic, t, tail = "") => btn(act, `${t}${tail}`, ic, "nav");
+function sidebar() {
+  const list = (pin) =>
+    rooms
+      .filter((r) => r.pinned === pin)
+      .map(
+        (r) =>
+          `<div class="thread ${R.id === r.id ? "sel" : ""}">${btn("chat:" + r.id, `<span class="clip">${esc(r.name)}</span>`, pin ? "pin" : "", "", R === r ? 'aria-current="page"' : "")}${ib("opts:" + r.id, "ellipsis", "Options for " + r.name, 16)}</div>`,
+      )
+      .join("");
+  return `<aside class="left col" aria-label="Chats and tools"><div class="bar between"><div class="row brand">${brand(31)}SIRI</div>${ib("left", "panel-left", "Close sidebar", 19)}</div><div class="scroll"><div class="col">
+ ${btn("new", "New chat", "square-pen", "nav create")}${nav("search", "search", "Search chats", '<span class="shortcut">⌘ K</span>')}${nav("files", "folder", "Library")}
+ <div class="group">Workspace</div>${nav("sensors", "activity", "Sensors", S() ? `<span class="tiny">${S()} on</span>` : "")}${nav("devices", "network", "Devices & compute")}${nav("owner", "shield-check", "My SIRI ID")}${nav("credits", "wallet", "My credits")}${nav("market", "boxes", "Marketplace")}${nav("improve", "brain-circuit", "Self-improvement")}${nav("admin", "settings-2", "Administration")}
+ ${list(true) ? '<div class="group">Pinned</div>' + list(true) : ""}
+ <div class="group">Recent chats</div>${list(false)}
+ </div></div>
+ <div class="row account">${btn("owner", `<span class="avatar">${esc(displayName().slice(0, 2).toUpperCase())}</span><span class="col min"><span class="clip sub medium">${esc(displayName())}</span><small>Personal workspace</small></span>`, "", "who")}${profile ? ib("lock", "lock", "Lock now") : ""}${ib("theme", document.body.classList.contains("light") ? "moon" : "sun", "Switch appearance")}</div></aside>`;
+}
+const tabs = () =>
+  `<div class="tabs" role="group" aria-label="Interface layout">${[
+    ["chat", "Chat", "message-square"],
+    ["monitor", "Monitor", "activity"],
+    ["cli", "CLI", "terminal"],
+  ]
+    .map(([k, n, ic]) =>
+      btn("view:" + k, n, ic, view === k ? "active" : "", `aria-pressed="${view === k}"`),
+    )
+    .join("")}</div>`;
+function header() {
+  let title = `<span class="clip">${esc(R.name)}</span>${i("chevron-down", 16)}`;
+  return `<header class="top bar">${ib("left", "panel-left", "Open sidebar", 20, "showNav")}${btn("opts:" + R.id, title, "", "titleRow")}${tabs()}${ib("right", "panel-right", "Open context", 20, "showInfo")}</header>
+ <div class="miniTitle">${btn("opts:" + R.id, title, "", "min")}${btn("about", "Privacy", "info", "muted small")}</div>`;
+}
+function section(k, title, count, add, body) {
+  const open = !folded.has(k);
+  return `<section class="part"><div class="row parthead">${btn("fold:" + k, `${title} <small>${count || ""}</small>`, open ? "chevron-down" : "chevron-right", "auto", `aria-expanded="${open}"`)}${k === "outputs" && !R.logs.length ? "" : ib(add, "plus", "Add to " + title)}</div>${open ? body || btn(add, `Add ${title.toLowerCase()}`, "plus", "sub muted action quiet") : ""}</section>`;
+}
+const docIcon = (f) => (f.name.endsWith(".csv") ? "file-spreadsheet" : "file-text");
+const listing = (a, t) =>
+  a
+    .map((f, j) =>
+      item(t + ":" + j, docIcon(f), f.name, "", docIcon(f) === "file-text" ? "blue" : "mint"),
+    )
+    .join("");
+const assistant = (scope = "This browser") =>
+  `<div class="row assist">${brand(25)}<strong>SIRI</strong>${btn("scope", esc(scope), "lock", "muted small")}</div>`;
+function message(t) {
+  return `<div class="ask">${esc(t)}</div>`;
+}
+function dock() {
+  return `<div class="reading dock"><form id="composer" class="composer"><div class="files">${S() && view !== "monitor" ? btn("stopall", "Stop all", "square", "chip stopCapture") : ""}${R.pending.map((f, j) => `<span class="chip">${i("file", 16)}<span class="clip">${esc(f.name)}</span>${ib("remove:" + j, "x", "Remove attachment", 15)}</span>`).join("")}</div>
+ <textarea rows="1" id="prompt" aria-label="Message SIRI" placeholder="${view === "monitor" ? "Ask about these readings…" : "Ask SIRI anything…"}">${esc(R.draft)}</textarea>
+ <div class="row composeBottom">${ib("plus", "plus", "Attach files or add context", 23)}
+ ${btn("sensors", `${S() ? S() + ' <span class="smallHide">sensors</span>' : "Sensors"}`, "activity", "selector live")}
+ <div class="auto"></div>${btn("models", `<span class="clip">${R.mode === "Evidence" ? '<span class="modeFull">Evidence</span><span class="modeShort">Local</span>' : esc(R.mode)}</span>${i("chevron-down", 15)}`, "", "selector model", 'aria-label="Choose model"')}${ib("voice", "mic", "Audio and speech options", 20)}
+ <button type="submit" class="ico send" aria-label="Send message">${i("send", 19)}</button></div></form>
+ <div class="disclaimer">${i("lock", 13)} ${esc(R.scope)} · ${profile ? "Unlocked" : "Guest · Unencrypted"} · ${btn("about", "Details", "", "small")}</div></div>`;
+}
+const modal = $("modal"),
+  menu = (s) => `<div class="menu">${s}</div>`,
+  intro = (t) => `<p class="sub muted">${t}</p>`,
+  note = (t) => `<div class="infoStrip">${t}</div>`,
+  box = (s) => `<div class="box stack">${s}</div>`,
+  kv = (s) => `<div class="receipt">${s}</div>`,
+  actions = (s) => `<div class="end">${s}</div>`,
+  go = (act, t, ic) => btn(act, t, ic, "action primary");
+const field = (label, id, val = "", type = "text", spec = "") =>
+  `<label class="field">${label}<input name="${id}" id="${id}" type="${type}" value="${esc(val)}" ${spec}></label>`;
+const select = (label, id, opts, val = "") =>
+  `<label class="field">${label}<span class="selectWrap"><select name="${id}" id="${id}">${opts.map((t) => `<option ${t === val ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>${i("chevron-down", 16)}</span></label>`;
+const check = (label, id, v = false) =>
+  `<label class="check"><input type="checkbox" name="${id}" id="${id}" ${v ? "checked" : ""}>${label}</label>`;
+const form = (id, content, t, back = "dismiss") =>
+  `<form class="stack" id="${id}">${content}${actions(btn(back, "Cancel") + `<button class="action primary" type="submit">${t}</button>`)}</form>`;
+const tick = (on) =>
+  on ? `<span class="mint">${i("circle-check", 19)}</span>` : i("chevron-right", 17);
+
+function show(t, content, ic = "layers", wide = false) {
+  modal.className = wide ? "wide" : "";
+  modal.innerHTML = `<div class="dialoghead"><span class="mint">${i(ic, 21)}</span><h2 id="dialog-title" class="auto">${esc(t)}</h2>${ib("dismiss", "x", "Close", 20)}</div><div class="dialogbody stack">${content}</div>`;
+  if (!modal.open) modal.showModal();
+  modal.scrollTop = 0;
+  if (q("#modal input[autofocus]")) q("#modal input[autofocus]").focus();
+  else q(".dialoghead button").focus({ preventScroll: true });
+}
+
+const { random, assert, now } = signer,
+  node = !!document.body.dataset.node;
+let profile = null,
+  keys = null,
+  session = "",
+  sessionUntil = 0,
+  ledger = "offline",
+  me = null,
+  vault = null,
+  activeKey = "",
+  revision = 0;
+let rooms = [],
+  R,
+  view = "chat",
+  drawer = "",
+  folded = new Set(),
+  leftOff = false,
+  rightOff = false;
+let saving = Promise.resolve(),
+  db,
+  timer,
+  lockTimer,
+  focusTarget,
+  ownerKey = "",
+  currentTask = null;
+const active = new Map(),
+  S = () => active.size;
+const displayName = () => profile?.label || (vault ? "Guest · ID locked" : "Guest");
+const state = () => profile?.chain.at(-1).body;
+const grant = () => state()?.devices[ownerKey];
+const allowed = (scope) => !profile || (grant()?.expires > now() && grant().scopes.includes(scope));
+const need = (scope) =>
+  assert(allowed(scope), "This device lacks " + scope + ". Ask the owner to review its grant.");
+const seedRoom = () => ({
+  id: random(12),
+  name: "New chat",
+  logs: [],
+  files: [],
+  outputs: [],
+  sensors: [],
+  agents: [],
+  draft: "",
+  pending: [],
+  pinned: false,
+  scope: "This browser",
+  mode: "Evidence",
+  listings: [],
+});
+const readFile = async (f) => {
+  assert(f && f.size < 524288, "Choose a signed file under 512 KiB");
+  return JSON.parse(await f.text());
+};
+const download = (name, value, type = "application/json") => {
+  const url = URL.createObjectURL(
+    new Blob([typeof value === "string" ? value : JSON.stringify(value, null, 2)], { type }),
+  );
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+};
+function tell(text) {
+  clearTimeout(timer);
+  $("notice").textContent = text;
+  timer = setTimeout(() => ($("notice").textContent = ""), 2300);
+}
+function error(e) {
+  const text = e.message || String(e);
+  if (!modal.open) return tell(text);
+  let area = $("error");
+  if (!area) {
+    area = document.createElement("p");
+    area.id = "error";
+    area.className = "infoStrip";
+    area.role = "alert";
+    q(".dialogbody").prepend(area);
+  }
+  area.textContent = text;
+  area.scrollIntoView({ block: "nearest" });
+}
+const safe =
+  (fn) =>
+  (...args) =>
+    Promise.resolve()
+      .then(() => fn(...args))
+      .catch(error);
+function dismiss() {
+  paymentReview = null;
+  proposalReview = null;
+  modal.close();
+  modal.replaceChildren();
+  focusTarget?.focus({ preventScroll: true });
+}
+function openDB() {
+  return new Promise((ok, no) => {
+    const req = indexedDB.open("siri-workspace-v1", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("profiles");
+    req.onsuccess = () => ok(req.result);
+    req.onerror = () => no(req.error);
+  });
+}
+function read(id) {
+  return new Promise((ok, no) => {
+    const req = db.transaction("profiles").objectStore("profiles").get(id);
+    req.onsuccess = () => ok(req.result);
+    req.onerror = () => no(req.error);
+  });
+}
+function write(id, value, expected) {
+  return new Promise((ok, no) => {
+    const tx = db.transaction("profiles", "readwrite"),
+      store = tx.objectStore("profiles"),
+      req = store.get(id);
+    req.onsuccess = () => {
+      if ((req.result?.revision || 0) !== expected) {
+        tx.abort();
+        return;
+      }
+      store.put({ revision: expected + 1, value }, id);
+    };
+    tx.oncomplete = () => ok(expected + 1);
+    tx.onabort = () =>
+      no(
+        Error(
+          "Could not save. Check storage or another open tab. Export your changes before reloading.",
+        ),
+      );
+  });
+}
+function durableData() {
+  const data = structuredClone({ rooms, current: R.id });
+  for (const r of data.rooms)
+    for (const s of r.sensors)
+      if (s.retain === "Erase on stop") {
+        s.samples = [];
+        s.status = "Stopped";
+      }
+  return data;
+}
+function save() {
+  const data = durableData(),
+    ctx = keys,
+    slot = activeKey,
+    account = profile;
+  const job = saving.then(async () => {
+    if (slot !== activeKey || ctx !== keys) return;
+    const value = ctx ? await signer.seal({ account, data }, ctx, "workspace") : data;
+    revision = await write(slot, value, revision);
+    if (ctx) vault = value;
+  });
+  saving = job.catch((e) => {
+    tell(e.message);
+    $("app").dataset.unsaved = "true";
+  });
+  return job;
+}
+function schedule() {
+  clearTimeout(timerDraft);
+  timerDraft = setTimeout(() => save().catch(error), 140);
+}
+let timerDraft;
+function resetLock() {
+  if (!profile) return;
+  clearTimeout(lockTimer);
+  lockTimer = setTimeout(
+    () => safe(lock)(),
+    Math.max(
+      0,
+      Math.min(
+        300000,
+        session ? (sessionUntil - now()) * 1000 : 300000,
+        profile.root ? 300000 : (grant().expires - now()) * 1000,
+      ),
+    ),
+  );
+}
+async function enter(account = null, unlockKeys = null, data = null, version = 0) {
+  stopAll();
+  cancelTask();
+  clearTimeout(timerDraft);
+  await saving;
+  statement = null;
+  market = [];
+  orders = [];
+  proposalReview = null;
+  profile = account;
+  keys = unlockKeys;
+  me = null;
+  session = "";
+  ownerKey = account ? await signer.pub(account.device) : "";
+  activeKey = account ? "secure" : "guest";
+  revision = version;
+  rooms = data?.rooms?.length ? data.rooms : [seedRoom()];
+  R = rooms.find((x) => x.id === data?.current) || rooms[0];
+  for (const r of rooms) {
+    for (const c of r.sensors) if (c.status === "Manual") c.status = "Stopped";
+    r.mode = "Evidence";
+    r.scope = "This browser";
+    for (const a of r.agents) if (a.status === "Running") a.status = "Interrupted";
+  }
+  view = "chat";
+  drawer = "";
+  render();
+  resetLock();
+}
+async function connect(recovery = false) {
+  session = "";
+  me = null;
+  if (state()?.pending && !recovery) return;
+  if (!node || !profile || grant().audience !== ledger) return;
+  const who = profile;
+  try {
+    const result = await signer.command(who, ledger, "", "unlock", {});
+    if (who !== profile) return;
+    session = result.session;
+    sessionUntil = result.expires;
+    resetLock();
+    me = await call("me");
+  } catch (e) {
+    if (who === profile) {
+      session = "";
+      me = null;
+      tell("Local only · " + e.message);
+    }
+  }
+}
+async function call(op, args = {}) {
+  assert(
+    profile && session && sessionUntil > now() && grant().expires > now(),
+    "Lock and unlock on the matching local node to reconnect",
+  );
+  const who = profile,
+    res = await signer.command(who, ledger, session, op, args);
+  assert(profile === who, "Session changed");
+  return res;
+}
+async function lock() {
+  if (!profile) return;
+  stopAll();
+  cancelTask();
+  clearTimeout(lockTimer);
+  dismiss();
+  clearTimeout(timerDraft);
+  if (session) signer.command(profile, ledger, session, "lock", {}).catch(() => {});
+  const saved = save();
+  $("app").replaceChildren();
+  try {
+    await saved;
+  } finally {
+    const guest = await read("guest");
+    await enter(null, null, guest?.value, guest?.revision);
+    tell("Locked · guest workspace");
+  }
+}
+const pw = (id = "secret", label = "Passphrase", fresh = false) =>
+  field(
+    label,
+    id,
+    "",
+    "password",
+    'required minlength="12" maxlength="1024" autocomplete="' +
+      (fresh ? "new-password" : "current-password") +
+      '"',
+  );
+const newPW = () =>
+  pw("secret", "Device passphrase · 12 characters or more", true) +
+  pw("confirm", "Confirm passphrase", true);
+const inputFile = (id = "documentFile", label = "Select file") =>
+  field(label, id, "", "file", "required");
+const info = (t, x) => line(esc(t), esc(x));
+function identityPanel() {
+  if (!profile)
+    return show(
+      "My SIRI ID",
+      intro(
+        "Try the workspace as a guest. Guest chats stay in this browser, unencrypted. Your ID opens a separate encrypted workspace.",
+      ) +
+        menu(
+          vault
+            ? item("unlock", "lock", "Unlock this device", "Passphrase required")
+            : item("create", "shield-check", "Create a SIRI ID", "Offline · no email or phone") +
+                item("restore", "key-round", "Restore from a kit", "Verify the original fingerprint") +
+                item("respond", "smartphone", "Pair with an owner", "Import an invitation") +
+                item("finish", "badge-check", "Finish pairing", "Use approval file"),
+        ) +
+        note(
+          "Keep your kit and passphrase separately. If both the owner key and recovery access are lost, a phone or external account cannot reset ownership. Existing records remain intact.",
+        ),
+      "shield-check",
+    );
+  show(
+    "My SIRI ID",
+    box(
+      "<strong>" +
+        esc(profile.label) +
+        "</strong><code>" +
+        esc(state().owner) +
+        "</code>" +
+        btn("fingerprint", "Copy fingerprint", "copy") +
+        kv(
+          info("Device", ownerKey.slice(0, 12)) +
+            info("Epoch", state().epoch) +
+            info(
+              "Authority",
+              state().pending ? "Recovery pending" : session ? "Node verified" : "Local only",
+            ) +
+            info(
+              "Recovery kit",
+              profile.root ? (profile.verified ? "Checked" : "Not checked") : "Owner only",
+            ) +
+            info("Membership", me?.linked ? "Proven" : "Unlinked"),
+        ),
+    ) +
+      (state().pending
+        ? note(
+            "Recovered locally · reconciliation pending. Only the issuing node can confirm the current history.",
+          ) + btn("reconcile", "Check recovery with this node", "shield-check")
+        : "") +
+      (grant().expires <= now()
+        ? note("This device grant expired. Review device permissions to renew access.")
+        : "") +
+      menu(
+        item("grants", "smartphone", "Devices & permissions", grant().scopes.join(" · ")) +
+          (profile.root
+            ? item("backup", "download", "Export encrypted recovery kit", "Keys and history only") +
+              item("verify", "badge-check", "Test recovery kit", "No changes to your keys") +
+              item("rotate", "refresh-cw", "Rotate owner key", "Keep the same fingerprint")
+            : "") +
+          (profile.root
+            ? item(
+                "archive",
+                "download",
+                "Back up private data",
+                "Encrypted chats, readings and saved outputs",
+              ) +
+              item(
+                "unarchive",
+                "upload",
+                "Import private data",
+                "Adds chats without replacing current work",
+              ) +
+              item("optional", "key-round", "Optional sign-in", "Provider-free by default")
+            : "") +
+          (session && profile.root
+            ? item("audit", "history", "Access history", "Last 50 operations")
+            : "") +
+          item("lock", "lock", "Lock now", "Automatic after five minutes of inactivity"),
+      ),
+    "shield-check",
+  );
+}
+function identityAction(op, id) {
+  switch (op) {
+    case "owner":
+      return identityPanel();
+    case "optional":
+      return show(
+        "Optional sign-in",
+        intro(
+          "Your local passphrase and recovery kit remain independent. The optional connector is available on a trusted terminal. It cannot change permissions, recover a key or authorize payments.",
+        ) +
+          dump(
+            "siri identity optional-link --file provider.json\nsiri identity optional-check --file provider.json\nsiri identity optional-unlink",
+          ),
+      );
+    case "archive":
+    case "unarchive": {
+      assert(profile?.root, "Owner required");
+      const exporting = op === "archive";
+      return show(
+        exporting ? "Back up private data" : "Import private data",
+        form(
+          op,
+          (exporting ? "" : inputFile()) +
+            pw() +
+            pw("dataKey", "Data backup passphrase", exporting) +
+            (exporting ? pw("dataConfirm", "Confirm backup passphrase", true) : "") +
+            note(
+              "Keep the encrypted file and passphrase separately. This archive cannot restore keys, balances, node grants or accounts.",
+            ),
+          exporting ? "Encrypt and download" : "Verify and add chats",
+        ),
+      );
+    }
+    case "reconcile":
+      return show(
+        "Reconcile recovered identity",
+        form(
+          "reconcile",
+          note(
+            "Confirm the current ledger and permanently revoke the devices replaced by this recovery. You will need a new recovery kit.",
+          ) +
+            kv(
+              info("Ledger", ledger) +
+                info("Owner", state().owner) +
+                info("Revoked devices", state().revoked.length),
+            ) +
+            pw(),
+          "Check node & reconcile",
+        ),
+      );
+
+    case "create":
+      return show(
+        "Create a SIRI ID",
+        form(
+          "create",
+          field("Private device label", "label", "My device", "text", 'required maxlength="80"') +
+            newPW() +
+            note(
+              "Do not reuse a login password. After creation, export and test a recovery kit. Guest chats remain separate.",
+            ),
+          "Create locally",
+        ),
+        "shield-check",
+      );
+    case "restore":
+      return show(
+        "Restore owner",
+        form(
+          "restore",
+          inputFile() +
+            field(
+              "Expected owner fingerprint",
+              "expected",
+              "",
+              "text",
+              'required pattern="[a-f0-9]{64}"',
+            ) +
+            pw("kit", "Kit passphrase") +
+            newPW() +
+            note(
+              "Restoration creates a new device and revokes former devices in a pending record. Reconcile with the latest ledger before any spending.",
+            ),
+          "Verify & restore",
+        ),
+        "shield-check",
+      );
+    case "unlock":
+      return show("Unlock this device", form("unlock", pw(), "Unlock"), "lock");
+    case "backup":
+    case "verify":
+    case "rotate":
+    case "revoke":
+    case "approve":
+    case "invite": {
+      assert(profile?.root, "Owner required");
+      const labels = {
+        backup: "Export encrypted kit",
+        verify: "Test recovery kit",
+        rotate: "Rotate owner key",
+        revoke: "Revoke device",
+        approve: "Approve this device",
+        invite: "Create invitation",
+      };
+      let extra = {
+        backup:
+          pw("kit", "Separate recovery passphrase", true) +
+          pw("repeat", "Confirm recovery passphrase", true),
+        verify: inputFile() + pw("kit", "Kit passphrase"),
+        rotate: note(
+          "Replace the current owner signing key and export a new kit. Previous backups will be stale.",
+        ),
+        revoke: note("Revoke " + esc(id) + " at the next authority update."),
+        invite: note(
+          "Valid for 5 minutes. Grants this device job status and profile access for one day.",
+        ),
+        approve:
+          inputFile() +
+          field(
+            "Comparison code from the new device",
+            "code",
+            "",
+            "text",
+            'required minlength="12" maxlength="12"',
+          ),
+      }[op];
+      return show(
+        labels[op],
+        form(
+          "owner-" + op,
+          extra + pw() + '<input type="hidden" name="target" value="' + esc(id) + '">',
+          labels[op],
+        ),
+        "key-round",
+      );
+    }
+    case "permissions": {
+      assert(profile?.root && !state().pending, "Owner reconciliation required");
+      return show(
+        "Device permissions",
+        form(
+          "permissions",
+          note(
+            "Valid for 30 days. Spending remains disabled. Sharing a reading still requires an explicit action.",
+          ) +
+            check(
+              "Manage contribution limits on my enrolled computers",
+              "offer",
+              grant().scopes.includes("resources.offer"),
+            ) +
+            check(
+              "Send chosen inputs to this local node",
+              "send",
+              grant().scopes.includes("inputs.send"),
+            ) +
+            check("List products and services", "list", grant().scopes.includes("market.list")) +
+            check("Make offers and agree to terms", "order", grant().scopes.includes("market.order")) +
+            pw(),
+          "Update grant",
+        ),
+        "shield-check",
+      );
+    }
+    case "linkMember":
+      return show(
+        "Prove existing membership",
+        form(
+          "link",
+          textField("Existing member ID", "member") +
+            inputFile("documentFile", "Signed membership proof from your existing key") +
+            note(
+              "The proof must name this ledger and the owner fingerprint. A matching name alone grants no access.",
+            ) +
+            pw(),
+          "Verify & link",
+        ),
+      );
+    case "grants":
+      return show(
+        "Devices & permissions",
+        Object.entries(state().devices)
+          .map(([k, g]) =>
+            box(
+              "<strong>" +
+                esc(g.label) +
+                (k === ownerKey ? " · here" : "") +
+                "</strong><code>" +
+                esc(k) +
+                "</code>" +
+                intro(esc(g.scopes.join(" · "))) +
+                kv(
+                  info("Until", new Date(g.expires * 1000).toLocaleString()) +
+                    info("Limit", g.limit) +
+                    info("Ledger", g.audience),
+                ) +
+                (profile.root && ownerKey !== k ? btn("revoke:" + k, "Revoke", "x") : ""),
+            ),
+          )
+          .join("") +
+          (profile.root
+            ? actions(
+                btn("permissions", "Edit permissions") +
+                  btn("invite", "Invite") +
+                  btn("approve", "Approve response"),
+              )
+            : ""),
+        "smartphone",
+      );
+    case "respond":
+      return show(
+        "Pair this device",
+        form(
+          "respond",
+          inputFile("documentFile", "Invitation from the owner") + newPW(),
+          "Prepare response",
+        ),
+        "smartphone",
+      );
+    case "finish":
+      return show(
+        "Install approved grant",
+        form("finish", inputFile("documentFile", "Approval file") + pw(), "Verify & unlock"),
+        "shield-check",
+      );
+    case "fingerprint":
+      return navigator.clipboard.writeText(state().owner).then(() => tell("Copied"));
+    case "lock":
+      return lock();
+    case "audit":
+      return call("audit").then((a) =>
+        show("Access history", kv(a.events.map((e) => info(e.op, e.at)).join(""))),
+      );
+    default:
+      throw Error("Unavailable operation");
+  }
+}
+async function identityForm(id, d, file) {
+  if (id === "archive" || id === "unarchive") {
+    await reauth(d.secret);
+    const who = profile;
+    if (id === "archive") {
+      assert(
+        d.dataKey !== d.secret && d.dataKey === d.dataConfirm,
+        "Choose a separate matching backup passphrase",
+      );
+      const data = JSON.stringify(durableData()),
+        signature = await signer.sign(who.root, {
+          purpose: "siri.private-data.v1",
+          owner: state().owner,
+          digest: await signer.sha({ data }),
+        });
+      const envelope = await signer.seal(
+        { signature, data },
+        await signer.derive(d.dataKey),
+        "private-data",
+      );
+      assert(who === profile);
+      download("siri-private-data.json", envelope);
+    } else {
+      assert(file && file.size < 128 * 1024 * 1024, "Select a backup under 128 MiB");
+      const [{ signature, data }] = await signer.open(
+        JSON.parse(await file.text()),
+        d.dataKey,
+        "private-data",
+      );
+      const meta = await signer.verify(signature, signature.public, "siri.private-data.v1");
+      assert(
+        who === profile &&
+          who.chain.some((x) => x.body.root === signature.public) &&
+          meta.owner === state().owner &&
+          meta.digest === (await signer.sha({ data })),
+        "This backup does not match the owner history",
+      );
+      const incoming = JSON.parse(data).rooms;
+      assert(Array.isArray(incoming) && incoming.length, "Empty data archive");
+      for (const r of incoming) {
+        r.id = random(12);
+        r.name = "Imported · " + r.name;
+        r.scope = "This browser";
+        r.mode = "Evidence";
+        for (const s of r.sensors) {
+          s.status = "Stopped";
+          s.closed = Date.now();
+        }
+        for (const a of r.agents) if (a.status === "Running") a.status = "Interrupted";
+      }
+      rooms.push(...incoming);
+      await save();
+      render();
+    }
+    return identityPanel();
+  }
+  if (id === "reconcile") {
+    assert(
+      state()?.pending && node && grant().audience === ledger,
+      "Open the matching issuing node to reconcile",
+    );
+    await reauth(d.secret);
+    await connect(true);
+    assert(
+      me?.state?.pending && me.owner === state().owner,
+      "The current ledger did not confirm this recovery. No new grant was issued.",
+    );
+    const next = await signer.advance(profile, { [ownerKey]: signer.grant(profile.label, ledger) });
+    profile = { ...next, verified: false };
+    await save();
+    await connect();
+    return identityPanel();
+  }
+  if (id === "link") {
+    await reauth(d.secret);
+    const proof = await readFile(file);
+    const body = {
+      purpose: "siri.membership.v1",
+      ledger,
+      owner: state().owner,
+      member: d.member,
+      key: proof.public,
+    };
+    await signer.verify(proof, proof.public, body.purpose);
+    assert(
+      (await signer.sha(body)) === (await signer.sha(proof.body)),
+      "Proof is for a different owner, member or ledger",
+    );
+    await call("link", { member: d.member, proof, consent: await signer.sign(profile.root, body) });
+    me = await call("me");
+    return identityPanel();
+  }
+  if (id === "permissions") {
+    await reauth(d.secret);
+    assert(!state().pending);
+    const scopes = grant().scopes.filter(
+      (x) => !["inputs.send", "market.list", "market.order", "resources.offer"].includes(x),
+    );
+    if (d.offer) scopes.push("resources.offer");
+    if (d.send) scopes.push("inputs.send");
+    if (d.list) scopes.push("market.list");
+    if (d.order) scopes.push("market.order");
+    const updated = await signer.advance(profile, {
+      ...state().devices,
+      [ownerKey]: signer.grant(profile.label, ledger, scopes),
+    });
+    profile = { ...updated, verified: false };
+    await save();
+    await connect();
+    return identityPanel();
+  }
+  if (id.startsWith("owner-")) {
+    const op = id.slice(6),
+      current = profile,
+      s = state();
+    assert(current?.root);
+    const [checked] = await signer.open(vault, d.secret, "workspace");
+    assert(checked.account.root === current.root && profile === current);
+    if (op === "backup") {
+      assert(d.kit === d.repeat && d.kit !== d.secret, "Choose a separate matching passphrase");
+      download("siri-owner-kit.json", await signer.backup(current, d.kit));
+      return identityPanel();
+    }
+    if (op === "verify") {
+      const st = await signer.restore(await readFile(file), d.kit, s.owner, ledger, true);
+      assert(
+        (await signer.sha(st)) === (await signer.sha(s)),
+        "Kit is stale. Export the current history.",
+      );
+      profile = { ...profile, verified: true };
+      await save();
+      return identityPanel();
+    }
+    assert(!s.pending, "Reconcile first");
+    if (op === "invite") {
+      download(
+        "siri-invite.json",
+        await signer.sign(current.root, {
+          purpose: "siri.invite.v1",
+          owner: s.owner,
+          head: await signer.sha(current.chain.at(-1)),
+          ledger: grant().audience,
+          expires: now() + 300,
+          challenge: random(),
+          scopes: ["jobs.read", "profile.read"],
+        }),
+      );
+      return identityPanel();
+    }
+    let devices = { ...s.devices },
+      revoked = [];
+    if (op === "revoke") {
+      assert(devices[d.target] && d.target !== ownerKey);
+      delete devices[d.target];
+      revoked.push(d.target);
+    } else if (op === "approve") {
+      const response = await readFile(file),
+        r = await signer.verify(response, response.public, "siri.pair.v1"),
+        inv = await signer.verify(r.invitation, s.root, "siri.invite.v1");
+      assert(
+        inv.owner === s.owner &&
+          inv.head === (await signer.sha(current.chain.at(-1))) &&
+          inv.expires > now() &&
+          d.code === (await signer.sha(response)).slice(0, 12) &&
+          !devices[response.public],
+        "Invitation expired, already used or comparison failed",
+      );
+      devices[response.public] = signer.grant(
+        "Paired device",
+        inv.ledger,
+        ["jobs.read", "profile.read"],
+        1,
+      );
+    } else assert(op === "rotate");
+    const updated = await signer.advance(current, devices, revoked, false, op === "rotate");
+    assert(profile === current);
+    profile = { ...updated, verified: false };
+    await save();
+    await connect();
+    if (op === "approve") download("siri-grant.json", { chain: profile.chain });
+    return identityPanel();
+  }
+  assert(!profile);
+  await save();
+  if (id === "unlock") {
+    const saved = await read("secure");
+    const [{ account, data }, k] = await signer.open(saved.value, d.secret, "workspace");
+    const current = await signer.inspect(account);
+    assert(
+      account.root || current.devices[await signer.pub(account.device)].expires > now(),
+      "The paired grant expired. Request a fresh invitation.",
+    );
+    vault = saved.value;
+    await enter(account, k, data, saved.revision);
+  } else {
+    assert(!vault, "A vault already exists");
+    if (id !== "finish") assert(d.secret === d.confirm, "Passphrases differ");
+    let a;
+    if (id === "respond") {
+      const invitation = await readFile(file),
+        inv = await signer.verify(invitation, invitation.public, "siri.invite.v1");
+      assert(now() < inv.expires && inv.expires <= now() + 301, "Expired invitation");
+      const device = random(),
+        res = await signer.sign(device, { purpose: "siri.pair.v1", invitation });
+      const pending = await read("pair");
+      await write(
+        "pair",
+        await signer.seal({ device, inv }, await signer.derive(d.secret), "pair"),
+        pending?.revision || 0,
+      );
+      download("siri-response.json", res);
+      return show(
+        "Compare on both devices",
+        box(
+          "<code>" +
+            (await signer.sha(res)).slice(0, 12) +
+            "</code>" +
+            intro("Return the response file and compare this code with the owner before approval."),
+        ) + go("finish", "Import approval"),
+      );
+    } else if (id === "finish") {
+      const pending = await read("pair");
+      assert(pending, "Start pairing on this device first");
+      const [{ device, inv }] = await signer.open(pending.value, d.secret, "pair");
+      const { chain } = await readFile(file);
+      a = { chain, device, label: "Paired device" };
+      await signer.inspect(a, inv.owner);
+      assert((await signer.sha(chain.at(-2))) === inv.head);
+    } else if (id === "restore")
+      a = await signer.restore(await readFile(file), d.kit, d.expected, ledger);
+    else {
+      assert(id === "create" && d.label.trim());
+      a = await signer.create(d.label.trim(), ledger);
+    }
+    const unlockKeys = await signer.derive(d.secret);
+    const data = { rooms: [seedRoom()] };
+    data.current = data.rooms[0].id;
+    const sealed = await signer.seal({ account: a, data }, unlockKeys, "workspace");
+    const [proven] = await signer.open(sealed, d.secret, "workspace");
+    await signer.inspect(proven.account);
+    const version = await write("secure", sealed, 0);
+    vault = sealed;
+    await enter(a, unlockKeys, data, version);
+  }
+  await connect();
+  identityPanel();
+}
+
+const sources = [...deviceSensors.sources];
+for (const audio of [true, false]) {
+  sources.push({
+    name: audio ? "mic" : "camera",
+    title: audio ? "Microphone · sound level" : "Camera · mean brightness",
+    available: !!navigator.mediaDevices?.getUserMedia,
+    start: async (c) => {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio, video: !audio });
+      c.cleanup(() => stream.getTracks().forEach((t) => t.stop()));
+      if (!c.running()) return;
+      for (const t of stream.getTracks()) c.on(t, "ended", () => c.stop("Disconnected"));
+      if (audio) {
+        const ac = new AudioContext();
+        c.cleanup(() => ac.close());
+        const analyzer = ac.createAnalyser();
+        ac.createMediaStreamSource(stream).connect(analyzer);
+        const buf = new Float32Array(analyzer.fftSize);
+        c.interval(() => {
+          analyzer.getFloatTimeDomainData(buf);
+          c.emit([["RMS", Math.sqrt(buf.reduce((a, x) => a + x * x, 0) / buf.length), "FS"]]);
+        }, 250);
+      } else {
+        const video = document.createElement("video");
+        video.muted = true;
+        video.playsInline = true;
+        video.srcObject = stream;
+        c.cleanup(() => {
+          video.pause();
+          video.srcObject = null;
+        });
+        await video.play();
+        const canvas = document.createElement("canvas");
+        canvas.width = 32;
+        canvas.height = 24;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        c.interval(() => {
+          if (video.readyState < 2) return;
+          ctx.drawImage(video, 0, 0, 32, 24);
+          const a = ctx.getImageData(0, 0, 32, 24).data;
+          let sum = 0;
+          for (let j = 0; j < a.length; j += 4) sum += a[j] + a[j + 1] + a[j + 2];
+          c.emit([["brightness", sum / 2304, "RGB"]]);
+        }, 500);
+      }
+    },
+  });
+}
+const textField = (title, id, v = "") => field(title, id, v, "text", 'required maxlength="72"');
+const sampleField = () =>
+  field("Reading · original unit", "sample", "", "number", 'step="any" required');
+const dateText = (t) => new Date(t).toLocaleString();
+const latest = (s) => s.samples.at(-1);
+const valueOf = (s) => (latest(s) ? latest(s).value + " " + s.unit : "No reading");
+const statusOf = (s) =>
+  active.get(s.adapter)?.session === s.session
+    ? Date.now() - latest(s)?.at > Math.max(35000, 3000 / s.request)
+      ? "Stale"
+      : "Live"
+    : s.status || "Stopped";
+function spark(s) {
+  const a = s.samples.map((x) => x.value),
+    min = Math.min(...a),
+    max = Math.max(...a);
+  if (a.length < 2) return "";
+  const points = a
+    .map((x, j) => [(100 * j) / (a.length - 1), 27 - (24 * (x - min)) / (max - min || 1)].join(","))
+    .join(" ");
+  return `<svg viewBox="0 0 100 30" preserveAspectRatio="none" class="spark mint" role="img" aria-label="Trend from ${a[0]} to ${a.at(-1)}"><polyline points="${points}" fill="none" stroke="currentColor" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg>`;
+}
+const cards = () =>
+  R.sensors
+    .map((s, j) =>
+      btn(
+        "sensor:" + j,
+        `<span class="between"><span class="name clip">${esc(s.name)}</span><small>${esc(statusOf(s))}</small></span><span class="between"><span class="num">${esc(valueOf(s))}</span>${spark(s)}</span><small>${esc(s.instrument)} · ${esc(s.site)}</small>`,
+        "",
+        "sens",
+      ),
+    )
+    .join("");
+const runningList = () =>
+  [...active]
+    .map(([k, c]) => item("stop:" + k, "square", c.title, c.status, "amber", pill("Stop")))
+    .join("");
+function observationList() {
+  const list = R.sensors
+    .flatMap((s, j) => s.samples.map((x) => ({ ...x, name: s.name, unit: s.unit, j })))
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 30);
+  return (
+    list
+      .map((x) =>
+        item("sensor:" + x.j, "activity", x.name + " · " + x.value + " " + x.unit, dateText(x.at)),
+      )
+      .join("") || intro("Waiting for a reading.")
+  );
+}
+function monitor() {
+  return `<div class="watch stack"><div class="between wrap"><div><h1>Monitor</h1><small>${S()} active · ${R.sensors.length} channels</small></div><div class="row wrap">${S() || R.sensors.some((s) => s.status === "Manual") ? btn("stopall", "Stop all", "square") : ""}${go("sensors", "Add sensor", "plus")}</div></div>${R.lastError ? note(esc(R.lastError)) : ""}<div id="readings">${runningList()}<div class="grid2">${cards()}</div></div>
+ ${actions(btn("panel", "Check coverage", "activity") + btn("capabilities", "Device report", "file-text") + (R.sensors.length ? btn("forecast", "Record forecast", "clock") : ""))}
+ ${(R.forecasts || []).map((x, j) => item("outcome:" + j, "clock", x.name + " · " + x.estimate + " ± " + x.uncertainty + " " + x.unit, dateText(x.due) + " · " + (x.outcome ?? "Pending"))).join("")}
+ ${R.logs.length ? answer(R.logs.at(-1), R.logs.length - 1) : ""}<h2>Observation log</h2><div id="observations">${observationList()}</div></div>`;
+}
+function sensorMenu() {
+  need("sensors.local");
+  show(
+    "Add sensor",
+    intro(
+      "Capture starts only after approval. History stays in this browser. Stop all releases every active input.",
+    ) +
+      (S() || R.sensors.some((s) => s.status === "Manual")
+        ? btn("stopall", "Stop all", "square") + runningList()
+        : "") +
+      menu(
+        item("define:manual", "gauge", "External instrument", "Define a channel and enter a reading") +
+          item("pump", "activity", "Try the pump example", "Illustrative replay · no hardware"),
+      ) +
+      "<strong>This device</strong>" +
+      menu(
+        sources
+          .filter((s) => s.available && !active.has(s.name))
+          .map((s) => item("define:" + s.name, "radio", s.title, "API detected · hardware untested"))
+          .join(""),
+      ) +
+      intro(
+        "Unavailable here · " +
+          esc(
+            sources
+              .filter((s) => !s.available)
+              .map((s) => s.title)
+              .join(", "),
+          ) +
+          ". Enter a reading manually or use a supported browser.",
+      ),
+    "activity",
+  );
+}
+function define(name, idx) {
+  const old = R.sensors[idx],
+    manual = name === "manual",
+    label = manual ? "Inlet flow" : sources.find((x) => x.name === name).title;
+  show(
+    "Define input",
+    form(
+      "define",
+      `<input type="hidden" name="adapter" value="${esc(name)}"><input type="hidden" name="prior" value="${esc(old?.id || "")}">` +
+        textField("Quantity", "name", old?.name || label) +
+        '<div class="fields">' +
+        textField("Instrument", "instrument", old?.instrument || (manual ? "FS-01" : name)) +
+        textField("System instance", "system", old?.system || (manual ? "Pump P-04" : "This device")) +
+        textField("Physical site", "site", old?.site || (manual ? "Inlet pipe" : "Device housing")) +
+        textField("Method", "method", old?.method || (manual ? "Manual entry" : "Browser API")) +
+        (manual ? textField("Unit", "unit", old?.unit || "L/min") + sampleField() : "") +
+        field("Requested Hz", "request", 1, "number", 'step="any" min="0.001" max="100000" required') +
+        field("Clock tolerance · ms", "tolerance", 100, "number", 'min="0" max="60000" required') +
+        field("Valid for · minutes", "minutes", 60, "number", 'required min="1" max="525600"') +
+        select("Calibration", "calibration", ["Unknown", "Expired", "Reference supplied"]) +
+        "</div>" +
+        field("Independent reference and expiry", "reference") +
+        select(
+          "Retention",
+          "retain",
+          name === "location" ? ["Erase on stop"] : ["Private history", "Erase on stop"],
+        ) +
+        note(
+          "Mandatory channel · no sharing. Browser clock error unknown. Actual sample rates depend on hardware. Only scalar summaries are retained, up to 600 reports.",
+        ),
+      manual ? "Save reading" : "Start input",
+      "sensors",
+    ),
+    "activity",
+    true,
+  );
+}
+function addSample(s, value, at = Date.now(), extra = {}) {
+  assert(Number.isFinite(value) && Math.abs(value) <= 1e100, "Invalid reading");
+  s.samples.push({ at, value, sequence: s.count++, ...extra });
+  if (s.samples.length > 600) s.samples.shift();
+}
+function stopAll() {
+  for (const c of [...active.values()]) c.stop("Stopped");
+  if (R)
+    for (const s of R.sensors)
+      if (s.status === "Manual") {
+        s.status = "Stopped";
+        if (s.retain === "Erase on stop") s.samples = [];
+      }
+}
+function start(d) {
+  need("sensors.local");
+  assert(!document.hidden, "Show this tab first");
+  if (d.calibration === "Reference supplied") assert(d.reference.trim(), "Add a reference");
+  const room = R,
+    adapter = d.adapter,
+    manual = adapter === "manual",
+    source = sources.find((x) => x.name === adapter);
+  assert(manual || source?.available, "Unsupported sensor");
+  const prior = R.sensors.find((s) => s.id === d.prior);
+  if (prior) {
+    active.get(prior.adapter)?.stop();
+    prior.closed = Date.now();
+  }
+  assert(!active.has(adapter), "Already running");
+  const { sample, minutes, ...binding } = d;
+  const base = {
+    ...binding,
+    validFrom: Date.now(),
+    until: Date.now() + Number(minutes) * 60000,
+    session: random(16),
+    origin: manual ? "Reported" : "Measured",
+    request: Number(d.request),
+  };
+  dismiss();
+  if (manual) {
+    const s = { ...base, id: random(16), samples: [], count: 0, status: "Manual" };
+    addSample(s, Number(sample));
+    room.sensors.push(s);
+    return update();
+  }
+  room.lastError = "";
+  const clean = [],
+    tracks = new Map(),
+    session = base.session,
+    running = () => active.get(adapter) === c;
+  const cleanup = (fn) => (running() ? clean.push(fn) : fn());
+  const c = {
+    title: d.name,
+    session,
+    status: "Waiting for readings…",
+    running,
+    cleanup,
+    on(target, name, fn) {
+      if (!running()) return;
+      target.addEventListener(name, fn);
+      cleanup(() => target.removeEventListener(name, fn));
+    },
+    interval(fn, ms) {
+      const t = setInterval(fn, ms);
+      cleanup(() => clearInterval(t));
+    },
+    stop(reason = "Stopped") {
+      if (!running()) return;
+      active.delete(adapter);
+      for (const f of clean) {
+        try {
+          f();
+        } catch {}
+      }
+      for (const { s } of tracks.values()) {
+        s.status = reason;
+        if (s.retain === "Erase on stop") s.samples = [];
+      }
+      if (room === R) {
+        if (!tracks.size) room.lastError = d.name + " · " + reason;
+        update();
+        tell(d.name + " · " + reason);
+      }
+    },
+    fail(e) {
+      c.stop(
+        e?.name === "NotAllowedError"
+          ? "Permission denied"
+          : "Unavailable · " + (e?.message || "disconnected"),
+      );
+    },
+    emit(values) {
+      if (!running() || document.hidden) return;
+      for (const [key, value, unit] of values) {
+        if (
+          !Number.isFinite(value) ||
+          Math.abs(value) > 1e100 ||
+          typeof unit !== "string" ||
+          !unit ||
+          unit.length > 24
+        )
+          continue;
+        const channel = JSON.stringify([key, unit]);
+        if (!tracks.has(channel)) {
+          if (tracks.size >= 64) return c.stop("Channel limit reached");
+          const s = {
+            ...base,
+            id: random(16),
+            name: d.name + (key ? " · " + key : ""),
+            unit,
+            count: 0,
+            samples: [],
+          };
+          tracks.set(channel, {
+            s,
+            raw: 0,
+            from: performance.now(),
+            sum: 0,
+            min: Infinity,
+            max: -Infinity,
+            last: -Infinity,
+          });
+          room.sensors.push(s);
+        }
+        const t = tracks.get(channel),
+          stamp = performance.now();
+        t.raw++;
+        t.sum += value * value;
+        t.min = Math.min(t.min, value);
+        t.max = Math.max(t.max, value);
+        if (stamp - t.last < 1000) continue;
+        const ms = stamp - t.from;
+        addSample(t.s, value, Date.now(), {
+          samples: t.raw,
+          windowMs: ms,
+          rate: ms >= 1000 ? (t.raw * 1000) / ms : null,
+          rms: Math.sqrt(t.sum / t.raw),
+          min: t.min,
+          max: t.max,
+        });
+        Object.assign(t, { raw: 0, from: stamp, sum: 0, min: Infinity, max: -Infinity, last: stamp });
+        c.status = "Live";
+        schedule();
+      }
+    },
+  };
+  active.set(adapter, c);
+  const context = {
+    ...c,
+    status(msg) {
+      c.status = msg;
+    },
+  };
+  const timeout = setTimeout(() => {
+    if (!tracks.size) c.stop("Unavailable · no readings in 15 seconds");
+  }, 15000);
+  cleanup(() => clearTimeout(timeout));
+  c.interval(() => {
+    if (Date.now() > base.until) c.stop("Expired");
+    else if (tracks.size) {
+      c.status = "Live";
+      refreshReadings();
+    }
+  }, 1000);
+  view = "monitor";
+  drawer = "";
+  render();
+  Promise.resolve()
+    .then(() => running() && !document.hidden && source.start(context))
+    .catch(c.fail);
+}
+function refreshReadings() {
+  const lab = $("observations");
+  if (lab) lab.innerHTML = observationList();
+  const el = $("readings");
+  if (el) el.innerHTML = runningList() + '<div class="grid2">' + cards() + "</div>";
+  if ($("channelCards")) $("channelCards").innerHTML = cards();
+}
+function sensorDetails(j) {
+  const s = R.sensors[j],
+    x = latest(s);
+  show(
+    s.name,
+    kv(
+      info("Last reading", valueOf(s)) +
+        info("State", statusOf(s)) +
+        info("Source", s.origin + " · " + s.method) +
+        info("Instrument", s.instrument) +
+        info("System", s.system) +
+        info("Site", s.site) +
+        info("Binding", s.id) +
+        info("Session", s.session) +
+        info("Calibration", s.calibration) +
+        info("Reference", s.reference || "None") +
+        info("Valid until", s.until ? dateText(s.until) : "Replay only") +
+        info("Requested rate", s.request ? s.request + " Hz" : "Unknown") +
+        info("Last measured rate", x?.rate ? x.rate.toFixed(2) + " Hz" : "Unknown") +
+        info("Clock error", "Unknown") +
+        info("Stored reports", s.samples.length + " / " + s.count),
+    ) +
+      note(
+        "Reports use arrival time. Sampling gaps and clock uncertainty limit comparisons. No raw waveform reconstruction.",
+      ) +
+      actions(
+        (active.has(s.adapter)
+          ? btn("stop:" + s.adapter, "Stop")
+          : s.status === "Manual"
+            ? btn("end:" + j, "Stop") + btn("read:" + j, "Add reading")
+            : "") +
+          (s.adapter !== "replay" ? btn("rebind:" + j, "New binding") : "") +
+          btn("history:" + j, "History"),
+      ),
+    "activity",
+  );
+}
+function sampleTable(s) {
+  return (
+    "<table><caption>Stored reports · " +
+    esc(s.unit) +
+    "</caption><thead><tr><th>Sequence</th><th>Time</th><th>Value</th></tr></thead><tbody>" +
+    s.samples
+      .map(
+        (x) =>
+          "<tr><td>" +
+          x.sequence +
+          "</td><td>" +
+          esc(dateText(x.at)) +
+          "</td><td>" +
+          esc(x.value) +
+          "</td></tr>",
+      )
+      .join("") +
+    "</tbody></table>"
+  );
+}
+function coverage(room) {
+  const valid = room.fixedPanel
+    ? room.fixedPanel.channels.map((r) => room.sensors.find((s) => s.id === r.id) || r)
+    : room.sensors.filter((s) => !s.closed);
+  const times = valid.map((s) => s.samples?.at(-1)?.at).filter(Number.isFinite),
+    end = Math.max(...times);
+  const missing = valid.filter(
+    (s) =>
+      s.closed ||
+      !s.samples?.length ||
+      s.until < Date.now() ||
+      statusOf(s) === "Stale" ||
+      s.calibration === "Expired" ||
+      end - latest(s)?.at > Number(s.tolerance || 0),
+  );
+  return {
+    status: missing.length || !valid.length ? room.fixedPanel?.policy || "quarantine" : "Complete",
+    clock: "Unverified",
+    frozen: !!room.fixedPanel,
+    roster: valid.map((s) => s.name + " · " + s.id),
+    missing: missing.map((s) => s.name),
+    count: valid.length,
+  };
+}
+
+function inspector() {
+  return `<aside class="right col" aria-label="Chat context"><div class="bar">Chat context ${ib("right", "panel-right", "Close context")}</div><div class="scroll">${
+    section(
+      "outputs",
+      "Outputs",
+      R.outputs.length,
+      "output",
+      listing(R.outputs, "saved") ||
+        (R.logs.length
+          ? btn("output", "Save last answer", "file-down", "sub muted action quiet")
+          : '<div class="emptyOutput">Save an answer here as a report.</div>'),
+    ) +
+    section("sources", "Sources", R.files.length, "attach", listing(R.files, "file")) +
+    section(
+      "sensors",
+      "Sensors",
+      R.sensors.length,
+      "sensors",
+      '<div id="channelCards">' +
+        cards() +
+        "</div>" +
+        (R.sensors.length ? "" : btn("sensors", "Add sensor", "plus", "sub muted action quiet")),
+    ) +
+    section(
+      "agents",
+      "Subagents",
+      R.agents.length,
+      "agents",
+      R.agents.map((a, j) => item("agent:" + j, "bot", a.task, a.status, "lav")).join(""),
+    )
+  }</div><div class="rightFoot">${btn("scope", esc(R.scope), "lock") + btn("about", "Help", "info")}</div></aside>`;
+}
+const fmt = (n) => Number(n.toPrecision(7));
+function snapshot(room, question) {
+  const refs = [],
+    terms = question.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [];
+  const inputs = room.sensors.filter((s) => !s.closed && latest(s));
+  const matching = inputs.filter((s) => terms.some((w) => s.name.toLowerCase().includes(w)));
+  for (const s of matching.length ? matching : inputs) {
+    if (s.retain === "Erase on stop") continue;
+    const first = s.samples[0],
+      last = latest(s);
+    refs.push({
+      name: s.name,
+      kind: s.origin,
+      quote: valueOf(s) + " · " + statusOf(s) + (s.until < Date.now() ? " · expired" : ""),
+      at: last.at,
+      trend: s.samples.map((x) => x.value),
+      unit: s.unit,
+      change:
+        first === last
+          ? ""
+          : fmt(last.value - first.value) + " " + s.unit + " across " + s.samples.length + " reports",
+      binding: s.id,
+      session: s.session,
+      first,
+      last,
+      instrument: s.instrument,
+      site: s.site,
+      system: s.system,
+      calibration: s.calibration,
+    });
+  }
+  for (const f of room.files) {
+    if (refs.some((r) => r.digest === f.digest) || !f.text) continue;
+    const lines = f.text.split("\n");
+    let index = 0,
+      score = -1;
+    lines.forEach((line, j) => {
+      const n = terms.filter((w) => line.toLowerCase().includes(w)).length;
+      if (n > score) {
+        score = n;
+        index = j;
+      }
+    });
+    refs.push({
+      kind: "Reported",
+      name: f.name,
+      digest: f.digest,
+      line: index + 1,
+      quote: lines[index].slice(0, 360),
+    });
+  }
+  return structuredClone(refs);
+}
+function evidence(refs) {
+  const parts = refs.map((r, index) => ({
+    kind: r.kind,
+    text:
+      r.name +
+      " · " +
+      r.quote +
+      (r.change ? "\nCalculated change · " + r.change : "") +
+      (r.calibration ? " · calibration " + r.calibration.toLowerCase() : ""),
+    index,
+  }));
+  if (refs.some((r) => r.change))
+    parts.push({
+      kind: "Interpretation",
+      text: "The readings changed over this interval. Timing, sensor drift and changing conditions could each affect the result. Check an independent reference at the same site before assigning a cause.",
+      index: refs.findIndex((r) => r.change),
+    });
+  if (!parts.length && R.mode === "Evidence")
+    parts.push({
+      kind: "Evidence",
+      text: "I have no readings or readable sources in this chat yet. Attach a text file, enter a measurement, or try the pump example. For open-ended questions, choose a local model.",
+    });
+  return parts;
+}
+const report = (l) =>
+  l.question +
+  "\n\n" +
+  l.parts
+    .map((x) => x.kind + " · " + x.text + (x.index != null ? " [" + (x.index + 1) + "]" : ""))
+    .join("\n\n") +
+  "\n\n" +
+  dateText(l.at) +
+  " · " +
+  l.scope +
+  "\n" +
+  JSON.stringify(l.refs, null, 2);
+function answer(l, j) {
+  return (
+    message(l.question) +
+    `<article class="reply">${assistant(l.scope)}${l.refs.find((x) => x.trend?.length > 2) ? plot(l.refs.find((x) => x.trend?.length > 2)) : ""}${l.parts.map((x) => "<p><b>" + esc(x.kind) + "</b> · " + esc(x.text) + (x.index != null ? btn("ref:" + j + ":" + x.index, x.index + 1, "", "ref", 'aria-label="Source ' + (x.index + 1) + '"') : "") + "</p>").join("")}
+ <div class="row answerActions wrap">${ib("copy:" + j, "copy", "Copy answer") + ib("output:" + j, "file-down", "Save as output") + ib("again:" + j, "refresh-cw", "Reevaluate with current sources") + btn("refs:" + j, "Sources · " + l.refs.length, "book-open", "sourceBtn")}</div></article>`
+  );
+}
+function chat() {
+  return `<div class="reading history ${R.logs.length ? "" : "welcome"}">${
+    R.logs.length
+      ? R.logs.map(answer).join("")
+      : `<div class="empty stack">${brand(54)}<h1>What would you like to explore?</h1><p class="muted">Ask about your files or take a reading on this device.</p>
+ <div class="row wrap">${btn("focus", "Ask a question", "message-square") + btn("attach", "Add a document", "file-text") + btn("pump", "Try the pump example", "activity")}</div>
+ ${profile ? "" : btn("owner", vault ? "Unlock my SIRI ID" : "Create or restore a SIRI ID", "shield-check", "mint sub secure")}</div>`
+  }</div>`;
+}
+const shortcuts = [
+  "/help",
+  "/sensors",
+  "/stop",
+  "/sources",
+  "/outputs",
+  "/agents",
+  "/id",
+  "/credits",
+  "/market",
+  "/new",
+  "/monitor",
+  "/chat",
+  "/lock",
+];
+function terminal() {
+  return `<div class="cli"><h2 class="mint">SIRI / ${esc(R.name)}</h2><p class="muted">Local workspace commands · type a question or choose a command</p><div class="row wrap">${shortcuts.map((c) => btn("shortcut:" + c, c, "", "kbd")).join("")}</div><div class="rule"></div>${R.logs.map((l) => '<b class="mint">› ' + esc(l.question) + "</b><pre>" + l.parts.map((x) => esc(x.text)).join("\n") + "</pre>").join("")}</div>`;
+}
+function render(bottom = false) {
+  const draftFocus = document.activeElement === $("prompt"),
+    start = $("prompt")?.selectionStart,
+    end = $("prompt")?.selectionEnd,
+    scroll = $("feed")?.scrollTop || 0;
+  const app = $("app");
+  app.className = [leftOff ? "noLeft" : "", rightOff ? "noRight" : "", drawer].join(" ");
+  app.innerHTML = `${sidebar()}<main class="col">${header()}<div id="feed" class="scroll" aria-live="${view === "monitor" ? "off" : "polite"}">${view === "cli" ? terminal() : view === "monitor" ? monitor() : chat()}</div>${dock()}</main>${inspector()}<button class="veil" data-do="closeDrawer" tabindex="-1" aria-label="Dismiss panel"></button>`;
+  if (drawer) {
+    q("main").inert = true;
+    q(drawer === "openL" ? ".right" : ".left").inert = true;
+    q((drawer === "openL" ? ".left" : ".right") + " button").focus();
+  } else if (draftFocus) {
+    $("prompt").focus();
+    $("prompt").setSelectionRange(start, end);
+  }
+  if (currentTask) q(".send").outerHTML = ib("cancel", "square", "Stop response");
+  $("feed").scrollTop = bottom ? $("feed").scrollHeight : scroll;
+  resizeInput();
+  app.ariaBusy = "false";
+}
+function resizeInput() {
+  const el = $("prompt");
+  if (el) {
+    el.style.height = "auto";
+    el.style.height = Math.min(144, el.scrollHeight) + "px";
+  }
+}
+function update(bottom = false) {
+  render(bottom);
+  save().catch(error);
+}
+function cancelTask() {
+  currentTask?.abort();
+  currentTask = null;
+}
+async function ask(prompt) {
+  need("workspace.write");
+  assert(!currentTask, "Wait for the current response or stop it");
+  if (prompt.startsWith("/")) {
+    const cmd = prompt.split(" ")[0].slice(1);
+    R.draft = "";
+    update();
+    if (cmd === "sensors") {
+      const text =
+        R.sensors.map((s) => s.name + " · " + valueOf(s) + " · " + statusOf(s)).join("\n") ||
+        "No channels";
+      R.logs.push({
+        question: prompt,
+        parts: [{ kind: "Channels", text }],
+        scope: R.scope,
+        refs: snapshot(R, ""),
+        at: Date.now(),
+      });
+      return update(true);
+    }
+    const target = {
+      help: "about",
+      stop: "stopall",
+      sources: "files",
+      outputs: "files",
+      agents: "agents",
+      id: "owner",
+      credits: "credits",
+      market: "market",
+      new: "new",
+      monitor: "view:monitor",
+      chat: "view:chat",
+      lock: "lock",
+    }[cmd];
+    assert(typeof target === "string", "Unknown command · /help");
+    return act(target);
+  }
+  if (!prompt && !R.pending.length) return;
+  R.files.push(...R.pending.filter((f) => !R.files.some((x) => x.digest === f.digest)));
+  R.pending = [];
+  const question = prompt || "Review the attached files",
+    refs = snapshot(R, question);
+  const l = { question, refs, scope: R.scope, at: Date.now(), parts: evidence(refs) };
+  if (R.name === "New chat") R.name = question.slice(0, 44);
+  R.logs.push(l);
+  R.draft = "";
+  update(true);
+  if (R.mode === "Device") {
+    const controller = new AbortController();
+    currentTask = controller;
+    render(true);
+    try {
+      const text = await deviceAnswer(l, controller.signal);
+      l.parts.push({ kind: "Interpretation", text });
+    } catch (e) {
+      l.parts.push({ kind: "Device", text: e.message });
+    } finally {
+      if (controller === currentTask) {
+        currentTask = null;
+        update(true);
+      }
+    }
+    return;
+  }
+  if (R.mode !== "Node") return;
+  assert(node && profile, "Local node access required");
+  need("inputs.send");
+  const controller = new AbortController();
+  currentTask = controller;
+  render(true);
+  try {
+    const res = await fetch("/api/live/" + R.id + "/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind: "question",
+        source: "workspace",
+        session: random(12),
+        sequence: 0,
+        text: question,
+      }),
+      signal: controller.signal,
+    });
+    assert(res.ok, res.status === 503 ? "No local model is running" : "Node unavailable or busy");
+    const events = (await res.text())
+      .trim()
+      .split("\n")
+      .map((x) => JSON.parse(x));
+    assert(events.at(-1).type === "done", "Generation interrupted");
+    l.parts.push({
+      kind: events[0].simulated ? "Simulation" : "Interpretation",
+      text:
+        events[0].model +
+        " · " +
+        events
+          .filter((x) => x.type === "delta")
+          .map((x) => x.text)
+          .join(""),
+    });
+  } catch (e) {
+    l.parts.push({
+      kind: "Node",
+      text: controller.signal.aborted ? "Stopped locally. The node may finish processing." : e.message,
+    });
+  } finally {
+    if (controller === currentTask) {
+      currentTask = null;
+      update(true);
+    }
+  }
+}
+async function attach(files) {
+  need("workspace.write");
+  const room = R;
+  assert(files.length + room.pending.length <= 8, "Attach up to eight files at once");
+  const added = [];
+  for (const f of files) {
+    assert(f.size <= 2097152, "Each attachment must be under 2 MiB");
+    const bytes = await f.arrayBuffer(),
+      digest = await signer.digest(bytes);
+    if ([...room.pending, ...added].some((x) => x.digest === digest)) continue;
+    let text = "",
+      status = "Unsupported format · metadata only";
+    if (/\.(txt|csv|md|json|log)$/i.test(f.name)) {
+      text = new TextDecoder().decode(bytes.slice(0, 24576));
+      status = f.size > 24576 ? "First 24 KiB" : "Complete text";
+    }
+    added.push({ name: f.name, text, status, digest, at: Date.now() });
+  }
+  assert(room === R, "Chat changed");
+  room.pending.push(...added);
+  update();
+  tell(added.map((x) => x.status).join(" · "));
+}
+function runAgent(task) {
+  need("workspace.write");
+  const room = R,
+    refs = snapshot(room, ""),
+    panel = coverage(room);
+  const a = {
+    task,
+    status: "Running",
+    refs,
+    scope: "This browser · read only",
+    budget: "One pass · no network",
+    started: Date.now(),
+  };
+  room.agents.push(a);
+  dismiss();
+  update();
+  setTimeout(() => {
+    if (!rooms.includes(room) || a.status !== "Running") return;
+    try {
+      a.result =
+        task === "Check coverage"
+          ? panel
+          : refs.map((r) => ({
+              name: r.name,
+              origin: r.digest || r.binding,
+              quality: r.calibration || "Unverified document",
+            }));
+      a.status = refs.length ? "Complete" : "Inconclusive";
+      a.reason = refs.length ? "" : "No evidence in this chat";
+    } catch {
+      a.status = "Failed";
+    }
+    a.elapsed = Date.now() - a.started;
+    update();
+  }, 450);
+}
+function switchRoom(room) {
+  clearTimeout(timer);
+  $("notice").textContent = "";
+  stopAll();
+  cancelTask();
+  R = room;
+  R.mode = "Evidence";
+  R.scope = "This browser";
+  view = "chat";
+  drawer = "";
+  dismiss();
+  update(true);
+}
+function pump() {
+  need("workspace.write");
+  const r = seedRoom();
+  r.name = "Pump P-04 · Example";
+  for (const [name, unit, values] of [
+    ["Outlet pressure", "psi", [42, 41.9, 41.5, 39.2, 37.5, 35.5, 33.6, 32.9, 31]],
+    ["Vibration", "mm/s", [1, 1.02, 1.01, 1.02, 1.05, 1.06, 1.08, 1.09, 1.1]],
+  ]) {
+    const s = {
+      name,
+      unit,
+      adapter: "replay",
+      origin: "Example replay",
+      session: random(16),
+      id: random(16),
+      system: "Pump P-04",
+      instrument: "Illustration",
+      site: "Example bench",
+      method: "Replay",
+      status: "Stopped",
+      samples: [],
+      calibration: "Unknown",
+      count: 0,
+    };
+    values.forEach((x, j) => addSample(s, x, Date.now() - (8 - j) * 60000));
+    r.sensors.push(s);
+  }
+  rooms.unshift(r);
+  switchRoom(r);
+  return ask("What changed over these eight minutes?");
+}
+
+const dump = (v) =>
+  '<pre class="dump">' + esc(typeof v === "string" ? v : JSON.stringify(v, null, 2)) + "</pre>";
+const get = async (path) => {
+  assert(node, "Open your installed node to continue");
+  const r = await fetch("/api/" + path, { cache: "no-store", redirect: "error" });
+  assert(r.ok, "Node unavailable");
+  return r.json();
+};
+const details = (v) => show("Evidence record", dump(v), "file-text", true);
+const liveLink = () => '<a href="' + (node ? "/live" : "./live/") + '">Open Live observations</a>';
+async function act(action) {
+  const [op, id, k] = action.split(":"),
+    r = rooms.find((x) => x.id === id),
+    s = R.sensors[id],
+    l = R.logs[id];
+  switch (op) {
+    case "left":
+    case "right":
+    case "closeDrawer": {
+      const left = op === "left",
+        prev = drawer;
+      if (op === "closeDrawer" || drawer) drawer = "";
+      else if (innerWidth <= (left ? 870 : 1100)) drawer = left ? "openL" : "openR";
+      else if (left) leftOff = !leftOff;
+      else rightOff = !rightOff;
+      render();
+      if (prev) q(prev === "openL" ? ".showNav" : ".showInfo").focus();
+      return;
+    }
+    case "theme":
+      localStorage.setItem("siri-theme", document.body.classList.toggle("light") ? "light" : "dark");
+      return render();
+    case "dismiss":
+      return dismiss();
+    case "view":
+      view = id;
+      drawer = "";
+      dismiss();
+      render(true);
+      q(".tabs .active").focus();
+      return;
+    case "fold":
+      if (folded.has(id)) folded.delete(id);
+      else folded.add(id);
+      render();
+      q('[data-do="fold:' + id + '"]').focus();
+      return;
+    case "focus":
+      dismiss();
+      $("prompt").focus();
+      return;
+    case "new":
+      need("workspace.write");
+      rooms.unshift(seedRoom());
+      switchRoom(rooms[0]);
+      return $("prompt").focus();
+    case "chat":
+      return switchRoom(r);
+    case "opts":
+      return show(
+        "Chat options",
+        form(
+          "rename",
+          textField("Chat name", "title", r.name) +
+            '<input type="hidden" name="rid" value="' +
+            r.id +
+            '">',
+          "Rename",
+        ) +
+          menu(
+            item("pin:" + id, "pin", r.pinned ? "Unpin" : "Pin chat") +
+              item(
+                "export:" + id,
+                "download",
+                "Export private chat",
+                "Includes sources, notes and measurements",
+              ) +
+              item("delete:" + id, "trash-2", "Remove chat"),
+          ),
+        "message-square",
+      );
+    case "pin":
+      need("workspace.write");
+      r.pinned = !r.pinned;
+      dismiss();
+      return update();
+    case "delete":
+      return show(
+        "Remove this chat?",
+        note("This permanently removes " + esc(r.name) + " and its private context from this device.") +
+          actions(btn("dismiss", "Cancel") + go("removeChat:" + id, "Remove")),
+      );
+    case "removeChat":
+      need("workspace.write");
+      if (r === R) stopAll();
+      rooms = rooms.filter((x) => x !== r);
+      if (!rooms.length) rooms.push(seedRoom());
+      return switchRoom(r === R ? rooms[0] : R);
+    case "export":
+      need("workspace.write");
+      assert(
+        !r.sensors.some((s) => s.retain === "Erase on stop" && s.samples.length),
+        "Stop transient inputs first",
+      );
+      return download("siri-" + r.id + ".json", r);
+    case "search":
+      show(
+        "Search chats",
+        field("Name, question or source", "query", "", "search", "autofocus") +
+          '<div id="matches"></div>',
+        "search",
+      );
+      return search("");
+    case "pump":
+      return pump();
+    case "shortcut":
+      if (R.draft.trim())
+        return act(
+          {
+            sensors: "sensors",
+            stop: "stopall",
+            sources: "files",
+            outputs: "files",
+            agents: "agents",
+            id: "owner",
+            credits: "credits",
+            market: "market",
+            new: "new",
+            monitor: "view:monitor",
+            chat: "view:chat",
+            lock: "lock",
+          }[id.slice(1)] || "about",
+        );
+      return ask(id);
+    case "cancel":
+      cancelTask();
+      return render();
+    case "plus":
+      return show(
+        "Add to this chat",
+        menu(
+          item("attach", "paperclip", "Attach files", "Text, Markdown, CSV, JSON · up to eight") +
+            item("sensors", "activity", "Add sensor") +
+            item("agents", "bot", "Run a check"),
+        ),
+        "plus",
+      );
+    case "attach":
+      need("workspace.write");
+      dismiss();
+      $("upload").click();
+      return;
+    case "remove":
+      R.pending.splice(Number(id), 1);
+      return update();
+    case "files":
+      return show(
+        "Library",
+        rooms
+          .map((r) =>
+            r.files.length || r.outputs.length
+              ? box(
+                  item(
+                    "chat:" + r.id,
+                    "message-square",
+                    r.name,
+                    r.files.length + " sources · " + r.outputs.length + " outputs",
+                  ) + (R === r ? listing(r.files, "file") + listing(r.outputs, "output") : ""),
+                )
+              : "",
+          )
+          .join("") || intro("Attach files in a chat and save answers here."),
+        "folder",
+      );
+    case "file":
+      return details(R.files[id]);
+    case "refs":
+      return show(
+        "Sources for this answer",
+        intro(dateText(l.at)) +
+          menu(
+            l.refs
+              .map((x, n) => item("ref:" + id + ":" + n, "book-open", n + 1 + " · " + x.name, x.quote))
+              .join("") || intro("No attached evidence."),
+          ),
+        "book-open",
+      );
+    case "ref":
+      return details(l.refs[k]);
+    case "again":
+      dismiss();
+      return ask(l.question);
+    case "copy":
+      await navigator.clipboard.writeText(report(l));
+      return tell("Answer and references copied");
+    case "output":
+      if (id === undefined) {
+        if (!R.logs.length) return tell("Send a question before saving an output");
+        return act("output:" + (R.logs.length - 1));
+      }
+      // Output files and answer indices occupy different namespaces.
+      if (action.startsWith("output:") && l) {
+        need("workspace.write");
+        const name = "Report " + (R.outputs.length + 1) + ".md";
+        R.outputs.push({ name, text: report(l) });
+        update();
+        return act("saved:" + (R.outputs.length - 1));
+      }
+      return;
+    case "saved":
+      return show(
+        R.outputs[id].name,
+        dump(R.outputs[id].text) + go("download:" + id, "Download", "download"),
+        "file-down",
+        true,
+      );
+    case "download":
+      return download(R.outputs[id].name, R.outputs[id].text, "text/markdown");
+    case "agents":
+      return show(
+        "Run a local check",
+        intro(
+          "Read only · one pass over the evidence in this chat. No payments, permissions or network access.",
+        ) +
+          menu(
+            item(
+              "run:Check coverage",
+              "activity",
+              "Check coverage",
+              "Missing channels, freshness and alignment",
+            ) +
+              item(
+                "run:Trace sources",
+                "book-open",
+                "Trace sources",
+                "Identify shared references and calibration status",
+              ),
+          ),
+        "bot",
+      );
+    case "run":
+      return runAgent(id);
+    case "agent": {
+      const a = R.agents[id];
+      return show(
+        a.task,
+        dump(a) +
+          (a.status === "Running"
+            ? btn("cancelAgent:" + id, "Cancel")
+            : btn("run:" + a.task, "Run again")),
+        "bot",
+      );
+    }
+    case "cancelAgent":
+      R.agents[id].status = "Canceled";
+      dismiss();
+      return update();
+    case "capabilities":
+    case "saveCapabilities": {
+      const report = {
+        at: Date.now(),
+        browser: navigator.userAgent,
+        context: window.isSecureContext ? "Secure" : "Limited",
+        available: sources.map((s) => ({ name: s.name, api: !!s.available })),
+        lastError: R.lastError || null,
+        measurements: R.sensors
+          .filter((s) => s.adapter !== "replay" && s.retain === "Private history")
+          .map((s) => ({
+            adapter: s.adapter,
+            requestedHz: s.request,
+            observedHz: latest(s)?.rate ?? null,
+            windowMs: latest(s)?.windowMs ?? null,
+            requestedToleranceMs: Number(s.tolerance),
+            clockErrorMs: null,
+            unit: s.unit,
+            calibration: s.calibration,
+            state: statusOf(s),
+            reports: s.count,
+            observedReportHz:
+              s.samples.length >= 2
+                ? ((s.samples.length - 1) * 1000) / Math.max(1, latest(s).at - s.samples[0].at)
+                : null,
+            missingSamples: null,
+          })),
+      };
+      if (op === "saveCapabilities") return download("siri-capabilities.json", report);
+      return show(
+        "Device report",
+        note(
+          "An available API does not confirm hardware. Unknown timing, missing samples and calibration require independent testing.",
+        ) +
+          dump(report) +
+          btn("saveCapabilities", "Download report", "download"),
+      );
+    }
+    case "sensors":
+      return sensorMenu();
+    case "define":
+      return define(id);
+    case "rebind":
+      return define(s.adapter, id);
+    case "sensor":
+      return sensorDetails(id);
+    case "end":
+      s.status = "Stopped";
+      if (s.retain === "Erase on stop") s.samples = [];
+      dismiss();
+      return update();
+    case "read":
+      need("sensors.local");
+      return show(
+        s.name,
+        form(
+          "reading",
+          sampleField() + '<input type="hidden" name="idx" value="' + id + '">',
+          "Record",
+        ),
+      );
+    case "history":
+      return show(
+        "Observation history",
+        sampleTable(s) + dump(s) + btn("sync:" + id, "Register binding & readings on node", "upload"),
+        "activity",
+        true,
+      );
+    case "sync":
+      return syncInput(s);
+    case "stop":
+      active.get(id)?.stop();
+      dismiss();
+      return;
+    case "stopall":
+      stopAll();
+      for (const s of R.sensors)
+        if (s.status === "Manual") {
+          s.status = "Stopped";
+          if (s.retain === "Erase on stop") s.samples = [];
+        }
+      dismiss();
+      return update();
+    case "panel":
+      return show(
+        "Channel coverage",
+        intro(
+          "All declared channels count, even when a reading contributes no predictive information. Clock uncertainty is unverified.",
+        ) +
+          dump(coverage(R)) +
+          (R.fixedPanel
+            ? actions(
+                btn("archivePanel", "End study") +
+                  (session && allowed("inputs.send")
+                    ? btn("submitPanel", "Review submission", "upload")
+                    : ""),
+              )
+            : form(
+                "freezePanel",
+                select("Missing reading policy", "policy", ["quarantine", "stop"]),
+                "Freeze this roster",
+              )),
+        "activity",
+      );
+    case "archivePanel":
+      (R.archivedPanels ??= []).push({ ...R.fixedPanel, final: coverage(R), end: Date.now() });
+      delete R.fixedPanel;
+      dismiss();
+      return update();
+    case "submitPanel":
+      return show(
+        "Review submission",
+        note(
+          "Register all retained readings for the frozen channels on this local node. Historical reports will be retained there. No external sharing or training.",
+        ) +
+          dump(R.fixedPanel) +
+          form("sendPanel", pw(), "Register and check"),
+      );
+
+    case "forecast":
+      assert(!R.sensors.some((s) => s.retain === "Erase on stop"), "Forecasts need retained evidence");
+      return show(
+        "Record a forecast",
+        form(
+          "forecast",
+          select(
+            "Channel",
+            "channel",
+            R.sensors.map((s, j) => j + " · " + s.name),
+          ) +
+            field("Estimate", "estimate", "", "number", 'step="any" required') +
+            field("Uncertainty ±", "uncertainty", "", "number", 'min="0" step="any" required') +
+            field("Horizon in minutes", "horizon", 60, "number", 'min="1" required'),
+          "Commit locally",
+        ),
+      );
+    case "outcome": {
+      const x = R.forecasts[id];
+      return show(
+        x.name,
+        dump(x) +
+          (x.due <= Date.now() && x.outcome === undefined
+            ? form(
+                "reveal",
+                sampleField() + '<input type="hidden" name="idx" value="' + id + '">',
+                "Record outcome",
+              )
+            : ""),
+      );
+    }
+    case "about":
+    case "scope":
+      return show(
+        "Privacy & help",
+        intro(
+          "Guest data stays in this browser. Encrypted profiles lock after five minutes idle or when the node session expires. Capture stops on hide, lock and chat change. Downloaded reports are readable files.",
+        ) +
+          kv(
+            info("Execution", R.scope) +
+              info("Model", R.mode) +
+              info("Sharing", "Off") +
+              info("Checkout", "Disabled") +
+              info("Node", node ? ledger : "Standalone"),
+          ) +
+          dump(shortcuts.join(" ")) +
+          liveLink() +
+          '<a href="./classic.html">Classic tools</a>',
+        "info",
+      );
+    case "voice":
+      return show(
+        "Voice & camera",
+        intro(
+          "For speech recognition and camera analysis, open Live observations. This chat can retain sound levels and brightness without recording media.",
+        ) +
+          btn("sensors", "Choose an input", "activity") +
+          liveLink(),
+        "mic",
+      );
+    case "pack":
+      return show(
+        "Import a local model",
+        intro(
+          'Select the runtime and language files listed in the bundled <a href="./live/assets.json" target="_blank" rel="noopener">checksum manifest</a>. Files stay on this device.',
+        ) +
+          form(
+            "pack",
+            field("Model files", "modelPack", "", "file", "multiple required"),
+            "Check files & install",
+          ),
+      );
+    case "models": {
+      const status = node ? await get("ask/status") : null;
+      const device = (await languageFiles())
+        ? item(
+            "mode:Device",
+            "bot",
+            "Installed language model",
+            "Question and excerpts stay on this device",
+            "mint",
+            tick(R.mode === "Device"),
+          )
+        : node
+          ? ""
+          : item("pack", "download", "Import local pack", "Select verified model files from storage");
+      return show(
+        "Choose how to answer",
+        menu(
+          device +
+            item(
+              "mode:Evidence",
+              "book-open",
+              "Local evidence",
+              "Readings, calculations and file excerpts",
+              "mint",
+              tick(R.mode === "Evidence"),
+            ) +
+            (status?.workspace_stream && !status.is_simulated
+              ? item(
+                  "mode:Node",
+                  "bot",
+                  status.active_model_label,
+                  "Send questions only to this node. The node keeps a journal.",
+                  "lav",
+                  tick(R.mode === "Node"),
+                )
+              : intro("No active node model. Use Live observations for installed model packs.")),
+        ) + liveLink(),
+        "bot",
+      );
+    }
+    case "mode":
+      if (id === "Node") {
+        assert(profile && session, "Unlock a local identity first");
+        need("inputs.send");
+      }
+      R.mode = id;
+      R.scope = id === "Node" ? "Local node" : "This browser";
+      dismiss();
+      return update();
+    case "devices": {
+      const access = profile && session && allowed("resources.offer");
+      const owned = access ? (await call("resources")).devices : [];
+      return show(
+        "Devices & compute",
+        kv(
+          info("Device", displayName()) +
+            info("Background capture", "Off") +
+            info("Contribution controls", access ? "Authorized" : "Off"),
+        ) +
+          menu(
+            item("owner", "shield-check", "Manage device access") +
+              item("models", "bot", "Model availability") +
+              item("jobs", "activity", "My jobs", "Signed status requests"),
+          ) +
+          (!access
+            ? note(
+                "Enable contribution controls under Devices & permissions to manage enrolled computers. This never shares your chats or starts a job.",
+              )
+            : owned.length
+              ? owned
+                  .map((x) =>
+                    box(
+                      "<strong>" +
+                        esc(x.id) +
+                        "</strong>" +
+                        kv(
+                          info("State", x.status) +
+                            info("Offering capacity", x.available ? "Yes" : "No") +
+                            info("Memory", x.memory + " GB") +
+                            info("Concurrent jobs", x.concurrency) +
+                            info("Verification", x.verification ? "Yes" : "No") +
+                            info("Last update", x.last_seen),
+                        ) +
+                        (x.status !== "withdrawn"
+                          ? btn("capacity:" + encodeURIComponent(x.id), "Manage limits", "settings-2")
+                          : ""),
+                    ),
+                  )
+                  .join("")
+              : intro("No computers enrolled under this exact owner fingerprint.")),
+        "network",
+      );
+    }
+    case "capacity": {
+      const device = (await call("resources")).devices.find((x) => x.id === decodeURIComponent(id));
+      assert(device);
+      const proof =
+        '<input type="hidden" name="id" value="' +
+        esc(device.id) +
+        '"><input type="hidden" name="revision" value="' +
+        device.revision +
+        '">';
+      return show(
+        "Contribution limits",
+        kv(
+          info("Computer", device.id) +
+            info("Allowed work", device.workloads.join(", ")) +
+            info("Allowed data", device.data.join(", ")),
+        ) +
+          form(
+            "limits",
+            proof +
+              field(
+                "Memory limit · GB",
+                "memory",
+                device.memory,
+                "number",
+                'step="any" min="0.01" max="' + esc(device.maximum) + '" required',
+              ) +
+              field(
+                "Concurrent units",
+                "concurrency",
+                device.concurrency,
+                "number",
+                'min="0" max="1024" required',
+              ) +
+              check("Offer capacity for new jobs", "available", device.available) +
+              check("Allow verification tasks", "verification", device.verification) +
+              note(
+                "Disabling availability blocks new jobs. Withdraw to requeue active leases and require re-enrollment.",
+              ) +
+              pw(),
+            "Apply limits",
+            "devices",
+          ) +
+          btn("withdrawDevice:" + id, "Withdraw computer"),
+        "network",
+      );
+    }
+    case "withdrawDevice":
+      return show(
+        "Withdraw computer",
+        form(
+          "withdrawDevice",
+          textField("Type the computer ID to confirm", "device") +
+            '<input type="hidden" name="expectedDevice" value="' +
+            esc(decodeURIComponent(id)) +
+            '">' +
+            note(
+              "Active leases will be requeued. Re-enrollment is required before offering capacity again.",
+            ) +
+            pw(),
+          "Withdraw now",
+          "devices",
+        ),
+      );
+    case "jobs":
+      return details(await call("jobs"));
+    case "improve": {
+      const baseline = node ? await get("release/baseline") : null;
+      const decisions = node ? await get("research/decisions?limit=5") : null;
+      return show(
+        "Self-improvement",
+        note(
+          "Learning from this chat is off. The node retains its accepted baseline until a candidate passes release checks.",
+        ) +
+          (baseline
+            ? kv(
+                info("Current baseline", baseline.current_version || "None accepted") +
+                  info("Promotions", baseline.promotion_count) +
+                  info("Recent decisions", decisions.decision_count),
+              ) + dump(decisions.decisions)
+            : intro("Open a local node to inspect release evidence.")),
+        "brain-circuit",
+        true,
+      );
+    }
+    case "admin":
+      return show(
+        "Administration",
+        menu(
+          item("owner", "shield-check", "My SIRI ID") +
+            item("devices", "network", "Devices & compute") +
+            item("theme", "sun", "Switch appearance") +
+            item("about", "info", "Storage, privacy & keyboard shortcuts"),
+        ),
+        "settings-2",
+      );
+    default:
+      if (
+        [
+          "credits",
+          "feed",
+          "syncFeed",
+          "signedExport",
+          "filter",
+          "previous",
+          "decline",
+          "market",
+          "listing",
+          "orders",
+          "draft",
+          "orderDraft",
+          "checkDraft",
+          "discardDraft",
+          "statement",
+          "csv",
+          "next",
+          "review",
+          "edit",
+          "publish",
+          "offer",
+          "counter",
+          "agree",
+          "receipt",
+          "withdraw",
+          "dispute",
+          "delivery",
+          "refresh",
+        ].includes(op)
+      )
+        return trade(op, id);
+      return identityAction(op, id);
+  }
+}
+function search(text) {
+  $("matches").innerHTML =
+    rooms
+      .filter((r) =>
+        [r.name, ...r.logs.map((x) => x.question), ...r.files.map((x) => x.name)]
+          .join(" ")
+          .toLowerCase()
+          .includes(text.toLowerCase()),
+      )
+      .map((r) => item("chat:" + r.id, "message-square", r.name, r.logs.length + " questions"))
+      .join("") || intro("No matching chats.");
+}
+async function submit(f) {
+  const id = f.id,
+    d = Object.fromEntries(new FormData(f)),
+    s = R.sensors[d.idx];
+  switch (id) {
+    case "pack":
+      assert(await languageFiles([...$("modelPack").files]), "Offline cache not ready");
+      return act("models");
+    case "limits":
+    case "withdrawDevice": {
+      await reauth(d.secret);
+      if (id === "limits")
+        await call("limits", {
+          id: d.id,
+          revision: d.revision,
+          available: !!d.available,
+          memory: d.memory,
+          concurrency: Number(d.concurrency),
+          verification: !!d.verification,
+        });
+      else {
+        assert(d.device === d.expectedDevice, "The device ID must match");
+        const device = (await call("resources")).devices.find((x) => x.id === d.device);
+        assert(device);
+        await call("withdraw-device", { id: d.device, revision: device.revision });
+      }
+      return act("devices");
+    }
+    case "freezePanel": {
+      const channels = R.sensors.filter((s) => !s.closed).map(({ id, name }) => ({ id, name }));
+      assert(
+        channels.length && channels.length <= 64 && !R.fixedPanel,
+        "Choose up to 64 channels first",
+      );
+      R.fixedPanel = { group: random(16), policy: d.policy, channels, at: Date.now() };
+      update();
+      return act("panel");
+    }
+    case "sendPanel": {
+      await reauth(d.secret);
+      const room = R,
+        panel = R.fixedPanel;
+      const channels = panel.channels.map((r) => room.sensors.find((s) => s.id === r.id));
+      const packets = channels.map(captureArgs);
+      for (const packet of packets) {
+        assert(R === room);
+        await call("capture", packet);
+      }
+      const pinned = await call("panel", {
+        bindings: channels.map((s) => s.id),
+        group: panel.group,
+        missing: panel.policy,
+      });
+      const report = await call("coverage", {
+        panel: pinned.id,
+        episode: random(12),
+        sequences: Object.fromEntries(
+          packets.filter((x) => x.samples.length).map((x) => [x.binding.id, x.samples.at(-1).sequence]),
+        ),
+        cutoff: Date.now(),
+      });
+      (panel.reports ??= []).push(report);
+      update();
+      return details(report);
+    }
+    case "composer":
+      return ask(R.draft.trim());
+    case "define":
+      return start(d);
+    case "rename":
+      need("workspace.write");
+      rooms.find((r) => r.id === d.rid).name = d.title.trim() || "New chat";
+      break;
+    case "reading":
+      assert(
+        s.status === "Manual" && Date.now() < s.until && !s.closed,
+        "Binding expired. Create a new one.",
+      );
+      addSample(s, Number(d.sample));
+      break;
+    case "forecast": {
+      const c = R.sensors[parseInt(d.channel)];
+      (R.forecasts ??= []).push({
+        ...d,
+        at: Date.now(),
+        due: Date.now() + 60000 * Number(d.horizon),
+        binding: c.id,
+        name: c.name,
+        unit: c.unit,
+        refs: snapshot(R, c.name),
+      });
+      break;
+    }
+    case "reveal": {
+      const x = R.forecasts[d.idx];
+      assert(!x.outcome && Date.now() >= x.due);
+      x.outcome = d.sample;
+      x.revealed = Date.now();
+      break;
+    }
+    default:
+      if (id.startsWith("trade-")) return tradeForm(id, d);
+      return identityForm(id, d, $("documentFile")?.files[0]);
+  }
+  dismiss();
+  update();
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-do]");
+  if (!b) return;
+  if (!modal.open) focusTarget = b;
+  resetLock();
+  safe(act)(b.dataset.do);
+});
+document.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const f = e.target;
+  if (f.dataset.busy) return;
+  f.dataset.busy = "1";
+  safe(submit)(f).finally(() => delete f.dataset.busy);
+});
+document.addEventListener("input", (e) => {
+  resetLock();
+  if (e.target.id === "prompt") {
+    R.draft = e.target.value;
+    resizeInput();
+    schedule();
+  }
+  if (e.target.id === "marketQuery") $("results").innerHTML = marketItems(e.target.value);
+  if (e.target.id === "query") search(e.target.value);
+});
+$("upload").onchange = (e) => {
+  safe(attach)([...e.target.files]);
+  e.target.value = "";
+};
+document.addEventListener("keydown", (e) => {
+  if (e.isComposing) return;
+  if (e.key === "Escape" && !modal.open && drawer) act("closeDrawer");
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !modal.open) {
+    e.preventDefault();
+    act("search");
+  }
+  if (
+    e.target.id === "prompt" &&
+    e.key === "Enter" &&
+    !e.shiftKey &&
+    (!compact() || e.ctrlKey || e.metaKey)
+  ) {
+    e.preventDefault();
+    $("composer").requestSubmit();
+  }
+});
+modal.addEventListener("cancel", (e) => {
+  e.preventDefault();
+  dismiss();
+});
+function hide() {
+  stopAll();
+  cancelTask();
+  if (R) save().catch(error);
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) hide();
+});
+window.addEventListener("pagehide", hide);
+window.addEventListener("resize", () => {
+  if (drawer && innerWidth > (drawer === "openL" ? 870 : 1100)) {
+    drawer = "";
+    render();
+  }
+});
+async function boot() {
+  document.body.classList.toggle("light", localStorage.getItem("siri-theme") === "light");
+  db = await openDB();
+  vault = (await read("secure"))?.value;
+  const guest = await read("guest");
+  await enter(null, null, guest?.value, guest?.revision);
+  if (node) {
+    try {
+      ledger = (await get("v2/status")).ledger;
+    } catch {
+      tell("Node unreachable · working locally");
+    }
+  }
+  if ("serviceWorker" in navigator && location.protocol !== "file:")
+    navigator.serviceWorker.register("./sw.js").catch(() => tell("Offline caching unavailable"));
+}
+
+// Exact rational prices and inventory. Convert to strings before signing.
+function fraction(x, zero = false) {
+  if (zero && x === "0") return [0n, 1n];
+  assert(
+    /^[1-9]\d{0,17}(\/[1-9]\d{0,17})?$/.test(x),
+    "Use a positive integer or reduced fraction, such as 1/2",
+  );
+  const [n, d = 1n] = x.split("/").map(BigInt);
+  assert(reduce(n, d) === x, "Use the reduced fraction");
+  return [n, d];
+}
+function reduce(n, d) {
+  let a = n,
+    b = d;
+  while (b) [a, b] = [b, a % b];
+  return (n / a).toString() + (d === a ? "" : "/" + d / a);
+}
+function maximum(available, l) {
+  const [a, b] = fraction(available, true),
+    [p, c] = fraction(l.price),
+    [s, t] = fraction(l.left, true),
+    [u, v] = fraction(l.increment);
+  const byBalance = (a * c * v) / (b * p * u),
+    byStock = (s * v) / (t * u);
+  return reduce((byBalance < byStock ? byBalance : byStock) * u, v);
+}
+let statement,
+  market = [],
+  orders = [],
+  paymentReview = null;
+const own = () => me?.linked && session;
+const marketItems = (filter) =>
+  market
+    .map((l, j) => [l, j])
+    .filter(([l]) => Object.values(l).join(" ").toLowerCase().includes(filter.toLowerCase()))
+    .map(([l, j]) =>
+      item(
+        "listing:" + j,
+        "box",
+        l.title || l.category,
+        l.price +
+          " credits / " +
+          l.unit +
+          " · " +
+          l.left +
+          " left · " +
+          (l.discovery_only ? (l.stale ? "Stale · " : "") + "Discovery only" : "My community"),
+      ),
+    )
+    .join("") || intro("No matching listings.");
+const lockedAccount = () =>
+  note(
+    !profile
+      ? "Create or unlock your ID to see private records."
+      : "A separately verified membership on this ledger is required. Prove control of an existing member key to link it.",
+  ) +
+  btn("owner", "My SIRI ID", "shield-check") +
+  (profile?.root && session && !me?.linked
+    ? btn("linkMember", "Link existing membership", "key-round")
+    : "");
+async function trade(op, id) {
+  const drafts = R.listings,
+    o = orders[id],
+    l = market[id],
+    d = drafts[id];
+  switch (op) {
+    case "filter": {
+      const active = statement.filters;
+      return show(
+        "Filter statement",
+        form(
+          "trade-filter",
+          field("From · UTC", "start", active.start, "date") +
+            field("Through · UTC", "end", active.end, "date") +
+            select(
+              "Activity",
+              "kind",
+              [
+                "All activity",
+                "VerifiedWorkEarnings",
+                "SpendSavings",
+                "LockRealBacking",
+                "FundJobEscrow",
+                "RedeemAndRetire",
+                "RefundEscrow",
+              ],
+              active.kind,
+            ),
+          "Apply filters",
+          "credits",
+        ),
+        "wallet",
+      );
+    }
+    case "credits":
+    case "next":
+    case "previous": {
+      if (!own())
+        return show(
+          "My credits",
+          lockedAccount() + btn("market", "Browse Marketplace", "boxes"),
+          "wallet",
+        );
+      const x = await call(
+        "statement",
+        op !== "credits"
+          ? {
+              snapshot: statement.snapshot,
+              offset: op === "next" ? statement.next : statement.offset - 20,
+              format: "json",
+            }
+          : id || {},
+      );
+      statement = x;
+      return show(
+        "My credits",
+        box(
+          "<small>SIRI credits available · " +
+            esc(x.member) +
+            "</small><h1>" +
+            esc(x.available) +
+            "</h1>" +
+            kv(
+              info("In personal escrow", x.personal_escrow) +
+                info("Awaiting verification", x.pending) +
+                info("Verified earnings", x.earned) +
+                info("Outflow", x.outflow) +
+                info("Earnings less outflow", x.net) +
+                info("Operating costs", x.activity.operating_cost ?? "Unknown") +
+                info("Net work benefit", x.activity.net_benefit ?? "Unknown") +
+                info("Community benefit work", x.activity.community) +
+                info("Energy · Wh", x.activity.metered_energy_wh ?? "Unknown") +
+                info("Ledger", x.ledger) +
+                info("Snapshot", dateText(x.as_of)),
+            ) +
+            intro(
+              "Pending work cannot be spent. Operating costs require independently verified measurements.",
+            ),
+        ) +
+          "<strong>Statement · " +
+          x.count +
+          " entries</strong>" +
+          kv(
+            info("Opening", x.opening) +
+              x.lines
+                .map((y) => info(y.kind + " · " + y.resource, y.delta + " → " + y.balance))
+                .join("") +
+              (x.other_delta !== "0" ? info("Other activity in period", x.other_delta) : "") +
+              info("Closing", x.closing),
+          ) +
+          actions(
+            btn("filter", "Filter", "search") +
+              (x.offset ? btn("previous", "Previous 20") : "") +
+              btn("statement", "Receipts") +
+              btn("csv", "CSV", "download") +
+              btn("signedExport", "Signed JSON", "download") +
+              (x.next ? go("next", "Next 20") : ""),
+          ) +
+          btn("market", "Marketplace", "boxes"),
+        "wallet",
+        true,
+      );
+    }
+    case "statement":
+      return details(statement);
+    case "csv":
+      return download(
+        "statement.csv",
+        (await call("statement", { snapshot: statement.snapshot, offset: 0, format: "csv" })).csv,
+        "text/csv",
+      );
+    case "signedExport": {
+      const pages = [];
+      let offset = 0;
+      do {
+        const page = await call("statement", { snapshot: statement.snapshot, offset, format: "json" });
+        pages.push(page);
+        offset = page.next;
+      } while (offset);
+      return download(
+        "statement.json",
+        await signer.sign(profile.device, { purpose: "siri.statement-export.v1", pages }),
+      );
+    }
+    case "syncFeed":
+      return show(
+        "Import catalog updates",
+        form(
+          "trade-feedImport",
+          inputFile() +
+            note(
+              "Only approved origin keys and eligible audiences can enter the discovery index. No checkout or conversion.",
+            ),
+          "Verify & import",
+        ),
+      );
+    case "feed":
+      return show(
+        "Export discovery record",
+        form(
+          "trade-feedSelect",
+          '<input type="hidden" name="listing" value="' +
+            esc(l.id) +
+            '">' +
+            textField(
+              "Destination ledger ID or public",
+              "audience",
+              l.audience === "public" ? "public" : "",
+            ) +
+            note("A public listing can be copied. Restricted exports must name one approved ledger."),
+          "Preview fields",
+        ),
+      );
+    case "market": {
+      let status = node ? "Local ledger" : "Offline · drafts only";
+      market = [];
+      if (node)
+        try {
+          const result = session ? await call("market") : await get("v2/listings");
+          market = [...result.listings, ...result.remote];
+        } catch (e) {
+          status = e.message;
+        }
+      return show(
+        "Marketplace",
+        intro(esc(status) + " · No currency conversion. Real checkout is disabled.") +
+          actions(
+            (own() ? btn("syncFeed", "Import signed listings", "upload") : "") +
+              btn("orders", "Orders", "history") +
+              btn("orderDraft", "Draft order", "file-text") +
+              go("draft", "New listing", "plus"),
+          ) +
+          field(
+            "Search listings",
+            "marketQuery",
+            "",
+            "search",
+            'placeholder="Category, item, seller, unit or ledger"',
+          ) +
+          '<div id="results">' +
+          marketItems("") +
+          "</div><strong>Private drafts</strong>" +
+          (R.orderDrafts?.length
+            ? box(
+                "<strong>Order drafts · recheck inventory before offering</strong>" +
+                  menu(
+                    R.orderDrafts
+                      .map((x, j) =>
+                        item(
+                          "checkDraft:" + j,
+                          "file-text",
+                          x.listing.title || x.listing.id,
+                          x.quantity + " × " + x.unit_price + " · " + x.total + " credits",
+                        ),
+                      )
+                      .join(""),
+                  ),
+              )
+            : "") +
+          menu(
+            drafts
+              .map((x, j) =>
+                item("edit:" + j, "file-text", x.title, x.price + " credits per " + x.unit),
+              )
+              .join("") || intro("Drafts stay in this chat. Publishing earns no credits."),
+          ),
+        "boxes",
+        true,
+      );
+    }
+    case "orderDraft": {
+      need("workspace.write");
+      return show(
+        "Private order draft",
+        form(
+          "trade-orderDraft",
+          textField("Listing ID", "listingId") +
+            textField("Issuing ledger", "originLedger", ledger === "offline" ? "" : ledger) +
+            textField("Quantity", "quantity", "1") +
+            textField("Credits per unit", "price") +
+            note(
+              "Stored in this chat only. Compare against current terms when the issuing ledger is reachable.",
+            ),
+          "Save draft",
+        ),
+        "file-text",
+      );
+    }
+    case "discardDraft":
+      need("workspace.write");
+      R.orderDrafts.splice(Number(id), 1);
+      await save();
+      return trade("market");
+    case "checkDraft": {
+      const draft = R.orderDrafts[id],
+        prior = draft.listing;
+      const idx = market.findIndex(
+        (x) => !x.discovery_only && x.id === prior.id && x.ledger === prior.ledger,
+      );
+      const current = market[idx];
+      return show(
+        "Recheck order draft",
+        box("<strong>Saved privately</strong>" + dump(draft)) +
+          (current
+            ? box(
+                "<strong>Latest listed terms</strong>" +
+                  kv(
+                    info("Seller", current.seller) +
+                      info("Available", current.left) +
+                      info("Unit", current.unit) +
+                      info("Current price", current.price),
+                  ) +
+                  dump(current),
+              ) +
+              note("Review current inventory and terms. Enter a new proposal to continue.") +
+              btn("listing:" + idx, "Review listing", "box")
+            : note("The issuing ledger or listing is unavailable. Reopen Marketplace to refresh.")) +
+          btn("discardDraft:" + id, "Remove draft", "x"),
+        "file-text",
+        true,
+      );
+    }
+    case "edit":
+    case "draft": {
+      need("workspace.write");
+      return show(
+        "Private listing",
+        form(
+          "trade-draft",
+          '<input type="hidden" name="idx" value="' +
+            esc(id ?? "") +
+            '">' +
+            textField("Title", "title", d?.title) +
+            select(
+              "Category",
+              "category",
+              ["repair", "food", "energy", "compute", "equipment", "service"],
+              d?.category,
+            ) +
+            '<div class="fields">' +
+            textField("Unit", "unit", d?.unit) +
+            textField("Increment", "increment", d?.increment || "1") +
+            textField("Stock", "stock", d?.stock) +
+            textField("Credits per unit", "price", d?.price) +
+            "</div>" +
+            textField("Delivery method and due date", "delivery", d?.delivery) +
+            textField("Evidence required", "evidence", d?.evidence) +
+            textField("Cancellation & fallback", "fallback", d?.fallback) +
+            select(
+              "Visibility after approval",
+              "audience",
+              ["Private", "community", "public"],
+              d?.audience,
+            ) +
+            field("Days valid", "days", d?.days || 7, "number", 'required min="1" max="365"'),
+          "Save privately",
+        ) +
+          (d?.audience && d.audience !== "Private"
+            ? btn("publish:" + id, "Review publication", "book-open")
+            : ""),
+        "boxes",
+      );
+    }
+    case "publish": {
+      if (!own()) return show("Publication requires membership", lockedAccount());
+      need("market.list");
+      const { days, ...body } = d;
+      assert(d.audience !== "Private");
+      return show(
+        "Review publication",
+        note(
+          "Only these fields and your seller ID will be shared. Remove personal details. Copies may survive withdrawal.",
+        ) +
+          dump(body) +
+          form(
+            "trade-publish",
+            pw() + '<input type="hidden" name="idx" value="' + id + '">',
+            "Sign & publish",
+          ),
+        "boxes",
+      );
+    }
+    case "listing": {
+      const x = own() ? await call("statement") : null;
+      return show(
+        l.title || l.category,
+        kv(
+          info("Listing ID", l.id) +
+            info("Seller", l.seller) +
+            info("Ledger", l.ledger || l.origin) +
+            info("Price", l.price + " / " + l.unit) +
+            info("Available", l.left) +
+            info("Expires", dateText(l.expires * 1000)),
+        ) +
+          (l.discovery_only
+            ? note((l.stale ? "Stale · " : "") + "Discovery only. No ledger bridge.")
+            : kv(
+                info("Increment", l.increment) +
+                  info("Delivery", l.delivery) +
+                  info("Evidence", l.evidence) +
+                  info("Fallback", l.fallback) +
+                  info("Affordable", x ? maximum(x.available, l) : "Sign in"),
+              ) +
+              (x?.member === l.seller
+                ? btn("withdraw:" + id, "Review withdrawal") +
+                  btn("feed:" + id, "Export signed listing")
+                : btn("offer:" + id, "Propose terms"))),
+        "box",
+      );
+    }
+    case "withdraw":
+      return show(
+        "Withdraw listing",
+        dump(l) +
+          form(
+            "trade-withdraw",
+            pw() + '<input type="hidden" name="idx" value="' + id + '">',
+            "Sign withdrawal",
+          ),
+      );
+    case "orders": {
+      if (!own()) return show("My orders", lockedAccount());
+      orders = (await call("orders")).orders;
+      return show(
+        "My orders",
+        menu(
+          orders
+            .map((x, j) =>
+              item(
+                "review:" + j,
+                "box",
+                x.terms.listing.title,
+                x.state + " · " + x.terms.total + " credits",
+              ),
+            )
+            .join("") || intro("No orders yet."),
+        ),
+        "box",
+      );
+    }
+    case "counter":
+    case "offer": {
+      const listing = op === "counter" ? o.terms.listing : l;
+      return show(
+        "Propose terms",
+        form(
+          "trade-" + op,
+          '<input type="hidden" name="idx" value="' +
+            id +
+            '">' +
+            textField(
+              "Quantity · " + esc(listing.unit),
+              "quantity",
+              op === "counter" ? o.terms.quantity : listing.increment,
+            ) +
+            textField(
+              "Credits per unit",
+              "price",
+              op === "counter" ? o.terms.unit_price : listing.price,
+            ) +
+            note("A proposal cannot authorize a payment."),
+          "Review proposal",
+        ),
+        "box",
+      );
+    }
+    case "review": {
+      const t = o.terms,
+        s = (await call("statement")).member;
+      const review =
+        o.state === "agreed" && t.buyer === s ? await call("review", { order: t.order }) : null;
+      if (review)
+        assert(
+          (await signer.sha(review.terms)) === (await signer.sha(t)),
+          "Terms changed. Reopen orders.",
+        );
+      paymentReview =
+        review?.checkout &&
+        !review.remaining.startsWith("-") &&
+        profile?.root &&
+        allowed("market.spend")
+          ? { owner: profile, review, until: Math.min(now() + 90, t.listing.expires) }
+          : null;
+      const pay = paymentReview
+        ? form(
+            "trade-payment",
+            note("Isolated test ledger · payment does not verify delivery.") +
+              pw() +
+              "<strong>" +
+              esc(t.total) +
+              " SIRI credits to " +
+              esc(t.listing.seller) +
+              "</strong>",
+            "Sign fixture debit",
+          )
+        : "";
+      return show(
+        "Review terms",
+        kv(
+          info("Status", o.state) +
+            info("Seller", t.listing.seller) +
+            info("Item", t.listing.title) +
+            info("Quantity", t.quantity + " " + t.listing.unit) +
+            info("Unit price", t.unit_price) +
+            info("Payment timing", t.mode) +
+            info("Expires", dateText(t.listing.expires * 1000)) +
+            info("Maximum commitment", t.total) +
+            info("Remaining", review?.remaining ?? "Awaiting agreement") +
+            info("Fallback", t.listing.fallback) +
+            info("Delivery", t.listing.delivery) +
+            info("Fees", t.fee),
+        ) +
+          dump(t) +
+          (o.state === "offered" && o.actor !== s
+            ? actions(
+                btn("decline:" + id, "Decline") +
+                  btn("counter:" + id, "Counter") +
+                  go("agree:" + id, "Agree to terms"),
+              )
+            : "") +
+          (pay ||
+            (review?.remaining.startsWith("-")
+              ? note("Short by " + esc(review.remaining.slice(1)) + " credits. Review a smaller order.")
+              : review
+                ? note(
+                    "Agreement does not move credits. Real checkout is disabled. Matching buyer authorization and independent review are required.",
+                  )
+                : "")) +
+          (["paid", "delivered", "verified", "refunded", "disputed"].includes(o.state)
+            ? btn("receipt:" + id, "View receipt") +
+              form(
+                "trade-delivery",
+                '<input type="hidden" name="idx" value="' +
+                  id +
+                  '">' +
+                  select("Event", "event", s === t.buyer ? ["disputed", "verified"] : ["delivered"]) +
+                  textField("Evidence reference", "reference"),
+                "Record event",
+              )
+            : ""),
+        "shield-check",
+        true,
+      );
+    }
+    case "receipt":
+      return details(await call("receipt", { order: o.terms.order }));
+    case "agree":
+    case "decline":
+      need("market.order");
+      await call("round", { action: op === "agree" ? "accept" : "decline", terms: o.terms });
+      return trade("orders");
+  }
+}
+let proposalReview;
+async function reauth(secret) {
+  const [v] = await signer.open(vault, secret, "workspace");
+  assert(profile?.root && profile.root === v.account.root, "Owner required");
+}
+async function tradeForm(id, d) {
+  const l = market[d.idx],
+    o = orders[d.idx];
+  if (id === "trade-feedImport")
+    return details(await call("sync", await readFile($("documentFile").files[0])));
+  if (id === "trade-feedSelect") {
+    const preview = await call("feed-preview", { id: d.listing, audience: d.audience });
+    return show(
+      "Review discovery record",
+      dump(preview) +
+        form(
+          "trade-feedExport",
+          '<input type="hidden" name="body" value="' + esc(JSON.stringify(preview.body)) + '">' + pw(),
+          "Sign & export",
+        ),
+    );
+  }
+  if (id === "trade-feedExport") {
+    await reauth(d.secret);
+    const body = JSON.parse(d.body);
+    assert(body.purpose === "siri.discovery.v1" && body.origin === ledger && body.seller === ownerKey);
+    const signature = await signer.sign(profile.device, body);
+    download(
+      "siri-listing.json",
+      await call("feed-export", { id: body.id, audience: body.audience, signature }),
+    );
+    dismiss();
+    return;
+  }
+  if (id === "trade-payment") {
+    const check = paymentReview;
+    paymentReview = null;
+    assert(
+      check && check.owner === profile && now() < check.until,
+      "Review expired. Open orders again.",
+    );
+    need("market.spend");
+    await reauth(d.secret);
+    const { review } = check,
+      { order } = review.terms;
+    const current = await call("review", { order });
+    assert(
+      check.owner === profile &&
+        now() < check.until &&
+        (await signer.sha(current)) === (await signer.sha(review)),
+      "Review changed. Return to orders.",
+    );
+    const debit = await signer.sign(profile.root, {
+      purpose: "siri.debit.v1",
+      terms: review.terms,
+      head: await signer.sha(profile.chain.at(-1)),
+      device: ownerKey,
+      nonce: random(18),
+      expires: check.until,
+      available: review.available,
+    });
+    if (check.owner !== profile || !q("#trade-payment")) throw Error("Review closed");
+    try {
+      await call("settle", { order, debit });
+    } catch (e) {
+      if (check.owner !== profile) return;
+      if (e.denial)
+        return show(
+          "Payment declined",
+          note(esc(e.message)) + btn("orders", "Refresh and review orders"),
+          "shield-check",
+        );
+      show(
+        "Checking receipt",
+        intro("The response was interrupted. No second debit will be submitted."),
+        "history",
+      );
+    }
+    if (check.owner !== profile) return;
+    try {
+      const result = await call("receipt", { order });
+      return show(
+        "Order receipt",
+        kv(
+          info("Paid", result.receipt.terms.total) +
+            info("Balance after", result.receipt.remaining) +
+            info("Delivery", result.receipt.delivery),
+        ) +
+          dump(result) +
+          btn("orders", "Orders"),
+        "badge-check",
+      );
+    } catch {
+      if (check.owner === profile)
+        return show(
+          "Receipt unavailable",
+          note(
+            "Open orders when the ledger is reachable. Verify the posting before considering another review.",
+          ) + btn("orders", "Check orders"),
+          "history",
+        );
+    }
+    return;
+  }
+  if (id === "trade-filter")
+    return trade("credits", { ...d, kind: d.kind === "All activity" ? "" : d.kind });
+  if (id === "trade-draft") {
+    for (const k of ["increment", "stock", "price"]) fraction(d[k]);
+    const { idx, ...draft } = d;
+    R.listings[idx === "" ? R.listings.length : Number(idx)] = {
+      ...draft,
+      id: R.listings[idx]?.id || random(12),
+      revision: 1,
+      previous: "",
+    };
+    await save();
+    return trade("market");
+  }
+  if (id === "trade-publish") {
+    await reauth(d.secret);
+    const { days, ...draft } = R.listings[d.idx];
+    await call("publish", { ...draft, expires: now() + Number(days) * 86400 });
+    R.listings.splice(Number(d.idx), 1);
+    await save();
+    return trade("market");
+  }
+  if (id === "trade-withdraw") {
+    await reauth(d.secret);
+    await call("withdraw", { id: l.id, digest: l.digest });
+    return show(
+      "Listing withdrawn",
+      note(
+        "Send a signed withdrawal to each audience that received the offer. Previously exported copies may persist.",
+      ) +
+        btn("feed:" + d.idx, "Export withdrawal") +
+        btn("market", "Marketplace"),
+    );
+  }
+  if (id === "trade-delivery") {
+    await call("delivery", { order: o.terms.order, event: d.event, reference: d.reference });
+    return trade("orders");
+  }
+  if (id === "trade-confirm") {
+    await reauth(d.secret);
+    assert(proposalReview && proposalReview.terms.listing.expires > now(), "Review expired");
+    await call("round", proposalReview);
+    proposalReview = null;
+    return trade("orders");
+  }
+  assert(["trade-offer", "trade-counter", "trade-orderDraft"].includes(id), "Unknown action");
+  const prior = id === "trade-counter" ? o.terms : null,
+    listing =
+      id === "trade-orderDraft"
+        ? { id: d.listingId.trim(), ledger: d.originLedger.trim() }
+        : prior?.listing || l;
+  assert(listing?.id && listing.ledger, "Provide the listing and its issuing ledger");
+  const [quantityNumerator, quantityDenominator] = fraction(d.quantity),
+    [n, b] = fraction(d.price);
+  const draft = {
+    listing,
+    quantity: d.quantity,
+    unit_price: d.price,
+    total: reduce(quantityNumerator * n, quantityDenominator * b),
+    mode: "immediate",
+    fee: "0",
+  };
+  if (id === "trade-orderDraft" || !own()) {
+    need("workspace.write");
+    (R.orderDrafts ??= []).push(draft);
+    await save();
+    return show(
+      "Saved privately",
+      dump(draft) + note("Refresh stock and review again on the issuing node. No automatic posting."),
+    );
+  }
+  need("market.order");
+  const terms = {
+    ...draft,
+    buyer: prior?.buyer || (await call("statement")).member,
+    round: prior ? prior.round + 1 : 1,
+    order: prior?.order || random(16),
+    previous: prior ? await signer.sha(prior) : "",
+  };
+  proposalReview = { action: prior ? "counter" : "offer", terms };
+  return show("Review proposal", dump(terms) + form("trade-confirm", pw(), "Sign proposal"));
+}
+function captureArgs(s) {
+  need("inputs.send");
+  assert(
+    s.adapter !== "replay" && s.adapter !== "location" && s.retain === "Private history" && !s.closed,
+    "Only eligible retained readings may be registered",
+  );
+  const binding = {
+    id: s.id,
+    session: s.session,
+    instance_id: s.system,
+    quantity: s.name,
+    site: s.site,
+    method: s.method,
+    unit: s.unit,
+    instrument: s.instrument,
+    rate: String(s.request),
+    tolerance: Number(s.tolerance),
+    start: s.validFrom,
+    end: s.until,
+    replacement: R.sensors.find((x) => x.id === s.prior)?.registered ? s.prior : "",
+    calibration: s.calibration,
+    reference: s.reference,
+    origin: s.origin,
+  };
+  return {
+    binding,
+    samples: s.samples.map((x) => ({
+      session: s.session,
+      sequence: x.sequence,
+      time: x.at,
+      value: String(x.value),
+      root: s.session + "-" + s.id + "-" + x.sequence,
+    })),
+  };
+}
+async function syncInput(s) {
+  const packet = captureArgs(s);
+  const response = await call("capture", packet);
+  s.registered = true;
+  update();
+  return details(response);
+}
+
+// Model files are imported by explicit selection. Only bytes matching the packaged manifest can execute.
+async function languageFiles(selection) {
+  if (node || !navigator.serviceWorker?.controller || !window.caches) return false;
+  const base = new URL("./live/assets/", location.href).href;
+  const manifest = await (await fetch("./live/assets.json")).json();
+  const cache = await caches.open("siri-models-" + base);
+  const entries = Object.entries(manifest).filter(([, x]) => ["language", "runtime"].includes(x.group));
+  assert(entries.length > 0);
+  const pending = [];
+  for (const [name, m] of entries) {
+    const prior = await cache.match(base + name);
+    if (prior?.headers.get("X-Checksum") === m.sha256) continue;
+    if (!selection) return false;
+    const file = selection.find((f) => f.name === name.split("/").at(-1) && f.size === m.size);
+    assert(file, "Missing or wrong size · " + name);
+    const bytes = await file.arrayBuffer();
+    assert((await signer.digest(bytes)) === m.sha256, "Incorrect file digest · " + name);
+    pending.push([name, bytes, m.sha256]);
+  }
+  for (const [name, bytes, digest] of pending) {
+    const type = name.endsWith("js")
+      ? "text/javascript"
+      : name.endsWith("wasm")
+        ? "application/wasm"
+        : name.endsWith("json")
+          ? "application/json"
+          : "application/octet-stream";
+    await cache.put(
+      base + name,
+      new Response(bytes, { headers: { "X-Checksum": digest, "Content-Type": type } }),
+    );
+  }
+  return true;
+}
+function deviceAnswer(l, signal) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker("./live/models.js", { type: "module" }),
+      id = random(16);
+    const timer = setTimeout(() => finish(), 120000);
+    function finish(result) {
+      clearTimeout(timer);
+      worker.terminate();
+      if (result) resolve(result);
+      else
+        reject(
+          Error(
+            signal.aborted ? "Stopped" : "On-device inference unavailable. Check the installed pack.",
+          ),
+        );
+    }
+    signal.addEventListener("abort", () => finish(), { once: true });
+    worker.onerror = () => finish();
+    worker.onmessage = (e) => {
+      if (e.data.id === id && e.data.delta === undefined) finish(e.data.result);
+    };
+    worker.postMessage({
+      task: "language",
+      data:
+        l.question +
+        "\nObservations\n" +
+        l.refs
+          .map((x) => x.name + " " + x.quote)
+          .join("\n")
+          .slice(0, 2400),
+      id,
+    });
+  });
+}
+function plot(r) {
+  const a = r.trend,
+    low = Math.min(...a),
+    high = Math.max(...a),
+    span = high - low || 1;
+  const points = a
+    .map((x, j) => [2 + (496 * j) / (a.length - 1), 93 - (83 * (x - low)) / span].join(","))
+    .join(" ");
+  return `<figure class="trend"><div class="between"><h3>${esc(r.name)}</h3>${pill(esc(r.kind), "green")}</div><div class="between"><span class="value">${esc(a.at(-1))} ${esc(r.unit)}</span><small>${esc(r.change)}</small></div><svg viewBox="0 0 500 108" preserveAspectRatio="none" role="img" aria-label="${esc(r.name + " from " + a[0] + " to " + a.at(-1) + " " + r.unit)}"><path d="M0 9H500 M0 51H500 M0 94H500" fill="none" stroke="var(--edge)" stroke-dasharray="4 5" /><polygon points="2,107 ${points} 498,107" fill="var(--mint)" opacity=".06"/><polyline points="${points}" fill="none" stroke="var(--mint)" stroke-linejoin="round" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg><figcaption class="between"><small>First · ${esc(a[0])}</small><small>Last · ${esc(a.at(-1))}</small></figcaption></figure>`;
+}
+
+safe(boot)();

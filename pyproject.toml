@@ -49,6 +49,9 @@ train-torch = [
     "torch>=2.5.1",
     "transformers>=4.48.0",
 ]
+oidc = [
+    "pyjwt>=2.10.1,<3",
+]
 
 [project.scripts]
 siri = "siri.cli:app"
@@ -57,6 +60,7 @@ siri = "siri.cli:app"
 packages = ["src/siri"]
 
 [tool.hatch.build.targets.wheel.force-include]
+"docs/index.html" = "siri/live/index.html"
 "docs/live" = "siri/live/web"
 "docs/sw.js" = "siri/live/sw.js"
 
@@ -78,5 +82,6 @@ module = ["mlx", "mlx.*", "mlx_lm", "mlx_lm.*", "safetensors", "safetensors.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
+pythonpath = ["."]
 testpaths = ["tests"]
 addopts = "-q"

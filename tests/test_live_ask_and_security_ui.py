@@ -42,7 +42,7 @@ def test_ask_siri_rich_endpoint_and_security_research_ui(tmp_path: Path) -> None
         assert "siri-qwen25-15b-multi-suite-mlx-lora" in ans["active_model_label"]
         assert ans["latency_ms"] >= 0.0
 
-        html = client.get("/").text
+        html = client.get("/classic.html").text
         assert "Ask SIRI" in html
         assert "Security &amp; Research" in html
         assert "51.3% → 76.3%" in html
@@ -53,7 +53,7 @@ def test_ask_siri_rich_endpoint_and_security_research_ui(tmp_path: Path) -> None
 def test_exported_github_pages_pwa_contains_verified_alpha1_milestones(tmp_path: Path) -> None:
     out_dir = tmp_path / "docs_export"
     export_github_pages_pwa(out_dir)
-    html = (out_dir / "index.html").read_text(encoding="utf-8")
+    html = (out_dir / "classic.html").read_text(encoding="utf-8")
     assert "Qwen2.5-1.5B (4 suites, n=156)" in html
     assert "Google Gemma-3-1B (n=156)" in html
     assert "rel-siri-qwen25-15b-multi-suite-v1" in html

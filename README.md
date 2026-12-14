@@ -11,7 +11,7 @@
 - [Community credits and verified outcomes](docs/guides/COMMUNITY_CREDITS.md) covers the reference basket, signed work, independent review and metering.
 - **Plain-Language Field Guide:** [`docs/guides/TOWN_ECONOMY_FIELD_GUIDE.md`](docs/guides/TOWN_ECONOMY_FIELD_GUIDE.md)
 - **[CI workflow](.github/workflows/ci.yml)** covers Linux and macOS, focused Windows media tests and Chromium, Firefox and WebKit browser checks.
-- **Live Hosted 6-Tab PWA:** [`https://pregenie.github.io/siri/`](https://pregenie.github.io/siri/)
+- [Open the SIRI workspace](https://pregenie.github.io/siri/) for Chat, Monitor and CLI view. [Workspace setup and validation](docs/workspace/README.md) · [Classic interface](https://pregenie.github.io/siri/classic.html)
 - **Live Zero-Trust Stateless Relay:** `https://siri-relay-production.up.railway.app/relay/health`
 - **Public Research Overview:** [sovereignforlife.com/research/siri](https://sovereignforlife.com/research/siri/)
 
@@ -26,7 +26,7 @@
 - **14 typed Python 3.12 subsystems** · **133 source modules** (148 Python files) · **8 benchmark suites**
 - **200/200 pytest tests passing (100%)** across **54 test suites**
 - **`ruff check src tests` clean** · **`mypy --strict` clean across 202/202 files** on both **Portable Linux (`ubuntu-latest`)** and **Apple Silicon (`macos-15`)** GitHub Actions CI
-- **Live Deployments:** Static **6-tab PWA** (`My Value`, `Use My Credits`, `Negotiate & Agree`, `My Device`, `Ask SIRI`, `Security & Research`) at [`https://pregenie.github.io/siri/`](https://pregenie.github.io/siri/) + live stateless zero-trust relay at `https://siri-relay-production.up.railway.app/relay/health`
+- [Hosted workspace](https://pregenie.github.io/siri/) and [relay health](https://siri-relay-production.up.railway.app/relay/health). The hosted workspace keeps guest data in the browser. Private account operations require a local node. Real checkout is disabled.
 
 | Track | Status | Completion |
 |---|---|---:|

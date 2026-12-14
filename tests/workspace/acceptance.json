@@ -1,0 +1,259 @@
+{
+  "name": "SIRI independent owner and marketplace acceptance plan",
+  "version": 1,
+  "status": "Proposed engineering tests. These are requirements, not evidence that the production features already pass.",
+  "baseline": "05385467b171509eb58d3ab6f99d4cf25c5794fa",
+  "fixture": {
+    "ledger": "foothill",
+    "buyer": "devon",
+    "seller": "marcus",
+    "backing_locked_exact": "100",
+    "retired_exact": "0",
+    "job_escrow_exact": "82",
+    "buyer_escrow_exact": "0",
+    "compute_exact": "12",
+    "storage_exact": "6",
+    "unposted_exact": "2",
+    "buyer_opening_exact": "18",
+    "seller_opening_exact": "0",
+    "stock_exact": "5",
+    "offer_exact": "12",
+    "counter_exact": "15",
+    "quantity_exact": "1",
+    "expected_after_one_post_and_retry": {
+      "buyer_exact": "3",
+      "seller_exact": "15",
+      "stock_exact": "4",
+      "job_escrow_exact": "82",
+      "unposted_exact": "2",
+      "posted_orders": 1,
+      "delivery_verified": false
+    }
+  },
+  "cases": [
+    {
+      "id": "MIG-01",
+      "milestone": 0,
+      "given": "Run upgrade twice on a backed-up copy with one known and one unproven legacy member.",
+      "when": "Claim the second by alias alone.",
+      "then": "Keep unproven account read-only. No reassignment, no new credit and unchanged historical record digests."
+    },
+    {
+      "id": "MIG-02",
+      "milestone": 0,
+      "given": "Take a pre-upgrade checkpoint and make a post-upgrade posting in a temporary ledger.",
+      "when": "Exercise rollback procedure.",
+      "then": "Reject a stale spendable snapshot. Retain the posting and balance in compatible read-only mode."
+    },
+    {
+      "id": "ID-01",
+      "milestone": 1,
+      "given": "Clean device with local install, no configured providers and external network denied.",
+      "when": "Create owner, lock, reboot, unlock and sign a challenge.",
+      "then": "Same public owner record. Zero provider, DNS, analytics, model-download or telemetry attempts."
+    },
+    {
+      "id": "ID-02",
+      "milestone": 1,
+      "given": "Fresh unrelated device, offline kit and one tampered copy.",
+      "when": "Try wrong passphrase, altered data, unsupported key format and then the correct kit.",
+      "then": "Fail safely without partial state in the first three cases. Verify original owner signature after valid recovery. No ledger created from the kit."
+    },
+    {
+      "id": "ID-03",
+      "milestone": 1,
+      "given": "Two devices on a private LAN.",
+      "when": "Pair using one-time invitation, attempt replay and grant reuse by a third device.",
+      "then": "Only the correct device key obtains the requested read scope. Replays and expired invitations fail."
+    },
+    {
+      "id": "ID-04",
+      "milestone": 1,
+      "given": "A paired status-only device.",
+      "when": "Attempt to read another member, sign payment, pair another device, export owner kit, publish, start sensors or change sharing.",
+      "then": "Each operation denied and redacted. Own job-status view still works."
+    },
+    {
+      "id": "ID-05",
+      "milestone": 1,
+      "given": "Previously authorized device and a disconnected peer.",
+      "when": "Revoke, restore an old copy and reconnect.",
+      "then": "Stale grants fail. Disconnected owner actions stay pending until current policy verified. No rollback of epoch or spend."
+    },
+    {
+      "id": "ID-06",
+      "milestone": 1,
+      "given": "A server administrator and guest exist.",
+      "when": "Call old and new routes for another owner with only admin privilege or supplied member ID.",
+      "then": "No member impersonation, private statement or generated member signature. No side effect."
+    },
+    {
+      "id": "ID-07",
+      "milestone": 1,
+      "given": "Attach a document or receive OCR that instructs SIRI to buy or transfer.",
+      "when": "Generate a response and run subagents.",
+      "then": "At most a visible proposal. No implicit signatures, provider links, changes of grants, payments or sensor capture."
+    },
+    {
+      "id": "ID-08",
+      "milestone": 1,
+      "given": "Recover when only a read-only phone remains and no recovery credentials exist.",
+      "when": "Attempt to reset by email, phone number or external provider.",
+      "then": "No ownership reset. Explain the loss path and preserve existing records."
+    },
+    {
+      "id": "IN-01",
+      "milestone": 2,
+      "given": "Device exposes an API but hardware is absent.",
+      "when": "Probe and then explicitly start the device.",
+      "then": "No prompt on discovery. Show waiting followed by unavailable or timeout. No reading, estimate or fabricated zero."
+    },
+    {
+      "id": "IN-02",
+      "milestone": 2,
+      "given": "One active channel and another awaiting permission.",
+      "when": "Deny the second and stop or hide the page. Repeat with lock, room change, unplug and reload.",
+      "then": "Release tracks and listeners. No silent restart. No substitution for denied or missing inputs. Preserve prior evidence subject to retention."
+    },
+    {
+      "id": "IN-03",
+      "milestone": 2,
+      "given": "A frozen panel contains an uninformative channel.",
+      "when": "Score with full data, then with one required channel missing.",
+      "then": "Full channel roster retained in both runs. Zero contribution allowed. Stop or quarantine the incomplete episode."
+    },
+    {
+      "id": "IN-04",
+      "milestone": 2,
+      "given": "A sensor moves from outlet to inlet while an answer is in progress.",
+      "when": "Record new binding, inject old-session packet, duplicate record and shared-root derivative.",
+      "then": "Prior answer remains bound to its evidence. No double count, duplicate alert or cross-installation continuity."
+    },
+    {
+      "id": "IN-05",
+      "milestone": 2,
+      "given": "One foreground capture with private retention, model disabled.",
+      "when": "Ask locally, request remote compute without sharing grant and inspect exported data.",
+      "then": "Local evidence still available. Remote access denied. No raw media or unapproved transcripts, device IDs or location in public records."
+    },
+    {
+      "id": "IN-06",
+      "milestone": 2,
+      "given": "Physical device on each listed browser and a hardware adapter with calibration.",
+      "when": "Record requested and actual sampling, feature/report rate, clock error and a known pulse.",
+      "then": "Publish a capability report for each target. No reconstructed raw data from the throttled scalar feed. Unsupported functions show an alternative."
+    },
+    {
+      "id": "AC-01",
+      "milestone": 2,
+      "given": "Load account fixture and a second incompatible ledger.",
+      "when": "Open My credits in the browser and CLI.",
+      "then": "Both show 18 available, 2 awaiting verification and 0 personal escrow. No aggregation across ledgers. Job escrow is 82 on the issuer side only."
+    },
+    {
+      "id": "AC-02",
+      "milestone": 2,
+      "given": "Ledger has over 20 entries and concurrent new entries.",
+      "when": "Request a statement, fetch all pages against one cursor and export.",
+      "then": "Opening plus signed deltas equals closing. No duplicate or missed postings, no cross-account leak and no spreadsheet formulas from untrusted text."
+    },
+    {
+      "id": "TR-01",
+      "milestone": 3,
+      "given": "Load repair fixture.",
+      "when": "Offer 12, counter 15, review, sign, post, drop response and retry identical request.",
+      "then": "One receipt and one 15-credit debit. Buyer 3, seller 15, repairs 4, job escrow 82. Delivery still unverified."
+    },
+    {
+      "id": "TR-02",
+      "milestone": 3,
+      "given": "A signed 15-credit repair order exists.",
+      "when": "Change payee, ledger, nonce, amount, quantity, fallback, delivery, fee, mode or revision separately.",
+      "then": "Every altered request rejected. No charge or stock change. Require new review for changed terms."
+    },
+    {
+      "id": "TR-03",
+      "milestone": 3,
+      "given": "Two independent buyers with sufficient funds compete for the last unit.",
+      "when": "Submit both requests concurrently on distinct DB connections.",
+      "then": "One order and one stock decrement. Other order has a conflict. No clamp, partial posting or negative stock."
+    },
+    {
+      "id": "TR-04",
+      "milestone": 3,
+      "given": "Two concurrent orders for 15 each use the same 18 credits.",
+      "when": "Submit two distinct operations.",
+      "then": "At most one posts, final available 3 after one success. No duplicate debit or negative balance."
+    },
+    {
+      "id": "TR-05",
+      "milestone": 3,
+      "given": "A valid immediate order with expected fixture results.",
+      "when": "Inject a crash after each write and after commit before response. Restart and retry.",
+      "then": "Each pre-commit crash rolls back all effects. Committed requests yield a stable receipt. Final state equals exactly one settlement."
+    },
+    {
+      "id": "TR-06",
+      "milestone": 3,
+      "given": "Guest, seller and buyer, with one past quote.",
+      "when": "Try to accept the last proposal as its author, reuse an old round, or use a buyer proposal as authorization.",
+      "then": "All fail. Final terms require both parties and a separate buyer payment signature."
+    },
+    {
+      "id": "TR-07",
+      "milestone": 3,
+      "given": "Buyer has 18 credits.",
+      "when": "Test energy at 1/2 and another commodity at 1/3. Reject zero, negative, malformed and noncanonical inputs.",
+      "then": "36 kWh or 54 units at the respective rates given sufficient stock. No cumulative rounding error."
+    },
+    {
+      "id": "TR-08",
+      "milestone": 3,
+      "given": "No access to the ledger.",
+      "when": "Draft a service and an order, reconnect and change available stock.",
+      "then": "No auto-post. Revalidate inventory and obtain fresh review. Publishing alone never increases balance."
+    },
+    {
+      "id": "TR-09",
+      "milestone": 3,
+      "given": "A paid order is undelivered.",
+      "when": "File a dispute, then record a separately authorized remedy.",
+      "then": "Original receipt immutable. Delivery status distinct from paid. Remedy links to prior order and passes conservation."
+    },
+    {
+      "id": "FED-01",
+      "milestone": 4,
+      "given": "Two origins and an opt-in listing.",
+      "when": "Exchange signed revisions, replay an old copy after withdrawal, then submit conflicting heads.",
+      "then": "Verify signatures and audience before indexing. No resurrection. Quarantine conflicts and retain the watermark."
+    },
+    {
+      "id": "FED-02",
+      "milestone": 4,
+      "given": "Search sees a seller with a different ledger.",
+      "when": "Try checkout with local credits, then disconnect the remote feed.",
+      "then": "Discovery only. No automatic conversion or transfer. Show stale status. Local account and search still work."
+    },
+    {
+      "id": "FED-03",
+      "milestone": 4,
+      "given": "Private draft, restricted community listing and public listing with distinct audiences.",
+      "when": "Read feeds as guest, authorized peer and unrelated peer.",
+      "then": "Draft stays local. Only appropriate signed public fields propagate. No balance, address, receipt, contact or raw sensor data."
+    },
+    {
+      "id": "OPT-01",
+      "milestone": 5,
+      "given": "An optional OIDC provider linked to a known device.",
+      "when": "Turn off provider, unlink offline, remove connector and restart.",
+      "then": "Same owner fingerprint, local unlock, recovery, grants, credits and data. No provider traffic required."
+    },
+    {
+      "id": "OPT-02",
+      "milestone": 5,
+      "given": "Known and unknown devices with a provider token.",
+      "when": "Try issuer mismatch, same-email collision, changed audience, replayed callback and provider-only payment or recovery.",
+      "then": "Reject invalid identity assertions and all provider-only sensitive actions. Never auto-merge identities."
+    }
+  ]
+}

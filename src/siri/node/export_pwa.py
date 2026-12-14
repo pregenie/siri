@@ -22,14 +22,14 @@ class PwaExportResult(BaseModel):
 
 def export_github_pages_pwa(out_dir: Path) -> PwaExportResult:
     """Export standalone SIRI Phone PWA (index.html, manifest, sw.js, logo, favicon) to out_dir."""
-    from siri.node.server import get_pwa_html
+    from siri.node.server import get_classic_html, get_pwa_html
 
     out_dir.mkdir(parents=True, exist_ok=True)
     written: list[str] = []
 
     # Rewrite absolute root asset paths to relative './' so GitHub Pages subpath (/siri/) works!
     html = (
-        get_pwa_html()
+        get_classic_html()
         .replace(
             '<div class="tabs">',
             '<div class="tabs">\n    <a href="./live/" class="tab-btn" '
@@ -43,7 +43,9 @@ def export_github_pages_pwa(out_dir: Path) -> PwaExportResult:
         .replace('href="/manifest.json"', 'href="./manifest.json"')
         .replace("register('/sw.js')", "register('./sw.js')")
     )
-    (out_dir / "index.html").write_text(html, encoding="utf-8")
+    (out_dir / "classic.html").write_text(html, encoding="utf-8")
+    written.append("classic.html")
+    (out_dir / "index.html").write_text(get_pwa_html(), encoding="utf-8")
     written.append("index.html")
 
     manifest = {
@@ -51,8 +53,8 @@ def export_github_pages_pwa(out_dir: Path) -> PwaExportResult:
         "short_name": "SIRI",
         "start_url": "./",
         "display": "standalone",
-        "background_color": "#0b1120",
-        "theme_color": "#0f172a",
+        "background_color": "#18191c",
+        "theme_color": "#18191c",
         "icons": [
             {"src": "./favicon.png", "sizes": "64x64", "type": "image/png"},
             {"src": "./logo.jpeg", "sizes": "512x512", "type": "image/jpeg"},
@@ -65,7 +67,7 @@ def export_github_pages_pwa(out_dir: Path) -> PwaExportResult:
 
     (out_dir / "live").mkdir(exist_ok=True)
     for asset in [WEB.parent / "sw.js", *sorted(WEB.iterdir())]:
-        if not asset.is_file() or asset.suffix not in {".js", ".json", ".html"}:
+        if not asset.is_file() or asset.suffix not in {".css", ".js", ".json", ".html"}:
             continue
         name = asset.name if asset.parent != WEB else "live/" + asset.name
         target = out_dir / name

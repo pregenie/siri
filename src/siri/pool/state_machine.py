@@ -71,8 +71,8 @@ class PoolScheduler:
         self._previous_routing_policy = None
         return True
 
+    @staticmethod
     def _log(
-        self,
         session: Session,
         *,
         event_type: str,
@@ -176,39 +176,59 @@ class PoolScheduler:
         now: datetime | None = None,
     ) -> PoolDeviceRecord:
         """Update live advertised availability under the device's standing policy."""
-        ts = now or utc_now()
         with self._session_factory() as session:
-            device = session.get(PoolDeviceRecord, device_id)
-            if device is None:
-                raise ValueError(f"Device '{device_id}' is not enrolled.")
-            if device.status == "withdrawn":
-                raise ValueError(f"Device '{device_id}' is withdrawn; re-enroll to offer capacity.")
-
-            device.available = available
-            if offered_memory_gb is not None:
-                device.offered_memory_gb = offered_memory_gb
-            if max_concurrent_units is not None:
-                device.max_concurrent_units = max_concurrent_units
-            if can_verify is not None:
-                device.can_verify = can_verify
-            device.updated_at = ts
-
-            self._log(
+            device = self.offer_in(
                 session,
-                event_type="offer_updated",
-                authority=f"worker:{device_id}",
-                device_id=device_id,
-                policy_version=device.policy_version,
-                details={
-                    "available": device.available,
-                    "memory_gb": device.offered_memory_gb,
-                    "can_verify": device.can_verify,
-                },
-                now=ts,
+                device_id,
+                available,
+                offered_memory_gb,
+                max_concurrent_units,
+                can_verify,
+                now or utc_now(),
             )
             session.commit()
             session.refresh(device)
             return device
+
+    @staticmethod
+    def offer_in(
+        session: Session,
+        device_id: str,
+        available: bool,
+        offered_memory_gb: float | None,
+        max_concurrent_units: int | None,
+        can_verify: bool | None,
+        ts: datetime,
+    ) -> PoolDeviceRecord:
+        device = session.get(PoolDeviceRecord, device_id)
+        if device is None:
+            raise ValueError(f"Device '{device_id}' is not enrolled.")
+        if device.status == "withdrawn":
+            raise ValueError(f"Device '{device_id}' is withdrawn; re-enroll to offer capacity.")
+
+        device.available = available
+        if offered_memory_gb is not None:
+            device.offered_memory_gb = offered_memory_gb
+        if max_concurrent_units is not None:
+            device.max_concurrent_units = max_concurrent_units
+        if can_verify is not None:
+            device.can_verify = can_verify
+        device.updated_at = ts
+
+        PoolScheduler._log(
+            session,
+            event_type="offer_updated",
+            authority=f"worker:{device_id}",
+            device_id=device_id,
+            policy_version=device.policy_version,
+            details={
+                "available": device.available,
+                "memory_gb": device.offered_memory_gb,
+                "can_verify": device.can_verify,
+            },
+            now=ts,
+        )
+        return device
 
     def withdraw_device(
         self,
@@ -219,59 +239,63 @@ class PoolScheduler:
         now: datetime | None = None,
     ) -> list[str]:
         """Locally enforce withdrawal: stop active leases, block new dispatches, requeue units."""
-        ts = now or utc_now()
+        with self._session_factory.begin() as session:
+            return self.withdraw_in(session, device_id, reason, stop_delay_ms, now or utc_now())
+
+    @staticmethod
+    def withdraw_in(
+        session: Session, device_id: str, reason: str, stop_delay_ms: float | None, ts: datetime
+    ) -> list[str]:
         requeued: list[str] = []
-        with self._session_factory() as session:
-            device = session.get(PoolDeviceRecord, device_id)
-            if device is None:
-                raise ValueError(f"Device '{device_id}' is not enrolled.")
+        device = session.get(PoolDeviceRecord, device_id)
+        if device is None:
+            raise ValueError(f"Device '{device_id}' is not enrolled.")
 
-            prev = device.status
-            device.status = "withdrawn"
-            device.available = False
-            device.stop_delay_ms = stop_delay_ms
-            device.updated_at = ts
+        prev = device.status
+        device.status = "withdrawn"
+        device.available = False
+        device.stop_delay_ms = stop_delay_ms
+        device.updated_at = ts
 
-            stmt = select(PoolUnitRecord).where(
-                PoolUnitRecord.leased_device_id == device_id,
-                PoolUnitRecord.state.in_(["Leased", "Running"]),
-            )
-            for unit in session.scalars(stmt).all():
-                old_state = unit.state
-                unit.state = "Ready"
-                unit.leased_device_id = None
-                unit.leased_owner_id = None
-                unit.lease_expires_at = None
-                unit.updated_at = ts
-                requeued.append(unit.unit_id)
-                self._log(
-                    session,
-                    event_type="unit_requeued_on_withdrawal",
-                    authority=f"owner:{device.owner_id}",
-                    job_id=unit.job_id,
-                    unit_id=unit.unit_id,
-                    device_id=device_id,
-                    from_state=old_state,
-                    to_state="Ready",
-                    policy_version=device.policy_version,
-                    reason=reason,
-                    details={"stop_delay_ms": stop_delay_ms},
-                    now=ts,
-                )
-
-            self._log(
+        stmt = select(PoolUnitRecord).where(
+            PoolUnitRecord.leased_device_id == device_id,
+            PoolUnitRecord.state.in_(["Leased", "Running"]),
+        )
+        for unit in session.scalars(stmt).all():
+            old_state = unit.state
+            unit.state = "Ready"
+            unit.leased_device_id = None
+            unit.leased_owner_id = None
+            unit.lease_expires_at = None
+            unit.updated_at = ts
+            requeued.append(unit.unit_id)
+            PoolScheduler._log(
                 session,
-                event_type="device_withdrawn",
+                event_type="unit_requeued_on_withdrawal",
                 authority=f"owner:{device.owner_id}",
+                job_id=unit.job_id,
+                unit_id=unit.unit_id,
                 device_id=device_id,
-                from_state=prev,
-                to_state="withdrawn",
+                from_state=old_state,
+                to_state="Ready",
                 policy_version=device.policy_version,
                 reason=reason,
-                details={"requeued_units": requeued, "stop_delay_ms": stop_delay_ms},
+                details={"stop_delay_ms": stop_delay_ms},
                 now=ts,
             )
-            session.commit()
+
+        PoolScheduler._log(
+            session,
+            event_type="device_withdrawn",
+            authority=f"owner:{device.owner_id}",
+            device_id=device_id,
+            from_state=prev,
+            to_state="withdrawn",
+            policy_version=device.policy_version,
+            reason=reason,
+            details={"requeued_units": requeued, "stop_delay_ms": stop_delay_ms},
+            now=ts,
+        )
         return requeued
 
     def add_evidence(

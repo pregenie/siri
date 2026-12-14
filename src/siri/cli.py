@@ -80,6 +80,7 @@ from siri.exchange.state_machine import (
     UsuryGuardViolation,
     check_transaction_state_machine_spec,
 )
+from siri.identity.cli import install as install_workspace
 from siri.inference.base import InferenceBackend
 from siri.inference.factory import create_backend
 from siri.node.daemon import build_background_service_manifest
@@ -165,6 +166,7 @@ research_app = typer.Typer(
     help="Protocol 001 autonomous research allocator, causal probes & M0-vs-M1 matched recursion."
 )
 
+install_workspace(app)
 app.add_typer(models_app, name="models")
 app.add_typer(eval_app, name="eval")
 app.add_typer(specialize_app, name="specialize")

@@ -163,9 +163,11 @@ def test_automatic_signed_pool_earnings_with_strict_conservation(
 
 def test_siri_credits_pwa_api_and_cli_demo(tmp_path: Path) -> None:
     db_url = f"sqlite:///{tmp_path / 'credits_api.db'}"
-    web_app = create_node_app(database_url=db_url)
+    web_app = create_node_app(isolated_fixture=True, database_url=db_url)
     with TestClient(web_app) as client:
-        assert "SIRI Credits Savings &amp; Computer Work Earnings" in client.get("/").text
+        assert (
+            "SIRI Credits Savings &amp; Computer Work Earnings" in client.get("/classic.html").text
+        )
         Town(db_url).earn(client)
         assert client.post("/api/credits/record-work", json={"work_units": "99"}).status_code == 410
         assert client.get("/api/credits/savings/devon").json()["savings_balance_exact"] == "18"

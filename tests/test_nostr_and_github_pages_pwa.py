@@ -174,7 +174,7 @@ def test_github_pages_pwa_export_and_cli(tmp_path: Path) -> None:
     for fname in ("index.html", "manifest.json", "sw.js", "favicon.png", "logo.jpeg", ".nojekyll"):
         assert fname in res.files_written
         assert (out_dir / fname).exists()
-    html = (out_dir / "index.html").read_text(encoding="utf-8")
+    html = (out_dir / "classic.html").read_text(encoding="utf-8")
     assert 'src="./logo.jpeg"' in html
     assert "sendViaNostr" in html
     assert "_signBip340" in html

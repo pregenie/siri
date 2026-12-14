@@ -48,17 +48,30 @@ class BackgroundServiceManifest(BaseModel):
     runs_in_background: bool = True
 
 
-_PWA_SERVICE_WORKER_JS = """const CACHE_NAME = 'siri-sovereign-node-v1';
-const ASSETS = ['/', '/manifest.json', '/favicon.ico', '/logo.jpeg'];
+_PWA_SERVICE_WORKER_JS = """const CACHE_NAME = 'siri-sovereign-node-v2';
+const ASSETS = ['/', '/manifest.json', '/favicon.ico', '/favicon.png', '/logo.jpeg',
+  '/live/workspace.js', '/live/workspace-auth.js', '/live/workspace.css', '/live/sensors.js'];
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)));
-  self.skipWaiting();
+  e.waitUntil((async () => {
+    const shell = await caches.open(CACHE_NAME);
+    await shell.addAll(ASSETS.map(url => new Request(url, {cache: 'reload'})));
+    await self.skipWaiting();
+  })());
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(self.clients.claim());
+  e.waitUntil((async () => {
+    await caches.delete('siri-sovereign-node-v1');
+    await self.clients.claim();
+  })());
 });
 self.addEventListener('fetch', (e) => {
-  e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== self.location.origin ||
+      url.search || !ASSETS.includes(url.pathname)) return;
+  e.respondWith(fetch(e.request).catch(async () => {
+    const shell = await caches.open(CACHE_NAME);
+    return (await shell.match(e.request)) || Response.error();
+  }));
 });
 """
 

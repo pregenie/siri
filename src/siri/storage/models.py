@@ -1041,3 +1041,14 @@ class CreditOfferRecord(Base):
     service: Mapped[str] = mapped_column(String(48), primary_key=True)
     valid_until: Mapped[int] = mapped_column(BigInteger)
     signed_offer: Mapped[dict[str, Any]] = mapped_column(JSON)
+
+
+class WorkspaceItem(Base):
+    """Additive v1 journal and projections. Secret key material never belongs here."""
+
+    __tablename__ = "workspace_items"
+    kind: Mapped[str] = mapped_column(String(48),primary_key=True)
+    key: Mapped[str] = mapped_column(String(64),primary_key=True)
+    subject: Mapped[str] = mapped_column(String(128),index=True)
+    data: Mapped[dict[str,Any]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
