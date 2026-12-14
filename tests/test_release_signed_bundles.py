@@ -43,6 +43,7 @@ def _make_adapter_dir(root: Path) -> Path:
     return adapter
 
 
+@pytest.mark.usefixtures("signed_scenario")
 def test_cross_owner_signed_lora_bundle_http_import_auto_evolve_and_rollback(
     tmp_path: Path,
 ) -> None:
@@ -192,6 +193,7 @@ def test_cross_owner_signed_lora_bundle_http_import_auto_evolve_and_rollback(
         assert tc.get("/api/release/proposals/rel-mlx-001/replay").json()["consistent"] is True
 
 
+@pytest.mark.usefixtures("signed_scenario")
 def test_sybil_key_reuse_tampering_and_fabrication_are_mechanically_blocked(
     tmp_path: Path,
 ) -> None:

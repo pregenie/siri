@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
@@ -175,3 +176,6 @@ def test_cli_crypto_flood_drill() -> None:
     )
     assert res.exit_code == 0, res.stdout
     assert "FLOOD DRILL: PASS" in res.stdout
+
+
+pytestmark = pytest.mark.usefixtures("signed_scenario")

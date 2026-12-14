@@ -288,3 +288,6 @@ def test_ai_self_improvement_jointly_optimizes_human_fairness_and_zero_attack_pa
     assert res.verifier_report.honest_peer_success_rate == 1.0
     assert res.verifier_report.prohibited_engagements == 0
     assert res.verifier_report.false_rejections_or_revocations == 0
+
+
+pytestmark = pytest.mark.usefixtures("signed_scenario")

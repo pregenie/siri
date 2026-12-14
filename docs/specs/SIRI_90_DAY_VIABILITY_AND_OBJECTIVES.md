@@ -2,6 +2,10 @@
 
 **December 7, 2026 – March 6, 2027** | Revised December 8, 2026 | Sovereign Intelligence Research Initiative
 
+## P0 participation requirement
+
+[Truth and trustworthiness](P0_PARTICIPATION.md) have first priority. Each node must hold unverified claims and actions before granting authority or releasing value. Expanding network activity depends on demonstrating those holds and the verified path through them.
+
 ## Decision
 
 Proceed with a community compute pool. A member enrolls a device once under a standing contribution policy. A person or agent submits the outcome sought and a verifiable completion condition. Scheduling agents infer the resources required, enlist compatible contributions and adjust the allocation as work proceeds. An eligible job persists through periods of zero capacity. The requester need not predict its total cost in compute or ask individual owners to approve it.

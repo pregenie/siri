@@ -1,5 +1,11 @@
 # SIRI — Sovereign Intelligence Research Initiative
 
+## P0 · Mandatory Truth and Trustworthiness
+
+Every node must independently verify the evidence for a consequential action and the reliability of each participant in that activity before granting authority, accepting commitments or releasing value. Apply the same rule to people, devices, agents, organizations and SIRI itself. Keep participation voluntary. Permit low-risk contributions from newcomers with independent proof. Hold missing or disputed evidence, report uncertainty, and record corrections and results without erasing history. This takes priority over expanding participation or transaction features.
+
+See [implementation and acceptance](docs/specs/P0_PARTICIPATION.md).
+
 ## Revised Governing Principle
 
 SIRI exists to advance human sovereignty through continuously improving, open and independently operable artificial intelligence.

@@ -425,3 +425,6 @@ def test_formal_check_and_cli_settlement_demo(tmp_path: Path) -> None:
     assert "state=Settled" in res.stdout
     assert "access_revoked=True" in res.stdout
     assert "shapley_shares=(60, 40)" in res.stdout
+
+
+pytestmark = pytest.mark.usefixtures("signed_scenario")

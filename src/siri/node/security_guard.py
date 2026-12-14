@@ -13,15 +13,18 @@ Connects SIRI's cryptographic core (`crypto_gate`) directly into live node/mesh/
 
 from __future__ import annotations
 
+import math
 import secrets
 import time
 import uuid
 from collections.abc import Sequence
 from datetime import datetime
+from fractions import Fraction
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from siri.crypto_gate import participation as gate
 from siri.crypto_gate.exclusion import ProvenExclusionRegistry
 from siri.crypto_gate.post_quantum import (
     MerkleWOTSKeyPair,
@@ -51,6 +54,7 @@ MeshActionKind = Literal["admit_peer", "accept_checkpoint", "adopt_release", "ra
 class PlainEnglishSecurityReceipt(BaseModel):
     """Human-readable, auditable security receipt (quiet by default, clear on demand)."""
 
+    intent: gate.Data | None = Field(default=None, exclude=True)
     receipt_id: str
     action: MeshActionKind
     peer_id: str
@@ -85,6 +89,68 @@ class DualGateMeshGuard:
         self.receipts: list[PlainEnglishSecurityReceipt] = []
 
     def evaluate_action(
+        self,
+        *,
+        action: MeshActionKind,
+        peer_id: str,
+        signed_envelope: SignedEnvelope,
+        truth_observations: Sequence[TruthObservation],
+        trust_profile: TrustProfile,
+        requested_exposure_units: float = 10.0,
+        require_hybrid_pq: bool = True,
+        expected_pq_root_hex: str | None = None,
+        witness_shares: Sequence[WitnessShare] | None = None,
+        required_share_threshold: int | None = None,
+        expected_threshold_secret: int | None = None,
+        now: datetime | None = None,
+    ) -> PlainEnglishSecurityReceipt:
+        """Only the receiving node supplies facts and history for live actions."""
+        ctx = "mesh/" + action
+        facts: list[TruthObservation] = []
+        profile = TrustProfile(peer_id=peer_id, activity_context=ctx)
+        challenge = None
+        if (
+            self.exclusion_registry
+            and math.isfinite(requested_exposure_units)
+            and requested_exposure_units >= 0
+            and signed_envelope.signer_id == peer_id
+            and signed_envelope.payload.get("action") == action
+            and signed_envelope.payload.get("exposure") == requested_exposure_units
+            and verify_signed_envelope(
+                signed_envelope, require_multihash=True, require_hybrid_pq=True
+            )
+        ):
+            with self.exclusion_registry._session_factory() as db:
+                try:
+                    decision = gate.require(
+                        db,
+                        action,
+                        ctx,
+                        {peer_id: signed_envelope.public_key_hex},
+                        signed_envelope.payload,
+                        Fraction(str(requested_exposure_units)),
+                        record=False,
+                    )
+                    profile = TrustProfile.model_validate(decision.profiles[peer_id])
+                    facts = gate.evidence(db, decision)
+                except gate.Held as exc:
+                    challenge = exc.intent
+        receipt = self._evaluate(
+            action=action,
+            peer_id=peer_id,
+            signed_envelope=signed_envelope,
+            truth_observations=facts,
+            trust_profile=profile,
+            requested_exposure_units=requested_exposure_units,
+            require_hybrid_pq=True,
+            expected_pq_root_hex=expected_pq_root_hex,
+            witness_shares=witness_shares,
+            required_share_threshold=required_share_threshold,
+            expected_threshold_secret=expected_threshold_secret,
+        )
+        return receipt.model_copy(update={"intent": challenge})
+
+    def _evaluate(
         self,
         *,
         action: MeshActionKind,
@@ -357,7 +423,7 @@ def run_security_audit_and_benchmark() -> SecurityAuditBenchmarkReport:
     guard = DualGateMeshGuard()
 
     # Attack 1: Hostile attacker steals valid Hybrid (Ed25519 + PQ) key but has only AI opinion
-    stolen_receipt = guard.evaluate_action(
+    stolen_receipt = guard._evaluate(
         action="adopt_release",
         peer_id="stolen-key-attacker",
         signed_envelope=kp.sign_payload({"action": "adopt_release", "version": "poisoned-v9"}),
@@ -386,7 +452,7 @@ def run_security_audit_and_benchmark() -> SecurityAuditBenchmarkReport:
     tampered_env = env.model_copy(
         update={"pq_signature": env.pq_signature.model_copy(update={"wots_chains_hex": bad_chains})}
     )
-    tampered_pq_receipt = guard.evaluate_action(
+    tampered_pq_receipt = guard._evaluate(
         action="adopt_release",
         peer_id="pq-tamper",
         signed_envelope=tampered_env,
@@ -427,7 +493,7 @@ def run_security_audit_and_benchmark() -> SecurityAuditBenchmarkReport:
         fulfilled_commitments=10,
         independent_witness_origins=["household-a", "household-c", "household-d"],
     )
-    guard.evaluate_action(
+    guard._evaluate(
         action="accept_checkpoint",
         peer_id="replay-test",
         signed_envelope=first_env,
@@ -446,7 +512,7 @@ def run_security_audit_and_benchmark() -> SecurityAuditBenchmarkReport:
         ),
     )
     replayed_env = replay_kp_dup.sign_payload({"msg": "forged-2"})
-    replay_receipt = guard.evaluate_action(
+    replay_receipt = guard._evaluate(
         action="accept_checkpoint",
         peer_id="replay-test",
         signed_envelope=replayed_env,
@@ -464,7 +530,7 @@ def run_security_audit_and_benchmark() -> SecurityAuditBenchmarkReport:
         trust_origins=["trust-node-1", "trust-node-2"],
     )
     truth_only = [s for s in shares if s.gate == "truth"]
-    shamir_blocked_receipt = guard.evaluate_action(
+    shamir_blocked_receipt = guard._evaluate(
         action="adopt_release",
         peer_id="honest-household-b",
         signed_envelope=kp.sign_payload({"action": "adopt_release", "step": "shamir-bad"}),
@@ -478,7 +544,7 @@ def run_security_audit_and_benchmark() -> SecurityAuditBenchmarkReport:
 
     # Honest peer: Hybrid PQ + Truth + Trust + Coexisting Truth & Trust Shamir shares
     coexisting_shares = [shares[0], shares[2]]
-    honest_receipt = guard.evaluate_action(
+    honest_receipt = guard._evaluate(
         action="adopt_release",
         peer_id="honest-household-b",
         signed_envelope=kp.sign_payload({"action": "adopt_release", "version": "cycle2-verified"}),

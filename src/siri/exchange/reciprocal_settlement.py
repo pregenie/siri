@@ -26,6 +26,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from siri.crypto_gate import participation as gate
 from siri.exchange.settlement import serialize
 from siri.exchange.state_machine import UsuryGuardViolation
 from siri.pool.verification import FormalCheckReport, check_bounded_fsm
@@ -442,6 +443,25 @@ class ReciprocalSettlementMachine:
                 lock_role=lock_role,
                 required_qty=required_fallback_hours,
             )
+            gate.require(
+                session,
+                "open",
+                "reciprocal/" + ob.unit_label,
+                {who: None for who in (ob.debtor_id, ob.creditor_id, ob.fallback_owner_id) if who},
+                {
+                    "obligation": obligation_id,
+                    "originator": ob.originator_asset_id,
+                    "fallback": ob.fallback_asset_id,
+                    "principal": ob.principal_exact,
+                    "balance": ob.remaining_principal_exact,
+                    "agreement": ob.truth_evidence_ref,
+                    "advance": str(advance_f),
+                    "rate": str(cons_rate),
+                    "contribution": ob.contribution_service_spec,
+                    "comp": str(contrib_f),
+                },
+                exposure=principal_f,
+            )
             session.commit()
             session.refresh(ob)
             return ob
@@ -607,6 +627,34 @@ class ReciprocalSettlementMachine:
                     notes=notes,
                 )
             )
+            gate.require(
+                session,
+                "deliver",
+                "reciprocal/" + ob.unit_label,
+                {
+                    who: None
+                    for who in (ob.debtor_id, ob.creditor_id, ob.fallback_owner_id, verifier_id)
+                    if who
+                },
+                {
+                    "obligation": obligation_id,
+                    "originator": ob.originator_asset_id,
+                    "fallback": ob.fallback_asset_id,
+                    "principal": ob.principal_exact,
+                    "balance": ob.remaining_principal_exact,
+                    "agreement": ob.truth_evidence_ref,
+                    "id": settlement_id,
+                    "event": event_kind,
+                    "verifier": verifier_id,
+                    "quantity": str(undisputed_qty),
+                    "disputed": str(disputed_qty),
+                    "asset": asset_id,
+                    "notes": notes,
+                },
+                completion=(ob.debtor_id, gate.digest({"obligation": obligation_id}))
+                if ob.state == "Settled" and credited > 0
+                else None,
+            )
             session.commit()
             return ReceiptOutcome(
                 settlement_id=settlement_id,
@@ -653,6 +701,7 @@ class ReciprocalSettlementMachine:
                 "An unanswered message by itself is insufficient evidence that performance failed."
             )
         with self._session_factory() as session:
+            serialize(session)
             ob = session.get(ReciprocalObligationRecord, obligation_id)
             if ob is None:
                 raise ValueError(f"Obligation '{obligation_id}' not found.")
@@ -662,6 +711,26 @@ class ReciprocalSettlementMachine:
             if trigger_kind == "debtor_reported_inability":
                 ob.disclosed_shortfall = True
             ob.updated_at = utc_now()
+            gate.require(
+                session,
+                "fallback",
+                "reciprocal/" + ob.unit_label,
+                {
+                    who: None
+                    for who in (ob.debtor_id, ob.creditor_id, ob.fallback_owner_id, verifier_id)
+                    if who
+                },
+                {
+                    "obligation": obligation_id,
+                    "originator": ob.originator_asset_id,
+                    "fallback": ob.fallback_asset_id,
+                    "principal": ob.principal_exact,
+                    "balance": ob.remaining_principal_exact,
+                    "agreement": ob.truth_evidence_ref,
+                    "trigger": trigger_kind,
+                    "verifier": verifier_id,
+                },
+            )
             session.commit()
             session.refresh(ob)
             return ob
@@ -703,6 +772,7 @@ class ReciprocalSettlementMachine:
         if amt <= 0:
             raise ValueError("amount_settled must be positive.")
         with self._session_factory() as session:
+            serialize(session)
             ob = session.get(ReciprocalObligationRecord, obligation_id)
             if ob is None:
                 raise ValueError(f"Obligation '{obligation_id}' not found.")
@@ -713,6 +783,27 @@ class ReciprocalSettlementMachine:
             # Compensate verified contribution at most once up to published cap
             ob.contribution_comp_settled_exact = _frac_str(min(cap, already + amt))
             ob.updated_at = utc_now()
+            gate.require(
+                session,
+                "compensate",
+                "reciprocal/" + ob.unit_label,
+                {
+                    who: None
+                    for who in (ob.debtor_id, ob.creditor_id, ob.fallback_owner_id, verifier_id)
+                    if who
+                },
+                {
+                    "obligation": obligation_id,
+                    "originator": ob.originator_asset_id,
+                    "fallback": ob.fallback_asset_id,
+                    "principal": ob.principal_exact,
+                    "balance": ob.remaining_principal_exact,
+                    "agreement": ob.truth_evidence_ref,
+                    "amount": str(amt),
+                    "verifier": verifier_id,
+                    "result": ob.contribution_comp_settled_exact,
+                },
+            )
             session.commit()
             session.refresh(ob)
             return ob
@@ -730,6 +821,7 @@ class ReciprocalSettlementMachine:
             originator_only_surplus, debtor_only_surplus, combined_surplus
         )
         with self._session_factory() as session:
+            serialize(session)
             ob = session.get(ReciprocalObligationRecord, obligation_id)
             if ob is None:
                 raise ValueError(f"Obligation '{obligation_id}' not found.")
@@ -737,6 +829,23 @@ class ReciprocalSettlementMachine:
             ob.production_share_debtor_exact = _frac_str(debtor_share)
             ob.production_surplus_resolved = True
             ob.updated_at = utc_now()
+            gate.require(
+                session,
+                "surplus",
+                "reciprocal/" + ob.unit_label,
+                {who: None for who in (ob.debtor_id, ob.creditor_id, ob.fallback_owner_id) if who},
+                {
+                    "obligation": obligation_id,
+                    "originator": ob.originator_asset_id,
+                    "fallback": ob.fallback_asset_id,
+                    "principal": ob.principal_exact,
+                    "balance": ob.remaining_principal_exact,
+                    "agreement": ob.truth_evidence_ref,
+                    "originator_surplus": str(originator_only_surplus),
+                    "debtor": str(debtor_only_surplus),
+                    "combined": str(combined_surplus),
+                },
+            )
             session.commit()
         return orig_share, debtor_share
 
@@ -804,6 +913,22 @@ class ReciprocalSettlementMachine:
             ob.fallback_owner_id = slot.owner_id
             ob.state = "CompensatingViaResources"
             ob.updated_at = utc_now()
+            gate.require(
+                session,
+                "replace",
+                "reciprocal/" + ob.unit_label,
+                {who: None for who in (ob.debtor_id, ob.creditor_id, ob.fallback_owner_id) if who},
+                {
+                    "obligation": obligation_id,
+                    "originator": ob.originator_asset_id,
+                    "fallback": ob.fallback_asset_id,
+                    "principal": ob.principal_exact,
+                    "balance": ob.remaining_principal_exact,
+                    "agreement": ob.truth_evidence_ref,
+                    "rate": slot.conservative_output_rate_exact,
+                    "quantity": str(needed),
+                },
+            )
             session.commit()
             session.refresh(ob)
             return ob

@@ -13,6 +13,7 @@ from rich.table import Table
 
 from siri.config import get_settings
 from siri.crypto_gate.evolution import run_double_checked_defense_evolution
+from siri.crypto_gate.operator import app as participation_app
 from siri.crypto_gate.primitives import (
     Ed25519KeyPair,
     reconstruct_dual_gate_secret,
@@ -22,7 +23,6 @@ from siri.crypto_gate.schema import (
     AdaptiveDefensePolicy,
     LiveSessionTelemetry,
     TrustProfile,
-    TruthObservation,
 )
 from siri.crypto_gate.state_machine import (
     CryptoEngagementMachine,
@@ -179,6 +179,7 @@ app.add_typer(dev_app, name="dev")
 app.add_typer(economics_app, name="economics")
 app.add_typer(exchange_app, name="exchange")
 app.add_typer(crypto_app, name="crypto")
+app.add_typer(participation_app, name="participation")
 app.add_typer(node_app, name="node")
 app.add_typer(relay_app, name="relay")
 
@@ -3956,9 +3957,14 @@ def improve_search_policy() -> None:
 
 @exchange_app.command("demo")
 def exchange_demo() -> None:
-    """Run a production-backed trade lifecycle verifying anti-usury & independent reproduction."""
-    settings = get_settings()
-    engine = TransactionEngine(settings.resolved_database_url())
+    """Run an isolated trade rehearsal with anti-usury checks and reproduction."""
+    from siri.crypto_gate.rehearsal import Rehearsal
+
+    sim = Rehearsal()
+    sim.enroll("shop-west", "farm-east", "moisture-meter-1")
+    for member in ("shop-west", "farm-east"):
+        sim.prior(member, "trade/grain_drying")
+    engine = TransactionEngine(sim.url)
     tx_id = f"tx-demo-{int(datetime.now(tz=UTC).timestamp())}"
 
     engine.propose_transaction(
@@ -3976,9 +3982,10 @@ def exchange_demo() -> None:
             notes="29 credits vs 50 commercial drying quote.",
         ),
     )
-    engine.authorize(tx_id=tx_id, party_id="shop-west")
-    engine.authorize(tx_id=tx_id, party_id="farm-east")
-    engine.reserve_capacity(
+    sim.run(engine.authorize, tx_id=tx_id, party_id="shop-west")
+    sim.run(engine.authorize, tx_id=tx_id, party_id="farm-east")
+    sim.run(
+        engine.reserve_capacity,
         tx_id=tx_id,
         reservation=CapacityReservation(
             reservation_id=f"res-{tx_id}",
@@ -3991,7 +3998,8 @@ def exchange_demo() -> None:
 
     usury_blocked = False
     try:
-        engine.add_supplemental_claim(
+        sim.run(
+            engine.add_supplemental_claim,
             tx_id=tx_id,
             actor_id="shop-west",
             claim=SupplementalClaim(
@@ -4006,7 +4014,8 @@ def exchange_demo() -> None:
     except UsuryGuardViolation:
         usury_blocked = True
 
-    engine.add_supplemental_claim(
+    sim.run(
+        engine.add_supplemental_claim,
         tx_id=tx_id,
         actor_id="shop-west",
         claim=SupplementalClaim(
@@ -4018,7 +4027,8 @@ def exchange_demo() -> None:
             description="Metered aerated silo storage for 14 days.",
         ),
     )
-    engine.record_work_evidence(
+    sim.run(
+        engine.record_work_evidence,
         tx_id=tx_id,
         evidence=WorkEvidence(
             evidence_id=f"ev-work-{tx_id}",
@@ -4028,7 +4038,8 @@ def exchange_demo() -> None:
             observer_id="moisture-meter-1",
         ),
     )
-    settled = engine.record_receipt_and_settle(
+    settled = sim.run(
+        engine.record_receipt_and_settle,
         tx_id=tx_id,
         receipt=ReceiptConfirmation(
             receipt_id=f"rcpt-{tx_id}",
@@ -4107,8 +4118,13 @@ def exchange_search_matcher() -> None:
 @exchange_app.command("settlement-demo")
 def exchange_settlement_demo() -> None:
     """Run the 800 kg grain-cleaning + Shapley 3-account non-usury settlement demo."""
-    settings = get_settings()
-    machine = ReciprocalSettlementMachine(settings.resolved_database_url())
+    from siri.crypto_gate.rehearsal import Rehearsal
+
+    sim = Rehearsal()
+    sim.enroll("originator-a", "debtor-b", "verifier-indep")
+    for member in ("originator-a", "debtor-b"):
+        sim.prior(member, "reciprocal/accepted_kg")
+    machine = ReciprocalSettlementMachine(sim.url)
     ts_tag = int(datetime.now(tz=UTC).timestamp())
 
     orig_asset = f"dryer-attachment-{ts_tag}"
@@ -4133,7 +4149,8 @@ def exchange_settlement_demo() -> None:
 
     fractional_blocked = False
     try:
-        machine.create_obligation(
+        sim.run(
+            machine.create_obligation,
             obligation_id=f"bad-frac-{ts_tag}",
             debtor_id="debtor-b",
             creditor_id="originator-a",
@@ -4150,7 +4167,8 @@ def exchange_settlement_demo() -> None:
 
     usury_blocked = False
     try:
-        machine.create_obligation(
+        sim.run(
+            machine.create_obligation,
             obligation_id=f"bad-usury-{ts_tag}",
             debtor_id="debtor-b",
             creditor_id="originator-a",
@@ -4167,7 +4185,8 @@ def exchange_settlement_demo() -> None:
 
     legal_blocked = False
     try:
-        machine.create_obligation(
+        sim.run(
+            machine.create_obligation,
             obligation_id=f"bad-legal-{ts_tag}",
             debtor_id="debtor-b",
             creditor_id="originator-a",
@@ -4183,7 +4202,8 @@ def exchange_settlement_demo() -> None:
         legal_blocked = True
 
     ob_id = f"ob-sorter-{ts_tag}"
-    machine.create_obligation(
+    sim.run(
+        machine.create_obligation,
         obligation_id=ob_id,
         debtor_id="debtor-b",
         creditor_id="originator-a",
@@ -4196,19 +4216,22 @@ def exchange_settlement_demo() -> None:
         contribution_service_spec="Dryer commissioning -> 1 equivalent maintenance visit",
         contribution_comp_amount=1,
     )
-    machine.record_primary_delivery(
+    sim.run(
+        machine.record_primary_delivery,
         obligation_id=ob_id,
         settlement_id=f"p1-{ob_id}",
         undisputed_qty=500,
         verifier_id="verifier-indep",
     )
     booking = machine.compute_substitute_booking(ob_id)
-    machine.trigger_fallback(
+    sim.run(
+        machine.trigger_fallback,
         obligation_id=ob_id,
         trigger_kind="debtor_reported_inability",
         verifier_id="verifier-indep",
     )
-    machine.record_substitute_output(
+    sim.run(
+        machine.record_substitute_output,
         obligation_id=ob_id,
         settlement_id=f"s1-{ob_id}",
         asset_id=sorter_asset,
@@ -4216,7 +4239,8 @@ def exchange_settlement_demo() -> None:
         accepted_output_qty=240,
         verifier_id="verifier-indep",
     )
-    final_rec = machine.record_substitute_output(
+    final_rec = sim.run(
+        machine.record_substitute_output,
         obligation_id=ob_id,
         settlement_id=f"s2-{ob_id}",
         asset_id=sorter_asset,
@@ -4224,7 +4248,8 @@ def exchange_settlement_demo() -> None:
         accepted_output_qty=60,
         verifier_id="verifier-indep",
     )
-    shares = machine.record_production_surplus_shapley(
+    shares = sim.run(
+        machine.record_production_surplus_shapley,
         obligation_id=ob_id,
         originator_only_surplus=40,
         debtor_only_surplus=20,
@@ -4251,16 +4276,22 @@ def exchange_settlement_demo() -> None:
 @exchange_app.command("direct-demo")
 def exchange_direct_demo() -> None:
     """Demonstrate blockchain-free direct signed commitments, 3-way offset & offline P2P sync."""
-    import tempfile
 
-    settings = get_settings()
+    from siri.crypto_gate.rehearsal import Rehearsal
+
+    sim = Rehearsal()
+    other = Rehearsal()
+    store_a = SignedCommitmentStore(sim.url)
     tag = int(datetime.now(tz=UTC).timestamp())
-    store_a = SignedCommitmentStore(settings.resolved_database_url())
 
     elena_kp = Ed25519KeyPair(key_id="elena")
     marcus_kp = Ed25519KeyPair(key_id="marcus")
     priya_kp = Ed25519KeyPair(key_id="priya")
 
+    for db in sim, other:
+        db.enroll(elena_kp, marcus_kp, priya_kp)
+        for who in ("elena", "marcus"):
+            db.prior(who, "commitment/kg_grade_a_wheat")
     silo_id = f"wheat-bin-{tag}"
     store_a.register_capacity_slot(
         asset_id=silo_id,
@@ -4271,51 +4302,54 @@ def exchange_direct_demo() -> None:
     )
 
     c1 = f"tractor-repair-{tag}"
-    store_a.create_commitment(
+    sim.run(
+        store_a.create_commitment,
         commitment_id=c1,
         obligor_keypair=elena_kp,
         beneficiary_keypair=marcus_kp,
         obligor_id="elena",
         beneficiary_id="marcus",
         quantity=300,
+        tranche_count=2,
         unit_label="kg_grade_a_wheat",
         asset_id=silo_id,
         fallback_terms="Pre-authorized grain sorter slot at 160 kg/hr conservative rate",
         notes="Direct bilateral commitment for tractor repair (0% interest, no blockchain).",
     )
-    store_a.record_delivery_receipt(
+    sim.run(
+        store_a.record_delivery_receipt,
         receipt_id=f"receipt-1-{tag}",
         commitment_id=c1,
         beneficiary_keypair=marcus_kp,
-        quantity=100,
-        notes="First 100 kg Grade-A wheat weighed and confirmed directly by Marcus.",
+        quantity=150,
+        notes="First 150 kg Grade-A wheat weighed and confirmed directly by Marcus.",
     )
-    store_a.record_multilateral_offset(
+    sim.run(
+        store_a.record_multilateral_offset,
         offset_id=f"offset-1-{tag}",
         commitment_id=c1,
-        quantity=200,
+        quantity=150,
         participant_keypairs=[elena_kp, marcus_kp, priya_kp],
-        notes="3-way offset: Elena delivers 200 kg to Priya; Priya supplies solar power to Marcus.",
+        notes="3-way offset: Elena delivers 150 kg to Priya; Priya supplies solar power to Marcus.",
     )
     audit_a = store_a.audit_store()
 
-    with tempfile.TemporaryDirectory() as td:
-        store_b = SignedCommitmentStore(f"sqlite:///{Path(td) / 'peer_b.db'}")
-        # Independent offline agreement on Peer B merges cleanly with zero forks!
-        c2 = f"solar-maintenance-{tag}"
-        store_b.create_commitment(
-            commitment_id=c2,
-            obligor_keypair=marcus_kp,
-            beneficiary_keypair=priya_kp,
-            obligor_id="marcus",
-            beneficiary_id="priya",
-            quantity=4,
-            unit_label="shop_hours",
-            notes="Offline commitment created independently on Peer B.",
-        )
-        audit_b = store_b.sync_records(store_a.export_records())
-        audit_a_merged = store_a.sync_records(store_b.export_records())
-
+    store_b = SignedCommitmentStore(other.url)
+    # Independent offline agreement on Peer B merges cleanly with zero forks!
+    c2 = f"solar-maintenance-{tag}"
+    other.run(
+        store_b.create_commitment,
+        commitment_id=c2,
+        obligor_keypair=marcus_kp,
+        beneficiary_keypair=priya_kp,
+        obligor_id="marcus",
+        beneficiary_id="priya",
+        quantity=4,
+        unit_label="shop_hours",
+        notes="Offline commitment created independently on Peer B.",
+    )
+    audit_b = other.run(store_b.sync_records, store_a.export_records())
+    audit_a_merged = sim.run(store_a.sync_records, store_b.export_records())
     formal = check_signed_commitment_fsm_spec()
     console.print(
         f"[green]Direct Signed Commitments (Blockchain-Free):[/green] "
@@ -4480,8 +4514,10 @@ def crypto_flood_drill(
 @crypto_app.command("demo")
 def crypto_demo() -> None:
     """Demonstrate dual-gate Ed25519, threshold vault, auto-revoke & defense evolution."""
-    settings = get_settings()
-    db_url = settings.resolved_database_url()
+    from siri.crypto_gate.rehearsal import Rehearsal
+
+    sim = Rehearsal()
+    db_url = sim.url
     t0 = datetime.now(tz=UTC)
     node_kp = Ed25519KeyPair(key_id="siri-node-alpha")
     peer_kp = Ed25519KeyPair(key_id="peer-coop-1")
@@ -4516,30 +4552,15 @@ def crypto_demo() -> None:
         database_url=db_url, node_keypair=node_kp, policy=evolved_pol
     )
     sid = f"sess-{int(t0.timestamp())}"
+    sim.enroll(peer_kp)
+    sim.prior(peer_kp.key_id, "pool_dispatch")
+    payload = {"session": sid, "action": "pool_dispatch", "exposure": 20}
+    sim.prepare("engage", "pool_dispatch", peer_kp, payload, 20)
     dec = machine.request_engagement(
         session_id=sid,
-        signed_request=peer_kp.sign_payload({"session": sid, "action": "pool_dispatch"}),
-        observations=[
-            TruthObservation(
-                observation_id="o1",
-                origin_source_id="src-1",
-                observed_at=t0 - timedelta(seconds=10),
-                supports_claim=True,
-            ),
-            TruthObservation(
-                observation_id="o2",
-                origin_source_id="src-2",
-                observed_at=t0 - timedelta(seconds=10),
-                supports_claim=True,
-            ),
-        ],
-        trust_profile=TrustProfile(
-            peer_id="peer-coop-1",
-            activity_context="pool_dispatch",
-            independent_witness_origins=["w1", "w2"],
-            fulfilled_commitments=25,
-            total_commitments=25,
-        ),
+        signed_request=peer_kp.sign_payload(payload),
+        observations=[],
+        trust_profile=TrustProfile(peer_id=peer_kp.key_id, activity_context="pool_dispatch"),
         requested_exposure_units=20.0,
         now=t0,
     )

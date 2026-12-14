@@ -112,7 +112,7 @@ def test_live_dual_gate_mesh_guard_http_endpoints_and_plain_english_receipts(
     env = kp.sign_payload({"action": "accept_checkpoint", "step": 60})
 
     with TestClient(node_app) as client:
-        # 1. Valid hybrid PQ key + fresh independent Truth + bounded newcomer -> status='limited'
+        # A requester cannot certify itself by supplying its own witnesses.
         ok_resp = client.post(
             "/api/p2p/security/evaluate",
             json={
@@ -143,9 +143,9 @@ def test_live_dual_gate_mesh_guard_http_endpoints_and_plain_english_receipts(
         )
         assert ok_resp.status_code == 200
         ok_data = ok_resp.json()
-        assert ok_data["status"] == "limited"
+        assert ok_data["status"] == "blocked"
         assert ok_data["hybrid_pq_verified"] is True
-        assert "safe low limits" in ok_data["plain_english_summary"]
+        assert ok_data["truth_verified"] is False
 
         # 2. Same valid hybrid PQ key asking for huge exposure with zero Truth -> BLOCKED!
         env2 = kp.sign_payload({"action": "adopt_release", "version": "evil-v9"})

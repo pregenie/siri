@@ -7,10 +7,12 @@ from datetime import UTC
 from fractions import Fraction
 from typing import Any
 
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from siri.crypto_gate import participation as gate
 from siri.crypto_gate.exclusion import ProvenActorExcludedError
+from siri.crypto_gate.participation import serialize as serialize
 from siri.crypto_gate.primitives import SignedEnvelope, verify_signed_envelope
 from siri.exchange.value import (
     PROFILES,
@@ -43,12 +45,18 @@ class CreditIntegrityViolation(PermissionError):
     """A credit operation lacks authorization, evidence, or sufficient backing."""
 
 
-def serialize(session: Session) -> None:
-    """Serialize balance mutations before reading any balance, including absent rows."""
-    if session.get_bind().dialect.name == "sqlite":
-        session.execute(text("BEGIN IMMEDIATE"))
-    else:
-        session.execute(text("SELECT pg_advisory_xact_lock(74517429)"))
+def verify_action(
+    session: Session,
+    action: str,
+    context: str,
+    members: set[str],
+    terms: dict[str, Any],
+    *,
+    completion: tuple[str, str] | None = None,
+    exposure: Fraction = Fraction(),
+) -> None:
+    keys = {m: identity(session, m).public_key_hex for m in members}
+    gate.require(session, action, context, keys, terms, exposure, completion=completion)
 
 
 def identity(session: Session, member: str) -> CreditIdentityRecord:
@@ -105,7 +113,20 @@ def account(session: Session, member: str) -> SiriCreditAccountRecord:
     return row
 
 
-def post(
+def post(session: Session, **kwargs: Any) -> SiriCreditEntryRecord:
+    """Only savings transfers can be posted outside the internal settlement functions."""
+    if kwargs.get("kind") != "SpendSavings" or kwargs.get("resource") not in {
+        "market",
+        "transfer",
+        "compute",
+        "storage",
+        "remedy",
+    }:
+        raise CreditIntegrityViolation("Invalid external posting")
+    return _post(session, **kwargs)
+
+
+def _post(
     session: Session,
     *,
     entry: str,
@@ -127,6 +148,44 @@ def post(
         or session.get(SiriCreditEntryRecord, entry) is not None
     ):
         raise CreditIntegrityViolation("Invalid transfer or conflicting receipt ID")
+    if kind == "SpendSavings":
+        if not source or not destination:
+            raise CreditIntegrityViolation("Both transfer parties required")
+        if resource not in {"market", "remedy"}:
+            terms: dict[str, Any] = {
+                "entry_id": entry,
+                "entry_kind": kind,
+                "from": source,
+                "to": destination,
+                "credits": str(amount),
+                "notes": notes,
+            }
+            if resource != "transfer":
+                terms.update(resource=resource, units=units)
+            if "signature_hex" not in proof:
+                raise CreditIntegrityViolation("Sender signature required")
+            authorize(session, terms, [SignedEnvelope.model_validate(proof)], {source})
+        else:
+            if not order or ("debit" if resource == "market" else "authorization") not in proof:
+                raise CreditIntegrityViolation("Signed marketplace authorization required")
+            terms = {
+                "entry": entry,
+                "from": source,
+                "to": destination,
+                "amount": str(amount),
+                "order": order,
+                "units": units,
+                "resource": resource,
+                "proof": proof,
+            }
+        verify_action(
+            session,
+            kind,
+            f"credits/{resource}",
+            {source, destination},
+            terms,
+            exposure=amount if resource != "remedy" else Fraction(),
+        )
     if source:
         sender = account(session, source)
         remaining = Fraction(sender.balance_exact) - amount
@@ -210,8 +269,15 @@ def backing(session: Session, signed: Attestation) -> SiriCreditEntryRecord:
             raise CreditIntegrityViolation("Redemption exceeds this asset's credit backing")
         slot.reserved_exact = str(locked - qty)
         slot.total_available_exact = str(total - qty)
+    verify_action(
+        session,
+        b.action,
+        f"backing/{b.asset_kind}",
+        {b.member_id, b.reviewer, slot.owner_id},
+        b.model_dump(),
+    )
     reserve_proof(session, b.evidence_sha256, b.entry_id)
-    return post(
+    return _post(
         session,
         entry=b.entry_id,
         kind="LockRealBacking" if b.action == "lock" else "RedeemAndRetire",
@@ -232,6 +298,7 @@ def publish(session: Session, signature: SignedEnvelope) -> None:
     now = int(time.time())
     if offer.service not in RATES or not now < offer.valid_until <= now + 86400:
         raise ValueError("Supply offers must be for a supported service within 24 hours")
+    verify_action(session, "offer", f"credits/{offer.service}", {offer.member}, offer.model_dump())
     session.merge(
         CreditOfferRecord(
             member_id=offer.member,
@@ -295,7 +362,14 @@ def fund(session: Session, agreement: Fund) -> CreditOrderRecord:
         raise CreditIntegrityViolation("Task already compensated")
     if q != quote(session, o):
         raise CreditIntegrityViolation("Quote is stale or modified. Obtain fresh signatures")
-    post(
+    verify_action(
+        session,
+        "fund",
+        f"credits/{o.service}/{o.purpose}",
+        {o.provider, o.beneficiary, o.reviewer, o.sponsor},
+        q.model_dump(),
+    )
+    _post(
         session,
         entry="fund:" + o.order_id,
         kind="FundJobEscrow",
@@ -396,6 +470,14 @@ def settle(
             "pay:" + o.order_id,
         )
     authorize(session, d.model_dump(), signed.signatures, members)
+    verify_action(
+        session,
+        "settle",
+        f"credits/{o.service}/{o.purpose}",
+        members | {o.sponsor},
+        d.model_dump(),
+        completion=(o.provider, digest({"order": o.order_id})),
+    )
     key = "pay:" + o.order_id
     if d.usage:
         reserve_proof(session, digest({"provider": o.provider, "usage": d.usage.model_dump()}), key)
@@ -410,7 +492,7 @@ def settle(
         (o.provider, q.reward, o.service, key, str(d.quantity)),
         (o.reviewer, q.review, "verification", "review:" + o.order_id, "1"),
     ):
-        post(
+        _post(
             session,
             entry=entry,
             kind="VerifiedWorkEarnings",
@@ -432,7 +514,14 @@ def refund(session: Session, row: CreditOrderRecord, proof: dict[str, Any]) -> N
     o = q.order
     if row.state != "funded":
         raise CreditIntegrityViolation("Order already closed")
-    post(
+    verify_action(
+        session,
+        "refund",
+        f"credits/{o.service}/{o.purpose}",
+        {o.sponsor, o.provider},
+        {"quote": digest(q.model_dump()), "proof": proof},
+    )
+    _post(
         session,
         entry="refund:" + o.order_id,
         kind="RefundEscrow",
@@ -536,4 +625,37 @@ def check_evidence(session: Session, e: SiriCreditEntryRecord) -> bool:
             and e.resource_kind == ("verification" if reviewer else o.service)
             and authentic(d.model_dump(), accepted.signatures, actors)
         )
-    return e.entry_kind == "SpendSavings"
+    if e.entry_kind != "SpendSavings" or not e.from_account_id or not e.to_account_id:
+        return False
+    if e.resource_kind not in {"market", "remedy"}:
+        terms: dict[str, Any] = {
+            "entry_id": e.entry_id,
+            "entry_kind": e.entry_kind,
+            "from": e.from_account_id,
+            "to": e.to_account_id,
+            "credits": e.credits_exact,
+            "notes": e.notes,
+        }
+        if e.resource_kind != "transfer":
+            terms.update(resource=e.resource_kind, units=e.work_units_exact)
+        if not authentic(terms, [SignedEnvelope.model_validate(payload)], {e.from_account_id}):
+            return False
+    else:
+        terms = {
+            "entry": e.entry_id,
+            "from": e.from_account_id,
+            "to": e.to_account_id,
+            "amount": e.credits_exact,
+            "order": e.job_id,
+            "units": e.work_units_exact,
+            "resource": e.resource_kind,
+            "proof": payload,
+        }
+    return gate.audited(
+        session,
+        e.entry_kind,
+        f"credits/{e.resource_kind}",
+        {e.from_account_id, e.to_account_id},
+        terms,
+        Fraction(e.credits_exact) if e.resource_kind != "remedy" else Fraction(),
+    )

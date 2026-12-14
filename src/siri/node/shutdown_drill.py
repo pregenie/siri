@@ -161,16 +161,19 @@ def run_three_household_shutdown_drill(
             )
             ckpt60_sha = compute_artifact_tree_sha256(ckpt60_dir).tree_sha256
 
+            from siri.crypto_gate.rehearsal import Rehearsal
+
+            towns = [Rehearsal() for _ in range(4)]
             # Create the 3 initial household nodes
             app_founder = create_node_app(
-                database_url=f"sqlite:///{root / 'founder' / 'node.db'}",
+                database_url=towns[0].url,
                 host_node_id="founder-home",
                 home_keypair=kp_founder,
                 direct_endpoints=[url_founder],
                 artifact_roots=[base_model_dir, dataset_dir, ckpt60_dir],
             )
             app_b = create_node_app(
-                database_url=f"sqlite:///{root / 'household_b' / 'node.db'}",
+                database_url=towns[1].url,
                 host_node_id="household-b",
                 home_keypair=kp_b,
                 direct_endpoints=[url_b],
@@ -180,7 +183,7 @@ def run_three_household_shutdown_drill(
                 ),
             )
             app_c = create_node_app(
-                database_url=f"sqlite:///{root / 'household_c' / 'node.db'}",
+                database_url=towns[2].url,
                 host_node_id="household-c",
                 home_keypair=kp_c,
                 direct_endpoints=[url_c],
@@ -205,6 +208,15 @@ def run_three_household_shutdown_drill(
                 checkpoint_mirror_peers=[url_founder, url_b],
                 status="checkpointed",
             )
+            for town in towns:
+                for app in (app_founder, app_b, app_c):
+                    rec = app.state.peer_record
+                    town.mesh("admit_peer", rec.peer_id, rec.signed_envelope)
+                town.mesh(
+                    "accept_checkpoint",
+                    step60_state.active_worker_peer_id,
+                    step60_state.signed_envelope,
+                )
             app_founder.state.experiment_ledger.upsert(step60_state)
 
             with (
@@ -270,7 +282,7 @@ def run_three_household_shutdown_drill(
                 book_d = PeerAddressBook(root / "household_d" / "peers.json")
                 imported = book_d.accept_invitation(invitation)
                 app_d = create_node_app(
-                    database_url=f"sqlite:///{root / 'household_d' / 'node.db'}",
+                    database_url=towns[3].url,
                     host_node_id="household-d",
                     home_keypair=kp_d,
                     direct_endpoints=[url_d],
@@ -280,6 +292,9 @@ def run_three_household_shutdown_drill(
                     ),
                 )
 
+                for town in towns:
+                    rec = app_d.state.peer_record
+                    town.mesh("admit_peer", rec.peer_id, rec.signed_envelope)
                 with TestClient(app_d) as c_d:
                     live_clients[url_d] = c_d
                     sync_peers_and_experiments(
@@ -448,7 +463,14 @@ def run_three_household_shutdown_drill(
 
                     # Fresh Household D pulls candidate P2P from Household C (skipping Founder),
                     # independently reproduces on held_out, co-signs, and adopts locally!
-                    ctrl_d = ReleaseController(f"sqlite:///{root / 'household_d' / 'release.db'}")
+                    from siri.release.bundle import (
+                        import_verified_bundle_into_controller,
+                        load_release_bundle,
+                    )
+
+                    release_sim = Rehearsal()
+                    release_sim.enroll(kp_b, kp_c, kp_d)
+                    ctrl_d = ReleaseController(release_sim.url)
                     repro_d = reproduce_and_cosign_bundle(
                         bundle=bundle,
                         reproducer_keypair=kp_d,
@@ -466,7 +488,12 @@ def run_three_household_shutdown_drill(
                         out_bundle_path=root / "household_d" / "cycle2_reproduced.json",
                         peer_urls=[url_founder, url_c],
                         peer_client_factory=_router_factory,
-                        controller=ctrl_d,
+                    )
+                    repro_d.import_result = release_sim.run(
+                        import_verified_bundle_into_controller,
+                        ctrl_d,
+                        load_release_bundle(Path(repro_d.output_bundle_path)),
+                        artifact_dir=Path(repro_d.adapter_dir),
                         auto_evolve=True,
                     )
 

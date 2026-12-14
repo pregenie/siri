@@ -19,9 +19,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from siri.crypto_gate.primitives import canonical_json_bytes
 from siri.crypto_gate.schema import TruthObservation
-from siri.provenance import sha256_bytes, utc_now
+from siri.provenance import utc_now
 from siri.storage.database import create_session_factory
 from siri.storage.models import ProvenExclusionRecord
 
@@ -73,7 +72,7 @@ class ProvenExclusionRegistry:
         exclusion_id: str,
         actor_id: str,
         violation_kind: ViolationKind,
-        corroborating_observations: Sequence[TruthObservation],
+        corroborating_observations: Sequence[TruthObservation] | None,
         actor_pubkey_hex: str | None = None,
         actor_category: ActorCategory = "participant",
         notes: str = "",
@@ -86,7 +85,7 @@ class ProvenExclusionRegistry:
             )
 
         independent_origins: set[str] = set()
-        for obs in corroborating_observations:
+        for obs in corroborating_observations or ():
             if obs.ai_only_opinion:
                 continue
             if obs.contradicts_claim:
@@ -96,25 +95,41 @@ class ProvenExclusionRegistry:
             if obs.supports_claim:
                 independent_origins.add(obs.origin_source_id)
 
-        if len(independent_origins) < self.min_corroborating_origins:
+        if (
+            corroborating_observations is not None
+            and len(independent_origins) < self.min_corroborating_origins
+        ):
             raise InsufficientExclusionProofError(
                 f"Exclusion requires >= {self.min_corroborating_origins} independent non-AI "
                 f"corroborating origins (got {len(independent_origins)}). Rumors/AI-only denied."
             )
 
-        origins_sorted = sorted(independent_origins)
-        proof_sha = sha256_bytes(
-            canonical_json_bytes(
-                {
-                    "exclusion_id": exclusion_id,
-                    "actor_id": actor_id,
-                    "actor_pubkey_hex": actor_pubkey_hex,
-                    "violation_kind": violation_kind,
-                    "origins": origins_sorted,
-                }
-            )
-        )
+        from siri.crypto_gate import participation as gate
+
         with self._session_factory() as session:
+            gate.serialize(session)
+            if session.get(ProvenExclusionRecord, exclusion_id):
+                raise InsufficientExclusionProofError("An exclusion cannot be overwritten")
+            # A report cannot exclude a stranger with only an accusation and origin labels.
+            decision = gate.require(
+                session,
+                "exclude",
+                "governance",
+                {actor_id: actor_pubkey_hex},
+                {
+                    "id": exclusion_id,
+                    "violation": violation_kind,
+                    "category": actor_category,
+                    "notes": notes,
+                },
+            )
+            actor_pubkey_hex = decision.intent["parties"][actor_id]
+            origins_sorted = sorted(o.origin_source_id for o in gate.evidence(session, decision))
+            if len(origins_sorted) < self.min_corroborating_origins:
+                raise InsufficientExclusionProofError(
+                    "Insufficient signed independent observations"
+                )
+            proof_sha = decision.digest
             rec = ProvenExclusionRecord(
                 exclusion_id=exclusion_id,
                 actor_id=actor_id,
@@ -127,7 +142,7 @@ class ProvenExclusionRegistry:
                 notes=notes,
                 created_at=utc_now(),
             )
-            session.merge(rec)
+            session.add(rec)
             session.commit()
 
         return ExclusionEntryView(

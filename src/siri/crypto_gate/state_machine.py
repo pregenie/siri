@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import math
 import uuid
 from collections.abc import Hashable, Sequence
 from datetime import datetime, timedelta
+from fractions import Fraction
 from typing import Any, cast
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from siri.crypto_gate import participation as gate
 from siri.crypto_gate.exclusion import ProvenExclusionRegistry
 from siri.crypto_gate.primitives import (
     Ed25519KeyPair,
@@ -30,6 +33,7 @@ from siri.pool.verification import FormalCheckReport, check_bounded_fsm
 from siri.provenance import sha256_bytes, utc_now
 from siri.storage.database import create_session_factory
 from siri.storage.models import CryptoEventRecord, CryptoSessionRecord
+from siri.storage.participation import Admission
 
 
 def evaluate_truth_gate(
@@ -92,6 +96,12 @@ def evaluate_trust_gate(
     3. Bounds exposure during a single pending dispute instead of freezing honest peers.
     """
     unique_witnesses = len(set(profile.independent_witness_origins))
+    if (
+        not math.isfinite(requested_exposure_units)
+        or requested_exposure_units < 0
+        or profile.fulfilled_commitments > profile.total_commitments
+    ):
+        return False, unique_witnesses, "invalid_profile_or_exposure"
 
     # Pending disputes: bound exposure cleanly up to max_bounded_disputes; block beyond that
     if profile.unresolved_disputes > policy.max_unresolved_disputes:
@@ -219,7 +229,75 @@ class CryptoEngagementMachine:
         requested_exposure_units: float,
         now: datetime | None = None,
     ) -> EngagementDecision:
-        """Gate cryptographic engagement on signature + Truth AND Trust coexistence."""
+        """The caller may request scope but cannot provide its own evidence or track record."""
+        if not math.isfinite(requested_exposure_units) or requested_exposure_units < 0:
+            raise ValueError("Invalid exposure")
+        with self._session_factory() as db:
+            gate.serialize(db)
+            challenge = None
+            decision = None
+            denied_trust = None
+            profile = TrustProfile(
+                peer_id=signed_request.signer_id, activity_context=trust_profile.activity_context
+            )
+            facts: list[TruthObservation] = []
+            payload = signed_request.payload
+            bound = (
+                verify_signed_envelope(signed_request)
+                and profile.peer_id == trust_profile.peer_id
+                and payload.get("session") == session_id
+                and payload.get("action") == profile.activity_context
+                and payload.get("exposure") == requested_exposure_units
+                and math.isfinite(requested_exposure_units)
+                and requested_exposure_units >= 0
+            )
+            if bound:
+                try:
+                    decision = gate.require(
+                        db,
+                        "engage",
+                        profile.activity_context,
+                        {profile.peer_id: signed_request.public_key_hex},
+                        payload,
+                        Fraction(str(requested_exposure_units)),
+                        record=False,
+                    )
+                    profile = TrustProfile.model_validate(decision.profiles[profile.peer_id])
+                    facts = gate.evidence(db, decision)
+                except gate.Held as exc:
+                    challenge = exc.intent
+                    if exc.reason.startswith("DeniedTrust"):
+                        denied_trust = exc.reason
+                        profile = gate.history(db, profile.peer_id, profile.activity_context)
+                        if exc.intent:
+                            facts = gate.evidence(db, Admission(intent=exc.intent))
+            return self._evaluate(
+                db,
+                session_id=session_id,
+                signed_request=signed_request,
+                observations=facts,
+                trust_profile=profile,
+                requested_exposure_units=requested_exposure_units,
+                now=now,
+                admission=decision,
+                denied_trust=denied_trust,
+                challenge=challenge,
+            )
+
+    def _evaluate(
+        self,
+        session: Session,
+        *,
+        session_id: str,
+        signed_request: SignedEnvelope,
+        observations: Sequence[TruthObservation],
+        trust_profile: TrustProfile,
+        requested_exposure_units: float,
+        now: datetime | None,
+        admission: Admission | None,
+        denied_trust: str | None = None,
+        challenge: gate.Data | None = None,
+    ) -> EngagementDecision:
         ts = now or utc_now()
         sig_ok = verify_signed_envelope(signed_request)
         evidence_sha = sha256_bytes(
@@ -237,6 +315,9 @@ class CryptoEngagementMachine:
             requested_exposure_units=requested_exposure_units,
             policy=self.policy,
         )
+
+        if denied_trust:
+            trust_ok, trust_reason = False, denied_trust
 
         # Dual-gate invariant + proven exclusion bar (zero bank/government exemptions)
         state: EngagementState
@@ -261,6 +342,8 @@ class CryptoEngagementMachine:
             state = "DeniedTrust"
             reason = trust_reason
         else:
+            if admission and not session.get(Admission, admission.digest):
+                session.add(admission)
             state = "Engaged"
             engaged = True
             duration_s = compute_adaptive_duration(
@@ -275,6 +358,7 @@ class CryptoEngagementMachine:
             capability_env = self.node_keypair.sign_payload(
                 {
                     "session_id": session_id,
+                    "admission": admission.digest if admission else None,
                     "peer_id": trust_profile.peer_id,
                     "peer_public_key_hex": signed_request.public_key_hex,
                     "activity_context": trust_profile.activity_context,
@@ -286,43 +370,51 @@ class CryptoEngagementMachine:
                 }
             )
 
-        with self._session_factory() as session:
-            rec = CryptoSessionRecord(
-                session_id=session_id,
-                peer_id=trust_profile.peer_id,
-                peer_public_key_hex=signed_request.public_key_hex,
-                activity_context=trust_profile.activity_context,
-                state=state,
-                truth_passed=truth_ok,
-                trust_passed=trust_ok,
-                policy_version=self.policy.policy_version,
-                evidence_sha256=evidence_sha,
-                max_exposure_units=requested_exposure_units,
-                adaptive_duration_s=duration_s,
-                issued_at=issued_at,
-                expires_at=expires_at,
-                capability_envelope_json=(
-                    capability_env.model_dump() if capability_env is not None else None
-                ),
-            )
-            session.add(rec)
-            self._log(
-                session,
-                session_id=session_id,
-                event_type="engagement_evaluated",
-                from_state="Requested",
-                to_state=state,
-                reason=reason,
-                details={
-                    "sig_ok": sig_ok,
-                    "truth_ok": truth_ok,
-                    "trust_ok": trust_ok,
-                    "adaptive_duration_s": duration_s,
-                },
-                now=ts,
-            )
-            session.commit()
-
+        rec = CryptoSessionRecord(
+            session_id=session_id,
+            peer_id=trust_profile.peer_id,
+            peer_public_key_hex=signed_request.public_key_hex,
+            activity_context=trust_profile.activity_context,
+            state=state,
+            truth_passed=truth_ok,
+            trust_passed=trust_ok,
+            policy_version=self.policy.policy_version,
+            evidence_sha256=evidence_sha,
+            max_exposure_units=requested_exposure_units,
+            adaptive_duration_s=duration_s,
+            issued_at=issued_at,
+            expires_at=expires_at,
+            capability_envelope_json=(
+                capability_env.model_dump() if capability_env is not None else None
+            ),
+        )
+        previous = session.get(CryptoSessionRecord, session_id)
+        if previous is not None and (
+            previous.state != "HeldForEvidence"
+            or previous.peer_id != rec.peer_id
+            or previous.peer_public_key_hex != rec.peer_public_key_hex
+            or previous.activity_context != rec.activity_context
+            or previous.max_exposure_units != rec.max_exposure_units
+        ):
+            raise gate.Held("Conflicting or already used session")
+        previous_state = previous.state if previous else "Requested"
+        session.merge(rec)
+        self._log(
+            session,
+            session_id=session_id,
+            event_type="engagement_evaluated",
+            from_state=previous_state,
+            to_state=state,
+            reason=reason,
+            details={
+                "sig_ok": sig_ok,
+                "truth_ok": truth_ok,
+                "trust_ok": trust_ok,
+                "adaptive_duration_s": duration_s,
+            },
+            now=ts,
+        )
+        session.commit()
         return EngagementDecision(
             session_id=session_id,
             state=state,
@@ -336,6 +428,7 @@ class CryptoEngagementMachine:
             policy_version=self.policy.policy_version,
             reason=reason,
             capability_envelope=capability_env,
+            intent=challenge,
         )
 
     def evaluate_live_telemetry(
@@ -443,9 +536,32 @@ class CryptoEngagementMachine:
             rec = session.get(CryptoSessionRecord, session_id)
             if rec is None or rec.state != "Engaged" or rec.capability_envelope_json is None:
                 return False
-            if rec.expires_at is not None and as_utc(ts) >= as_utc(rec.expires_at):
+            if (
+                rec.issued_at is None
+                or as_utc(ts) < as_utc(rec.issued_at)
+                or rec.expires_at is None
+                or as_utc(ts) >= as_utc(rec.expires_at)
+            ):
                 return False
             env = SignedEnvelope.model_validate(rec.capability_envelope_json)
+            ref = env.payload.get("admission")
+            if (
+                not ref
+                or env.payload.get("session_id") != session_id
+                or env.payload.get("peer_id") != rec.peer_id
+                or env.payload.get("peer_public_key_hex") != rec.peer_public_key_hex
+                or env.payload.get("activity_context") != rec.activity_context
+                or env.payload.get("max_exposure_units") != rec.max_exposure_units
+                or env.payload.get("expires_at") != as_utc(rec.expires_at).isoformat()
+            ):
+                return False
+            decision = session.get(Admission, ref)
+            if not decision or decision.digest != gate.digest(decision.intent):
+                return False
+            try:
+                gate.revalidate(session, decision)
+            except (gate.Held, ValueError):
+                return False
             return verify_signed_envelope(
                 env, expected_public_key_hex=self.node_keypair.public_key_hex
             )

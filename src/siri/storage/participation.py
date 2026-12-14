@@ -1,0 +1,66 @@
+"""Additive, node-local verification journal. Never stores private keys."""
+
+from typing import Any
+
+from sqlalchemy import JSON, String
+from sqlalchemy.orm import Mapped, mapped_column
+
+from siri.storage.models import Base
+
+
+class PrincipalPin(Base):
+    __tablename__ = "participation_pins"
+    actor: Mapped[str] = mapped_column(String(160), primary_key=True)
+    public: Mapped[str] = mapped_column(String(64), unique=True)
+    controller: Mapped[str] = mapped_column(String(160))
+    origin: Mapped[str] = mapped_column(String(160))
+    witness_scope: Mapped[str] = mapped_column(String(160))
+    active: Mapped[bool] = mapped_column(default=True)
+
+
+class Observation(Base):
+    __tablename__ = "participation_observations"
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    claim: Mapped[str] = mapped_column(String(64), index=True)
+    envelope: Mapped[dict[str, Any]] = mapped_column(JSON)
+
+
+class Admission(Base):
+    __tablename__ = "participation_admissions"
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    intent: Mapped[dict[str, Any]] = mapped_column(JSON)
+    observations: Mapped[list[str]] = mapped_column(JSON)
+    assessed: Mapped[int]
+    profiles: Mapped[dict[str, Any]] = mapped_column(JSON)
+
+
+class Outcome(Base):
+    __tablename__ = "participation_outcomes"
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    actor: Mapped[str] = mapped_column(String(160), index=True)
+    context: Mapped[str] = mapped_column(String(160))
+    reference: Mapped[str] = mapped_column(String(64))
+    state: Mapped[str] = mapped_column(String(32))
+    previous: Mapped[str] = mapped_column(String(64), unique=True)
+
+
+class Domain(Base):
+    __tablename__ = "participation_domain"
+    slot: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(64))
+
+
+class OutcomeSource(Base):
+    """A source may substantiate corrections but cannot inflate a track record."""
+
+    __tablename__ = "participation_outcome_sources"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    reference: Mapped[str] = mapped_column(String(64))
+
+
+class Agreement(Base):
+    """Seller consent bound to a negotiated debit by the terms digest."""
+
+    __tablename__ = "participation_agreements"
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    envelope: Mapped[dict[str, Any]] = mapped_column(JSON)

@@ -3,12 +3,12 @@
 Design guarantees (permanent, global, offline-first, sovereign):
 1. ZERO blockchain, ZERO global sequence/prev_hash, ZERO token minting/burning, ZERO mining.
    Two disconnected peers anywhere on Earth can create signed agreements offline and later
-   sync via pure commutative, associative, idempotent set-union merge with zero forks.
+   sync them when the receiver has verified its own evidence and capacity.
 2. Direct bilateral & multilateral consent:
    - DirectCommitment requires mutual Ed25519 signatures from BOTH obligor and beneficiary.
    - DeliveryReceipt requires the beneficiary's verified Ed25519 signature (matching the key
-     bound on the DirectCommitment) plus optional independent witness signatures if desired—
-     never forcing mandatory third-party middlemen on everyday neighbor trades.
+     bound on the DirectCommitment). Each receiving node verifies two independent
+     observations in its own journal before the delivery changes balances.
    - MultilateralOffset requires Ed25519 signatures from ALL participating members to redirect
      real goods/services (e.g., Elena -> Priya -> Marcus) cleanly without speculative currency.
 3. Exact rational arithmetic (fractions.Fraction), mechanically blocking interest over time
@@ -23,6 +23,7 @@ Design guarantees (permanent, global, offline-first, sovereign):
 from __future__ import annotations
 
 from collections.abc import Hashable, Sequence
+from contextlib import nullcontext
 from fractions import Fraction
 from typing import Any, Literal
 
@@ -30,6 +31,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from siri.crypto_gate import participation as gate
 from siri.crypto_gate.exclusion import ProvenExclusionRegistry
 from siri.crypto_gate.primitives import (
     Ed25519KeyPair,
@@ -38,7 +40,11 @@ from siri.crypto_gate.primitives import (
     verify_signed_envelope,
 )
 from siri.crypto_gate.schema import TrustProfile, TruthObservation
-from siri.exchange.exposure_policy import ExposureTierPolicy, evaluate_commitment_exposure
+from siri.exchange.exposure_policy import (
+    ExposureGateViolation,
+    ExposureTierPolicy,
+    evaluate_commitment_exposure,
+)
 from siri.exchange.reciprocal_settlement import (
     FractionalLendingViolation,
     InsufficientUnreservedCapacityError,
@@ -150,6 +156,7 @@ def _sign_record(
     record_kind: ExchangeRecordKind,
     content_digest: str,
     role: str,
+    tranche_count: int = 1,
 ) -> SignedEnvelope:
     return keypair.sign_payload(
         {
@@ -157,6 +164,7 @@ def _sign_record(
             "record_kind": record_kind,
             "content_digest": content_digest,
             "role": role,
+            **({"tranches": tranche_count} if tranche_count != 1 else {}),
         }
     )
 
@@ -316,7 +324,110 @@ class SignedCommitmentStore:
             notes=row.notes,
         )
 
+    @staticmethod
+    def _plan(rec: SignedExchangeRecord) -> int:
+        counts = [
+            sig.payload.get("tranches", 1)
+            for sig in rec.signatures
+            if sig.signer_id in {rec.obligor_id, rec.beneficiary_id}
+        ]
+        if (
+            len(counts) != 2
+            or type(counts[0]) is not int
+            or type(counts[1]) is not int
+            or counts[0] != counts[1]
+            or not 1 <= counts[0] <= 1000000
+        ):
+            raise CommitmentIntegrityViolation("Missing or conflicting milestone signatures")
+        return int(counts[0])
+
     def _persist_record(self, session: Session, rec: SignedExchangeRecord) -> None:
+        creating = rec.record_kind == "DirectCommitment"
+        qty = _to_frac(rec.quantity_exact)
+        if creating:
+            base = rec
+            remaining = qty
+            if rec.record_id != rec.commitment_id or set(rec.participants) != {
+                rec.obligor_id,
+                rec.beneficiary_id,
+            }:
+                raise CommitmentIntegrityViolation("Invalid commitment identity or parties")
+        else:
+            base, remaining = self._remaining_for_commitment(session, rec.commitment_id)
+            if (rec.obligor_id, rec.beneficiary_id, rec.asset_id, rec.unit_label) != (
+                base.obligor_id,
+                base.beneficiary_id,
+                base.asset_id,
+                base.unit_label,
+            ):
+                raise CommitmentIntegrityViolation("Settlement changed the original terms")
+        count = self._plan(base)
+        size = _to_frac(base.quantity_exact) / count
+        high = _to_frac(base.quantity_exact) > 250
+        if not creating and (qty > remaining or (high and qty > size)):
+            raise ExposureGateViolation("Delivery exceeds balance or signed milestone")
+        keys = dict(base.participant_pubkeys)
+        for who, key in rec.participant_pubkeys.items():
+            if who in keys and keys[who] != key:
+                raise CommitmentIntegrityViolation("Participant key changed")
+            keys[who] = key
+        completion = None
+        if not creating and remaining == qty:
+            completion = (base.obligor_id, base.content_digest)
+        context = "commitment/" + base.unit_label
+        exposure = Fraction()
+        if creating:
+            # Never divide away an outstanding obligation with a claimed prepayment or split.
+            exposure = qty
+            outstanding = session.scalars(
+                select(SignedExchangeRecordRow).where(
+                    SignedExchangeRecordRow.record_kind == "DirectCommitment",
+                    SignedExchangeRecordRow.obligor_id == base.obligor_id,
+                    SignedExchangeRecordRow.unit_label == base.unit_label,
+                )
+            )
+            for item in outstanding:
+                exposure += self._remaining_for_commitment(session, item.commitment_id)[1]
+        high = high or exposure > 250
+        if (
+            creating
+            and high
+            and (size > 200 or not base.fallback_terms.strip() or not base.asset_id)
+        ):
+            raise ExposureGateViolation("Verified fallback and milestone tranches required")
+        decision = gate.require(
+            session,
+            rec.record_kind,
+            context,
+            keys,
+            {
+                "record": rec.content_digest,
+                "commitment": base.content_digest,
+                "tranches": count,
+                "fallback_inspection": high,
+            },
+            exposure,
+            completion=completion,
+        )
+        if creating:
+            observations = gate.evidence(session, decision)
+            inspected = sum(o.evidence_domain == "physical_inspection" for o in observations) >= 2
+            if high and not inspected:
+                raise gate.Held("Two inspections of fallback backing required", decision.intent)
+            evaluate_commitment_exposure(
+                exclusions=self._exclusions,
+                obligor_id=base.obligor_id,
+                beneficiary_id=base.beneficiary_id,
+                exposure_units=float(qty),
+                policy=ExposureTierPolicy(),
+                truth_observations=observations,
+                obligor_trust_profile=TrustProfile.model_validate(
+                    decision.profiles[base.obligor_id]
+                ),
+                tranche_count=count,
+                has_conservative_fallback_lock=high and inspected,
+                independent_witness_count=len(observations),
+            )
         session.add(
             SignedExchangeRecordRow(
                 record_id=rec.record_id,
@@ -364,6 +475,7 @@ class SignedCommitmentStore:
     def create_commitment(
         self,
         *,
+        _session: Session | None = None,
         commitment_id: str,
         obligor_keypair: Ed25519KeyPair,
         beneficiary_keypair: Ed25519KeyPair,
@@ -386,9 +498,9 @@ class SignedCommitmentStore:
         has_conservative_fallback_lock: bool = False,
     ) -> SignedExchangeRecord:
         """Create a mutually signed direct commitment in exact physical units (0% interest)."""
-        if interest_rate > 0.0:
+        if interest_rate != 0.0:
             raise UsuryGuardViolation("Interest-bearing commitments are mechanically forbidden.")
-        if backing_ratio < 1.0:
+        if not 1.0 <= backing_ratio < float("inf"):
             raise FractionalLendingViolation(
                 f"Fractional backing ({backing_ratio}) is forbidden; real 1:1 backing is required."
             )
@@ -412,27 +524,10 @@ class SignedCommitmentStore:
         self._exclusions.assert_not_excluded(
             actor_id=beneficiary_id, actor_pubkey_hex=beneficiary_keypair.public_key_hex
         )
-        if exposure_policy is not None:
-            evaluate_commitment_exposure(
-                exclusions=self._exclusions,
-                obligor_id=obligor_id,
-                beneficiary_id=beneficiary_id,
-                obligor_pubkey_hex=obligor_keypair.public_key_hex,
-                beneficiary_pubkey_hex=beneficiary_keypair.public_key_hex,
-                exposure_units=float(qty),
-                policy=exposure_policy,
-                is_simultaneous_or_prepaid=is_simultaneous_or_prepaid,
-                is_multilateral_or_cross_shard=is_multilateral_or_cross_shard,
-                truth_observations=truth_observations,
-                obligor_trust_profile=obligor_trust_profile,
-                tranche_count=tranche_count,
-                has_conservative_fallback_lock=(
-                    has_conservative_fallback_lock
-                    or (asset_id is not None and bool(fallback_terms))
-                ),
-                independent_witness_count=len(optional_witness_keypairs),
-            )
-
+        # External profile, origin, prepayment and fallback flags never grant permission.
+        # The same local policy runs on every newly stored record, including replicas.
+        if tranche_count < 1:
+            raise ExposureGateViolation("Positive tranche count required")
         participants = sorted({obligor_id, beneficiary_id})
         pubkeys = {
             obligor_id: obligor_keypair.public_key_hex,
@@ -460,6 +555,7 @@ class SignedCommitmentStore:
                 record_kind="DirectCommitment",
                 content_digest=digest,
                 role="obligor",
+                tranche_count=tranche_count,
             ),
             _sign_record(
                 keypair=beneficiary_keypair,
@@ -467,6 +563,7 @@ class SignedCommitmentStore:
                 record_kind="DirectCommitment",
                 content_digest=digest,
                 role="beneficiary",
+                tranche_count=tranche_count,
             ),
         ]
         for witness_kp in optional_witness_keypairs:
@@ -497,8 +594,11 @@ class SignedCommitmentStore:
         )
         _verify_record_self_consistency(record)
 
-        with self._session_factory() as session:
-            serialize(session)
+        with (
+            nullcontext(_session) if _session is not None else self._session_factory.begin()
+        ) as session:
+            if _session is None:
+                serialize(session)
             if session.get(SignedExchangeRecordRow, commitment_id) is not None:
                 raise CommitmentIntegrityViolation(
                     f"Commitment '{commitment_id}' already exists."
@@ -509,6 +609,8 @@ class SignedCommitmentStore:
                     raise InsufficientUnreservedCapacityError(
                         f"Capacity slot '{asset_id}' is not registered."
                     )
+                if slot.owner_id != obligor_id or not slot.physically_available:
+                    raise InsufficientUnreservedCapacityError("Asset not available to obligor")
                 available = _to_frac(slot.total_available_exact) - _to_frac(slot.reserved_exact)
                 if available < qty:
                     raise InsufficientUnreservedCapacityError(
@@ -517,7 +619,7 @@ class SignedCommitmentStore:
                     )
                 slot.reserved_exact = _frac_str(_to_frac(slot.reserved_exact) + qty)
             self._persist_record(session, record)
-            session.commit()
+            session.flush()
         return record
 
     def record_delivery_receipt(
@@ -758,6 +860,7 @@ class SignedCommitmentStore:
         )
         new_merged = 0
         with self._session_factory() as session:
+            serialize(session)
             existing_rows = list(session.scalars(select(SignedExchangeRecordRow)))
             by_id: dict[str, SignedExchangeRecord] = {
                 row.record_id: self._row_to_model(row) for row in existing_rows
@@ -778,7 +881,10 @@ class SignedCommitmentStore:
                 _verify_record_self_consistency(rec)
                 prev = by_id.get(rec.record_id)
                 if prev is not None:
-                    if prev.content_digest != rec.content_digest:
+                    if prev.content_digest != rec.content_digest or (
+                        rec.record_kind == "DirectCommitment"
+                        and self._plan(prev) != self._plan(rec)
+                    ):
                         raise CommitmentIntegrityViolation(
                             f"Conflicting mutation detected for record '{rec.record_id}'."
                         )
@@ -823,6 +929,25 @@ class SignedCommitmentStore:
                         )
                     retired_by_commitment[rec.commitment_id] = next_retired
 
+                if rec.asset_id is not None:
+                    slot = session.get(CapacitySlotRecord, rec.asset_id)
+                    if slot is not None:
+                        reserved = _to_frac(slot.reserved_exact)
+                        total = _to_frac(slot.total_available_exact)
+                        qty = _to_frac(rec.quantity_exact)
+                        if slot.owner_id != rec.obligor_id or not slot.physically_available:
+                            raise CommitmentIntegrityViolation(
+                                "Asset owner or availability changed"
+                            )
+                        if rec.record_kind == "DirectCommitment":
+                            if qty > total - reserved:
+                                raise CommitmentIntegrityViolation("Insufficient local backing")
+                            slot.reserved_exact = _frac_str(reserved + qty)
+                        else:
+                            if qty > min(total, reserved):
+                                raise CommitmentIntegrityViolation("Missing reservation")
+                            slot.reserved_exact = _frac_str(reserved - qty)
+                            slot.total_available_exact = _frac_str(total - qty)
                 self._persist_record(session, rec)
                 by_id[rec.record_id] = rec
                 new_merged += 1

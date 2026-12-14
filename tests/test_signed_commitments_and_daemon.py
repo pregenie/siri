@@ -102,13 +102,14 @@ def test_direct_commitments_guards_offset_and_offline_global_merge(tmp_path: Pat
         obligor_id="elena",
         beneficiary_id="marcus",
         quantity=300,
+        tranche_count=2,
         unit_label="kg_grade_a_wheat",
         asset_id="wheat-bin-1",
         fallback_terms="Pre-authorized grain sorter slot at 160 kg/hr conservative rate",
     )
     assert len(c1.signatures) == 2
 
-    # Double-booking remaining capacity (> 200 kg left in 500 kg bin) is blocked
+    # Double-booking remaining capacity (> 150 kg left in 500 kg bin) is blocked
     with pytest.raises(InsufficientUnreservedCapacityError):
         node_a.create_commitment(
             commitment_id="c-double-book",
@@ -135,7 +136,7 @@ def test_direct_commitments_guards_offset_and_offline_global_merge(tmp_path: Pat
         receipt_id="r-1",
         commitment_id="c-tractor-1",
         beneficiary_keypair=marcus,
-        quantity=100,
+        quantity=150,
         optional_witness_keypairs=[sam_witness],
     )
     assert len(r1.signatures) == 2
@@ -145,7 +146,7 @@ def test_direct_commitments_guards_offset_and_offline_global_merge(tmp_path: Pat
         receipt_id="r-1",
         commitment_id="c-tractor-1",
         beneficiary_keypair=marcus,
-        quantity=100,
+        quantity=150,
     )
     assert r1_replay.content_digest == r1.content_digest
     with pytest.raises(CommitmentIntegrityViolation, match="Conflicting receipt replay"):
@@ -153,10 +154,10 @@ def test_direct_commitments_guards_offset_and_offline_global_merge(tmp_path: Pat
             receipt_id="r-1",
             commitment_id="c-tractor-1",
             beneficiary_keypair=marcus,
-            quantity=150,
+            quantity=100,
         )
 
-    # Over-delivery beyond remaining 200 kg is blocked
+    # Over-delivery beyond remaining 150 kg is blocked
     with pytest.raises(CommitmentIntegrityViolation, match="exceeds remaining"):
         node_a.record_delivery_receipt(
             receipt_id="r-over",
@@ -165,13 +166,13 @@ def test_direct_commitments_guards_offset_and_offline_global_merge(tmp_path: Pat
             quantity=201,
         )
 
-    # 4. Three-way multilateral offset: Elena + Marcus + Priya settle remaining 200 kg cleanly
+    # 4. Three-way multilateral offset: Elena + Marcus + Priya settle remaining 150 kg cleanly
     node_a.record_multilateral_offset(
         offset_id="off-1",
         commitment_id="c-tractor-1",
-        quantity=200,
+        quantity=150,
         participant_keypairs=[elena, marcus, priya],
-        notes="Elena delivers 200 kg to Priya; Priya supplies workshop solar power to Marcus.",
+        notes="Elena delivers 150 kg to Priya; Priya supplies workshop solar power to Marcus.",
     )
     audit_a = node_a.audit_store()
     assert audit_a.all_verified is True
@@ -318,3 +319,6 @@ def test_native_background_daemons_live_monitor_and_cli(tmp_path: Path) -> None:
     assert c_res.exit_code == 0, c_res.stdout
     assert "zero_interest=True" in c_res.stdout
     assert "fingerprints_match=True" in c_res.stdout
+
+
+pytestmark = pytest.mark.usefixtures("signed_scenario")

@@ -8,7 +8,7 @@ import json
 import secrets
 from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from contextlib import asynccontextmanager, contextmanager
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from siri.crypto_gate import participation as gate
 from siri.crypto_gate.exclusion import (
     ActorCategory,
     InsufficientExclusionProofError,
@@ -24,8 +25,8 @@ from siri.crypto_gate.exclusion import (
     ProvenExclusionRegistry,
     ViolationKind,
 )
-from siri.crypto_gate.primitives import Ed25519KeyPair, SignedEnvelope
-from siri.crypto_gate.schema import TrustProfile, TruthObservation
+from siri.crypto_gate.primitives import Ed25519KeyPair, SignedEnvelope, verify_signed_envelope
+from siri.crypto_gate.schema import TrustProfile
 from siri.exchange.catalog import (
     CommunityCatalogAndNegotiation,
     NegotiationRuleError,
@@ -94,7 +95,6 @@ from siri.pool.telemetry import (
     build_quarter_end_summary,
     compute_scheduler_job_telemetry,
 )
-from siri.provenance import utc_now
 from siri.release.bundle import (
     BundleIntegrityViolation,
     SignedReleaseBundle,
@@ -146,6 +146,8 @@ class PoolJobCancelRequest(BaseModel):
 class PoolDeviceEnrollRequest(BaseModel):
     """Enroll a participant device once under a standing contribution policy."""
 
+    authorization: SignedEnvelope | None = None
+
     device_id: str
     owner_id: str
     hardware_class: HardwareClass = "laptop"
@@ -175,6 +177,8 @@ class PoolDeviceWithdrawRequest(BaseModel):
 
 class PoolEvidenceCreateRequest(BaseModel):
     """Record an independent workload evidence observation."""
+
+    authorization: SignedEnvelope | None = None
 
     evidence_id: str
     workload_version: str
@@ -358,6 +362,8 @@ class RecoveryKitRestoreRequest(BaseModel):
 
 class CreditSpendRequest(BaseModel):
     """Spend saved SIRI Credits directly for real goods or services."""
+
+    sender_signature: SignedEnvelope | None = None
 
     entry_id: str
     from_member_id: str
@@ -2387,6 +2393,48 @@ def create_node_app(
         direct_endpoints=self_direct,
         relay_endpoints=configured_relays,
     )
+    from siri.storage.participation import Admission
+
+    verification = create_session_factory(database_url)
+
+    @app.exception_handler(gate.Held)
+    async def held_action(request: Request, exc: gate.Held) -> JSONResponse:
+        return JSONResponse(
+            status_code=403,
+            content={
+                "state": "HeldForEvidence",
+                "detail": exc.reason,
+                "intent": exc.intent if _is_loopback(request) else None,
+            },
+        )
+
+    def admit(action: str, actor: str, env: SignedEnvelope) -> None:
+        if actor == self_peer_record.peer_id and env.public_key_hex == node_kp.public_key_hex:
+            return
+        with verification.begin() as db:
+            gate.serialize(db)
+            gate.require(db, action, "mesh/" + action, {actor: env.public_key_hex}, env.payload)
+
+    def authorized(action: str, actor: str, env: SignedEnvelope) -> bool:
+        if actor == self_peer_record.peer_id and env.public_key_hex == node_kp.public_key_hex:
+            return True
+        with verification() as db:
+            try:
+                intent = gate.intent_for(
+                    db, action, "mesh/" + action, {actor: env.public_key_hex}, env.payload
+                )
+                decision = db.get(Admission, gate.digest(intent))
+                if not decision:
+                    return False
+                gate.revalidate(db, decision)
+            except (gate.Held, ValueError):
+                return False
+            return True
+
+    peer_book.authorized = authorized
+    exp_ledger.authorized = authorized
+    peer_book.admit = admit
+    exp_ledger.admit = admit
     peer_book.upsert_peer(self_peer_record)
     app.state.artifact_store = artifact_store
     app.state.peer_book = peer_book
@@ -2395,7 +2443,6 @@ def create_node_app(
     app.state.peer_id = self_peer_record.peer_id
     from siri.crypto_gate.primitives import SignedEnvelope as _SignedEnv
     from siri.crypto_gate.schema import TrustProfile as _TrustProfile
-    from siri.crypto_gate.schema import TruthObservation as _TruthObs
     from siri.node.rate_guard import RepeatAttackDamper, TrafficLane
     from siri.node.security_guard import DualGateMeshGuard, MeshActionKind
 
@@ -2442,8 +2489,6 @@ def create_node_app(
             hdr_lane == "owner_phone" and is_loopback
         ):
             lane = "owner_phone"
-        elif hdr_peer and peer_book.get_peer(hdr_peer) is not None:
-            lane = "trusted_peer"
         elif is_loopback and not hdr_peer and not hdr_pub:
             # Localhost loopback admin/test requests without spoofed external IP
             lane = "owner_phone"
@@ -2481,18 +2526,25 @@ def create_node_app(
         action_kind = _allowed_actions.get(raw_action)
         if action_kind is None:
             raise HTTPException(status_code=400, detail=f"Unsupported action '{raw_action}'.")
-        env = _SignedEnv.model_validate(payload["signed_envelope"])
-        obs = [_TruthObs.model_validate(o) for o in payload.get("truth_observations", [])]
-        prof = _TrustProfile.model_validate(payload["trust_profile"])
-        peer_id_str = str(payload.get("peer_id") or prof.peer_id)
+        import math
+
+        try:
+            env = _SignedEnv.model_validate(payload["signed_envelope"])
+            exposure = float(payload.get("requested_exposure_units", 10))
+            if not math.isfinite(exposure) or exposure < 0:
+                raise ValueError
+        except (KeyError, ValueError, TypeError, OverflowError) as exc:
+            raise HTTPException(status_code=400, detail="Invalid signed request") from exc
+        peer_id_str = str(payload.get("peer_id") or env.signer_id)
+        context = "mesh/" + action_kind
         receipt = security_guard.evaluate_action(
             action=action_kind,
             peer_id=peer_id_str,
             signed_envelope=env,
-            truth_observations=obs,
-            trust_profile=prof,
-            requested_exposure_units=float(payload.get("requested_exposure_units", 10.0)),
-            require_hybrid_pq=bool(payload.get("require_hybrid_pq", True)),
+            truth_observations=[],
+            trust_profile=_TrustProfile(peer_id=peer_id_str, activity_context=context),
+            requested_exposure_units=exposure,
+            require_hybrid_pq=True,
         )
         if receipt.status == "blocked":
             src_ip = request.headers.get("X-SIRI-Source-IP")
@@ -2502,7 +2554,10 @@ def create_node_app(
                 pubkey_hex=env.public_key_hex,
                 reason=receipt.plain_english_summary[:80],
             )
-        return receipt.model_dump(mode="json")
+        result = receipt.model_dump(mode="json")
+        if receipt.intent and _is_loopback(request):
+            result["intent"] = receipt.intent
+        return result
 
     @app.get("/api/p2p/security/receipts")
     def api_p2p_security_receipts() -> dict[str, Any]:
@@ -2527,7 +2582,12 @@ def create_node_app(
     @app.post("/api/p2p/peers/gossip")
     def api_p2p_peers_gossip(payload: dict[str, Any]) -> dict[str, Any]:
         incoming = [PeerRecord.model_validate(r) for r in payload.get("peers", [])]
-        merged = peer_book.merge_peers(incoming)
+        try:
+            merged = peer_book.merge_peers(incoming)
+        except gate.Held:
+            raise
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
         return {
             "merged": merged,
             "peers": [p.model_dump(mode="json") for p in peer_book.list_peers()],
@@ -2560,6 +2620,8 @@ def create_node_app(
             try:
                 if exp_ledger.upsert(st):
                     merged += 1
+            except gate.Held:
+                raise
             except PermissionError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {
@@ -2606,9 +2668,11 @@ def create_node_app(
         if live_answer_rich_fn is not None:
             rich = live_answer_rich_fn(question)
             answer = str(rich.get("answer", ""))
-            ep_status = str(rich.get("epistemic_status", "verified_fact"))
+            ep_status = str(rich.get("epistemic_status") or "unknown")
             conf = float(rich.get("confidence", 0.5))
-            cited_records = [str(c) for c in rich.get("cited_records", [])]
+            raw_sources = rich.get("cited_records")
+            if isinstance(raw_sources, list):
+                cited_records = [c for c in raw_sources if isinstance(c, str) and c.strip()]
             reasoning = str(rich.get("reasoning", ""))
         elif live_answer_fn is not None:
             answer, ep_status, conf = live_answer_fn(question)
@@ -2631,7 +2695,7 @@ def create_node_app(
             )
             parsed = parse_model_response(resp.raw_text)
             answer = parsed.answer
-            ep_status = parsed.epistemic_status or "verified_fact"
+            ep_status = parsed.epistemic_status or "unknown"
             conf = parsed.confidence
             cited_records = list(parsed.cited_records)
             reasoning = parsed.reasoning
@@ -2639,6 +2703,30 @@ def create_node_app(
         latency_ms = round((_time.perf_counter() - t_start) * 1000.0, 2)
         is_sim = active_backend_name.lower() in {"mock", "deterministic"}
         ans_peer_id = derive_peer_id(node_kp.public_key_hex)
+        if ep_status not in {"hypothesis", "inference", "belief", "unknown", "verified_fact"}:
+            ep_status = "unknown"
+        if ep_status == "verified_fact":
+            ep_status = "unknown"
+            if not is_sim and live_answer_rich_fn is not None and answer.strip() and cited_records:
+                try:
+                    with verification.begin() as db:
+                        gate.serialize(db)
+                        gate.require(
+                            db,
+                            "verify_answer",
+                            "information",
+                            {ans_peer_id: node_kp.public_key_hex},
+                            {
+                                "question": question,
+                                "answer": answer,
+                                "sources": cited_records,
+                                "model": active_model_label,
+                                "adapter": active_adapter_sha256,
+                            },
+                        )
+                    ep_status = "verified_fact"
+                except gate.Held:
+                    pass
         signed = node_kp.sign_payload(
             {
                 "question_id": qid,
@@ -2727,7 +2815,7 @@ def create_node_app(
     def api_p2p_sync(payload: PeerRecordsPayload) -> dict[str, Any]:
         try:
             audit = commitments.sync_records(payload.records)
-        except CommitmentIntegrityViolation as exc:
+        except (CommitmentIntegrityViolation, ExposureGateViolation) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return audit.model_dump()
 
@@ -2740,7 +2828,7 @@ def create_node_app(
                 peer_url=req.peer_url,
                 participant_id=req.participant_id,
             )
-        except (CommitmentIntegrityViolation, ValueError) as exc:
+        except (CommitmentIntegrityViolation, ExposureGateViolation, ValueError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return res.model_dump()
 
@@ -2918,12 +3006,41 @@ def create_node_app(
     def api_pool_devices() -> list[dict[str, Any]]:
         return [d.model_dump() for d in pool_scheduler.list_devices()]
 
+    def pool_authorization(
+        req: PoolDeviceEnrollRequest | PoolEvidenceCreateRequest, db: Any
+    ) -> None:
+        is_device = isinstance(req, PoolDeviceEnrollRequest)
+        action = "enroll_device" if is_device else "report_evidence"
+        actor = req.owner_id if isinstance(req, PoolDeviceEnrollRequest) else req.reporter_id
+        env = req.authorization
+        terms = {
+            "action": action,
+            "request": req.model_dump(mode="json", exclude={"authorization"}),
+        }
+        if (
+            not env
+            or env.signer_id != actor
+            or env.payload_sha256 != gate.digest(terms)
+            or not verify_signed_envelope(env, require_multihash=True)
+        ):
+            raise gate.Held("Signed owner or reporter request required")
+        gate.serialize(db)
+        person = gate.principal(db, actor, env.public_key_hex)
+        if isinstance(req, PoolEvidenceCreateRequest) and person.origin != req.origin_source_id:
+            raise gate.Held("Evidence origin differs from local enrollment")
+        gate.require(db, action, "pool/" + action, {actor: person.public}, terms)
+
     @app.post("/api/pool/devices/enroll")
     def api_pool_enroll_device(
         req: PoolDeviceEnrollRequest, request: Request
     ) -> dict[str, Any]:
         _require_control_auth(request, "node:control")
         rec = pool_scheduler.enroll_device(
+            admission=(
+                None
+                if _is_loopback(request) and req.authorization is None
+                else lambda db: pool_authorization(req, db)
+            ),
             device_id=req.device_id,
             owner_id=req.owner_id,
             hardware_class=req.hardware_class,
@@ -2987,6 +3104,11 @@ def create_node_app(
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
         rec = pool_scheduler.add_evidence(
+            admission=(
+                None
+                if _is_loopback(request) and req.authorization is None
+                else lambda db: pool_authorization(req, db)
+            ),
             evidence_id=req.evidence_id,
             workload_version=req.workload_version,
             origin_source_id=req.origin_source_id,
@@ -3385,6 +3507,8 @@ def create_node_app(
         _require_control_auth(request, "node:control")
         try:
             yield
+        except gate.Held:
+            raise
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except ValueError as exc:
@@ -3441,7 +3565,7 @@ def create_node_app(
                 from_member_id=req.from_member_id,
                 to_member_id=req.to_member_id,
                 credits=req.credits,
-                sender_keypair=_member_kp(req.from_member_id),
+                sender_signature=req.sender_signature,
                 notes=req.notes,
             )
         except ProvenActorExcludedError as exc:
@@ -3477,17 +3601,7 @@ def create_node_app(
         req: DirectCommitmentCreateRequest, request: Request
     ) -> dict[str, Any]:
         _require_control_auth(request, "node:control")
-        now = utc_now()
-        obs = [
-            TruthObservation(
-                observation_id=f"ui-obs-{idx}",
-                origin_source_id=origin,
-                observed_at=now - timedelta(seconds=10),
-                supports_claim=True,
-                evidence_domain="physical_inspection",
-            )
-            for idx, origin in enumerate(req.truth_observation_origins)
-        ]
+        # Independent observations are imported locally. Labels in old forms have no authority.
         try:
             rec = commitments.create_commitment(
                 commitment_id=req.commitment_id,
@@ -3503,11 +3617,9 @@ def create_node_app(
                 interest_rate=req.interest_rate,
                 backing_ratio=req.backing_ratio,
                 optional_witness_keypairs=[_member_kp(w) for w in req.witness_ids],
-                exposure_policy=default_exposure_policy if req.enforce_graduated_policy else None,
+                exposure_policy=default_exposure_policy,
                 is_simultaneous_or_prepaid=req.is_simultaneous_or_prepaid,
                 is_multilateral_or_cross_shard=req.is_multilateral_or_cross_shard,
-                truth_observations=obs,
-                obligor_trust_profile=req.obligor_trust_profile,
                 tranche_count=req.tranche_count,
                 has_conservative_fallback_lock=req.has_conservative_fallback_lock,
             )
@@ -3537,7 +3649,7 @@ def create_node_app(
                 quantity=req.quantity,
                 notes=req.notes,
             )
-        except (CommitmentIntegrityViolation, ValueError) as exc:
+        except (CommitmentIntegrityViolation, ExposureGateViolation, ValueError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return rec.model_dump(mode="json")
 
@@ -3558,7 +3670,7 @@ def create_node_app(
                 ],
                 notes=req.notes or f"Multilateral offset via {req.new_beneficiary_id}",
             )
-        except (CommitmentIntegrityViolation, ValueError) as exc:
+        except (CommitmentIntegrityViolation, ExposureGateViolation, ValueError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return rec.model_dump(mode="json")
 
@@ -3588,36 +3700,21 @@ def create_node_app(
         req: ProvenExclusionCreateRequest, request: Request
     ) -> dict[str, Any]:
         _require_control_auth(request, "node:control")
-        now = utc_now()
-        obs = [
-            TruthObservation(
-                observation_id=f"ex-obs-{idx}",
-                origin_source_id=origin,
-                observed_at=now,
-                supports_claim=True,
-                ai_only_opinion=False,
-            )
-            for idx, origin in enumerate(req.corroborating_origins)
-        ] + [
-            TruthObservation(
-                observation_id=f"ex-ai-{idx}",
-                origin_source_id=origin,
-                observed_at=now,
-                supports_claim=True,
-                ai_only_opinion=True,
-            )
-            for idx, origin in enumerate(req.ai_only_origins)
-        ]
+        # Legacy origin labels are hints. Proof comes from the signed journal.
+        if len(set(req.corroborating_origins)) < 2:
+            raise HTTPException(status_code=400, detail="Two independent reports required")
         try:
             entry = exclusions.record_proven_exclusion(
                 exclusion_id=req.exclusion_id,
                 actor_id=req.actor_id,
                 actor_category=req.actor_category,
                 violation_kind=req.violation_kind,
-                corroborating_observations=obs,
+                corroborating_observations=None,
                 notes=req.notes,
                 exempt_institutional_authority=req.exempt_institutional_authority,
             )
+        except gate.Held:
+            raise
         except InsufficientExclusionProofError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except PermissionError as exc:

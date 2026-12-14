@@ -42,6 +42,7 @@ from siri.specialization.protocols import load_protocol
 BENCH = Path("benchmarks")
 
 
+@pytest.mark.usefixtures("signed_scenario")
 def test_v2_panel_signed_local_peer_replay_and_rollback(tmp_path: Path) -> None:
     tree = tmp_path / "tree"
     tree.mkdir()

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
 from typing import Any, cast
 
@@ -115,12 +115,15 @@ class PoolScheduler:
         offered_memory_gb: float = 4.0,
         max_concurrent_units: int = 1,
         can_verify: bool = True,
+        admission: Callable[[Session], None] | None = None,
         now: datetime | None = None,
     ) -> PoolDeviceRecord:
         """Enroll a community device once under a revocable standing contribution policy."""
         ts = now or utc_now()
         pol = policy or StandingPolicy()
         with self._session_factory() as session:
+            if admission:
+                admission(session)
             existing = session.get(PoolDeviceRecord, device_id)
             if existing is None:
                 device = PoolDeviceRecord(
@@ -307,11 +310,16 @@ class PoolScheduler:
         reporter_id: str,
         verdict: EvidenceVerdict = "approved",
         expires_at: datetime | None = None,
+        admission: Callable[[Session], None] | None = None,
         now: datetime | None = None,
     ) -> PoolEvidenceRecord:
         """Record an evidence observation for a workload version."""
         ts = now or utc_now()
         with self._session_factory() as session:
+            if admission:
+                admission(session)
+                if session.get(PoolEvidenceRecord, evidence_id):
+                    raise PermissionError("Evidence cannot be overwritten")
             rec = PoolEvidenceRecord(
                 evidence_id=evidence_id,
                 workload_version=workload_version,
@@ -398,6 +406,23 @@ class PoolScheduler:
                         or spec.splittable
                     ):
                         raise ValueError("Pool task differs from funded indivisible work")
+                    settlement.verify_action(
+                        session,
+                        "submit_paid_work",
+                        f"credits/{order.service}/{order.purpose}",
+                        {order.provider, order.beneficiary, order.reviewer, order.sponsor},
+                        {
+                            "order": order.model_dump(),
+                            "task": task,
+                            "job": job_id,
+                            "unit": spec.unit_id,
+                            "origin": origin_device_id,
+                            "goal": goal,
+                            "completion": completion_condition,
+                            "required_evidence": required_independent_evidence,
+                            "priority": priority,
+                        },
+                    )
             job = PoolJobRecord(
                 job_id=job_id,
                 requester_id=requester_id,

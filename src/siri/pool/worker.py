@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 import httpx
 from pydantic import BaseModel, Field
 
+from siri.crypto_gate.primitives import Ed25519KeyPair
 from siri.pool.energy import EnergyProbe, UnknownEnergyProbe
 from siri.pool.schema import (
     EvidenceVerdict,
@@ -119,9 +120,11 @@ class PoolCoordinatorClient:
         auth_token: str | None = None,
         timeout_s: float = 15.0,
         client: _HttpClientLike | None = None,
+        signer: Ed25519KeyPair | None = None,
     ) -> None:
         self.coordinator_url = coordinator_url.rstrip("/")
         self.auth_token = auth_token
+        self.signer = signer
         self._owns_client = client is None
         headers: dict[str, str] = {}
         if auth_token:
@@ -179,6 +182,12 @@ class PoolCoordinatorClient:
             raise PoolClientError(resp.status_code, detail)
         return resp.json()
 
+    def _signed(self, action: str, body: dict[str, Any]) -> dict[str, Any]:
+        if self.signer is None:
+            return body
+        envelope = self.signer.sign_payload({"action": action, "request": body})
+        return {**body, "authorization": envelope.model_dump(mode="json")}
+
     def enroll_device(
         self,
         *,
@@ -194,16 +203,19 @@ class PoolCoordinatorClient:
         data = self._request_json(
             "POST",
             "/api/pool/devices/enroll",
-            payload={
-                "device_id": device_id,
-                "owner_id": owner_id,
-                "hardware_class": hardware_class,
-                "policy": (policy or StandingPolicy()).model_dump(),
-                "available": available,
-                "offered_memory_gb": offered_memory_gb,
-                "max_concurrent_units": max_concurrent_units,
-                "can_verify": can_verify,
-            },
+            payload=self._signed(
+                "enroll_device",
+                {
+                    "device_id": device_id,
+                    "owner_id": owner_id,
+                    "hardware_class": hardware_class,
+                    "policy": (policy or StandingPolicy()).model_dump(),
+                    "available": available,
+                    "offered_memory_gb": float(offered_memory_gb),
+                    "max_concurrent_units": max_concurrent_units,
+                    "can_verify": can_verify,
+                },
+            ),
         )
         return PoolDeviceView.model_validate(data)
 
@@ -258,9 +270,10 @@ class PoolCoordinatorClient:
             "reporter_id": reporter_id,
             "verdict": verdict,
         }
-        if expires_at is not None:
-            body["expires_at"] = expires_at
-        res = self._request_json("POST", "/api/pool/evidence", payload=body)
+        body["expires_at"] = expires_at
+        res = self._request_json(
+            "POST", "/api/pool/evidence", payload=self._signed("report_evidence", body)
+        )
         return dict(res)
 
     def revoke_evidence(self, *, evidence_id: str, authority: str) -> dict[str, Any]:

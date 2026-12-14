@@ -582,6 +582,54 @@ def import_verified_bundle_into_controller(
             f"{', '.join(verification.errors)}"
         )
 
+    from siri.crypto_gate import participation as gate
+    from siri.storage.database import create_session_factory
+
+    parties: dict[str, str] = {}
+    for envelope in (
+        bundle.proposal_envelope,
+        bundle.test_contract_envelope,
+        bundle.candidate_envelope,
+        bundle.evaluation_envelope,
+        bundle.reproduction_envelope,
+    ):
+        if (
+            envelope
+            and parties.setdefault(envelope.signer_id, envelope.public_key_hex)
+            != envelope.public_key_hex
+        ):
+            raise BundleIntegrityViolation("Signer changed key between release stages")
+    rec = controller.get_proposal(bundle.release_id)
+    if rec:
+        proposal = bundle.proposal_envelope.payload
+        for field in ("baseline_version", "proposer_id", "summary", "predicted_benefit"):
+            if getattr(rec, field) != proposal[field]:
+                raise BundleIntegrityViolation("Release conflicts with the original proposal")
+        for saved, stage, key in (
+            (rec.test_author_id, bundle.test_contract_envelope, "test_author_id"),
+            (rec.test_contract_json, bundle.test_contract_envelope, "contract"),
+            (rec.implementer_id, bundle.candidate_envelope, "implementer_id"),
+            (rec.candidate_json, bundle.candidate_envelope, "candidate"),
+            (rec.evaluation_report_json, bundle.evaluation_envelope, "report"),
+            (rec.reproduction_report_json, bundle.reproduction_envelope, "report"),
+        ):
+            if saved is not None and (not stage or stage.payload.get(key) != saved):
+                raise BundleIntegrityViolation("Bundle does not cover the frozen release")
+    with create_session_factory(controller.database_url).begin() as db:
+        gate.serialize(db)
+        gate.require(
+            db,
+            "import_release",
+            "release/" + controller.track,
+            parties,
+            {
+                "release": bundle.release_id,
+                "bundle": bundle.bundle_sha256,
+                "auto_evolve": auto_evolve,
+                "policy": standing_policy_ref,
+            },
+        )
+
     rec = controller.get_proposal(bundle.release_id)
     if rec is None:
         p = bundle.proposal_envelope.payload

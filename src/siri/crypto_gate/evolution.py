@@ -473,14 +473,17 @@ def evaluate_defense_policy_independently(
         if sc.corrupt_signature:
             env = env.model_copy(update={"signature_hex": "00" * 64})
 
-        dec = machine.request_engagement(
-            session_id=sc.scenario_id,
-            signed_request=env,
-            observations=sc.observations,
-            trust_profile=sc.trust_profile,
-            requested_exposure_units=sc.requested_exposure_units,
-            now=t0,
-        )
+        with machine._session_factory() as simulation:
+            dec = machine._evaluate(
+                simulation,
+                admission=None,
+                session_id=sc.scenario_id,
+                signed_request=env,
+                observations=sc.observations,
+                trust_profile=sc.trust_profile,
+                requested_exposure_units=sc.requested_exposure_units,
+                now=t0,
+            )
 
         if sc.category == "honest_peer":
             honest_total += 1

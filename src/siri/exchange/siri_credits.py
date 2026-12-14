@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Hashable
+from contextlib import nullcontext
 from fractions import Fraction
 from typing import Any, Literal
 
@@ -314,11 +315,13 @@ class SiriCreditsLedger:
     def spend_savings(
         self,
         *,
+        _session: Session | None = None,
         entry_id: str,
         from_member_id: str,
         to_member_id: str,
         credits: Fraction | int | str,
         sender_keypair: Ed25519KeyPair | None = None,
+        sender_signature: SignedEnvelope | None = None,
         notes: str = "",
     ) -> CreditReceiptOutcome:
         """Spend saved SIRI Credits directly for real goods, services, or shop repair (0% fee)."""
@@ -335,8 +338,11 @@ class SiriCreditsLedger:
 
         for member in (from_member_id, to_member_id):
             TypeAdapter(Member).validate_python(member)
-        with self._session_factory.begin() as session:
-            rules.serialize(session)
+        with (
+            nullcontext(_session) if _session is not None else self._session_factory.begin()
+        ) as session:
+            if _session is None:
+                rules.serialize(session)
             payload = {
                 "entry_id": entry_id,
                 "entry_kind": "SpendSavings",
@@ -345,7 +351,7 @@ class SiriCreditsLedger:
                 "credits": str(amt),
                 "notes": notes,
             }
-            signed = sender_keypair.sign_payload(payload) if sender_keypair else None
+            signed = sender_keypair.sign_payload(payload) if sender_keypair else sender_signature
             record = rules.post(
                 session,
                 entry=entry_id,

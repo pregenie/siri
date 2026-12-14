@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from siri.node.export_pwa import export_github_pages_pwa
@@ -317,3 +318,6 @@ def test_independent_results_based_conformance_across_exchange_exclusion_and_rec
     )
     assert report.all_passed is True, report.model_dump_json(indent=2)
     assert len(report.checks) == 5
+
+
+pytestmark = pytest.mark.usefixtures("signed_scenario")

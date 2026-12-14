@@ -208,12 +208,9 @@ def verify_peer_record(record: PeerRecord) -> bool:
         return False
     if not verify_signed_envelope(record.signed_envelope):
         return False
-    p = record.signed_envelope.payload
-    return (
-        p.get("peer_id") == record.peer_id
-        and p.get("direct_endpoints") == record.direct_endpoints
-        and p.get("relay_endpoints") == record.relay_endpoints
-    )
+    expected = record.model_dump(exclude={"signed_envelope"})
+    expected["updated_at"] = as_utc(record.updated_at).isoformat()
+    return record.signed_envelope.payload == expected
 
 
 class HouseholdInvitation(BaseModel):
@@ -278,7 +275,14 @@ def verify_household_invitation(
         return False
     if not verify_signed_envelope(invitation.signed_envelope):
         return False
-    return all(verify_peer_record(p) for p in invitation.bootstrap_peers)
+    return invitation.signed_envelope.payload == {
+        "invitation_id": invitation.invitation_id,
+        "inviter_peer_id": invitation.inviter_peer.peer_id,
+        "bootstrap_peer_ids": [p.peer_id for p in invitation.bootstrap_peers],
+        "relay_endpoints": invitation.relay_endpoints,
+        "created_at": as_utc(invitation.created_at).isoformat(),
+        "expires_at": as_utc(invitation.expires_at).isoformat(),
+    } and all(verify_peer_record(p) for p in invitation.bootstrap_peers)
 
 
 class PeerAddressBook:
@@ -286,6 +290,8 @@ class PeerAddressBook:
 
     def __init__(self, store_path: Path | None = None) -> None:
         self._store_path = store_path
+        self.admit: Callable[[str, str, SignedEnvelope], None] | None = None
+        self.authorized: Callable[[str, str, SignedEnvelope], bool] | None = None
         self._peers: dict[str, PeerRecord] = {}
         self._relays: list[str] = []
         if store_path is not None and store_path.exists():
@@ -305,7 +311,7 @@ class PeerAddressBook:
             return
         self._store_path.parent.mkdir(parents=True, exist_ok=True)
         data = {
-            "peers": [p.model_dump(mode="json") for p in self.list_peers()],
+            "peers": [p.model_dump(mode="json") for p in self._peers.values()],
             "relays": self._relays,
         }
         self._store_path.write_text(json.dumps(data, indent=2) + chr(10), encoding="utf-8")
@@ -319,6 +325,8 @@ class PeerAddressBook:
         existing = self._peers.get(record.peer_id)
         if existing is not None and as_utc(record.updated_at) < as_utc(existing.updated_at):
             return False
+        if self.admit:
+            self.admit("admit_peer", record.peer_id, record.signed_envelope)
         self._peers[record.peer_id] = record
         for r in record.relay_endpoints:
             if r not in self._relays:
@@ -357,12 +365,24 @@ class PeerAddressBook:
         return count
 
     def get_peer(self, peer_id: str) -> PeerRecord | None:
-        return self._peers.get(peer_id)
+        peer = self._peers.get(peer_id)
+        if (
+            peer
+            and self.authorized
+            and (
+                not verify_peer_record(peer)
+                or not self.authorized("admit_peer", peer.peer_id, peer.signed_envelope)
+            )
+        ):
+            return None
+        return peer
 
     def list_peers(self) -> list[PeerRecord]:
-        return [self._peers[k] for k in sorted(self._peers)]
+        return [p for k in sorted(self._peers) if (p := self.get_peer(k))]
 
     def list_relays(self) -> list[str]:
+        if self.authorized:
+            return list(dict.fromkeys(r for p in self.list_peers() for r in p.relay_endpoints))
         return list(self._relays)
 
     def all_direct_endpoints(self, *, dns_free_only: bool = False) -> list[str]:
@@ -421,6 +441,8 @@ def sign_experiment_state(
         "experiment_id": experiment_id,
         "generation": generation,
         "base_model_sha256": base_model_sha256,
+        "training_recipe": training_recipe,
+        "evaluation_summary": evaluation_summary,
         "dataset_sha256": dataset_sha256,
         "total_target_steps": total_target_steps,
         "completed_steps": completed_steps,
@@ -457,14 +479,9 @@ def verify_experiment_state(state: ReplicatedExperimentState) -> bool:
         return False
     if not verify_signed_envelope(state.signed_envelope):
         return False
-    p = state.signed_envelope.payload
-    return (
-        p.get("experiment_id") == state.experiment_id
-        and p.get("completed_steps") == state.completed_steps
-        and p.get("latest_checkpoint_sha256") == state.latest_checkpoint_sha256
-        and p.get("candidate_sha256") == state.candidate_sha256
-        and p.get("status") == state.status
-    )
+    expected = state.model_dump(exclude={"signed_envelope"})
+    expected["updated_at"] = as_utc(state.updated_at).isoformat()
+    return state.signed_envelope.payload == expected
 
 
 class ReplicatedExperimentLedger:
@@ -472,6 +489,8 @@ class ReplicatedExperimentLedger:
 
     def __init__(self, store_path: Path | None = None) -> None:
         self._store_path = store_path
+        self.admit: Callable[[str, str, SignedEnvelope], None] | None = None
+        self.authorized: Callable[[str, str, SignedEnvelope], bool] | None = None
         self._states: dict[str, ReplicatedExperimentState] = {}
         if store_path is not None and store_path.exists():
             self._load()
@@ -488,7 +507,7 @@ class ReplicatedExperimentLedger:
         if self._store_path is None:
             return
         self._store_path.parent.mkdir(parents=True, exist_ok=True)
-        data = [s.model_dump(mode="json") for s in self.list_experiments()]
+        data = [s.model_dump(mode="json") for s in self._states.values()]
         self._store_path.write_text(json.dumps(data, indent=2) + chr(10), encoding="utf-8")
 
     def upsert(self, state: ReplicatedExperimentState) -> bool:
@@ -503,15 +522,29 @@ class ReplicatedExperimentLedger:
             new_rank = (state.completed_steps, _STATUS_ORDER[state.status])
             if new_rank < cur_rank:
                 return False
+        if self.admit:
+            self.admit("accept_checkpoint", state.active_worker_peer_id, state.signed_envelope)
         self._states[state.experiment_id] = state
         self._save()
         return True
 
     def get(self, experiment_id: str) -> ReplicatedExperimentState | None:
-        return self._states.get(experiment_id)
+        state = self._states.get(experiment_id)
+        if (
+            state
+            and self.authorized
+            and (
+                not verify_experiment_state(state)
+                or not self.authorized(
+                    "accept_checkpoint", state.active_worker_peer_id, state.signed_envelope
+                )
+            )
+        ):
+            return None
+        return state
 
     def list_experiments(self) -> list[ReplicatedExperimentState]:
-        return [self._states[k] for k in sorted(self._states)]
+        return [s for k in sorted(self._states) if (s := self.get(k))]
 
 
 class LivePeerAnswer(BaseModel):
@@ -653,6 +686,25 @@ def ask_surviving_peers(
             if not verify_signed_envelope(env):
                 errors[ep] = "invalid_ed25519_signature"
                 continue
+            # Transport fields cannot rewrite a signed answer or repurpose an old question.
+            if env.payload.get("question") != question.strip() or any(
+                data.get(k) != env.payload.get(k)
+                for k in (
+                    "answer",
+                    "question_id",
+                    "answering_peer_id",
+                    "epistemic_status",
+                    "confidence",
+                    "backend_name",
+                    "model_ref",
+                    "adapter_sha256",
+                    "is_simulated",
+                    "cited_records",
+                )
+            ):
+                errors[ep] = "answer_binding_mismatch"
+                continue
+            data = env.payload
             ans_peer_id = str(data["answering_peer_id"])
             if ans_peer_id != derive_peer_id(env.public_key_hex):
                 errors[ep] = "peer_id_pubkey_mismatch"
@@ -680,7 +732,11 @@ def ask_surviving_peers(
                 answering_peer_id=ans_peer_id,
                 answering_pubkey_hex=env.public_key_hex,
                 answer=str(data["answer"]),
-                epistemic_status=str(data.get("epistemic_status", "verified_fact")),
+                epistemic_status=(
+                    "unknown"
+                    if data.get("epistemic_status") == "verified_fact"
+                    else str(data.get("epistemic_status") or "unknown")
+                ),
                 confidence=float(data.get("confidence", 0.85)),
                 elapsed_ms=elapsed_ms,
                 within_one_minute_sla=(elapsed_ms <= sla_seconds * 1000.0),

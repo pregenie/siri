@@ -68,6 +68,8 @@ def test_merkle_proofs_logarithmic_size_and_cross_shard_verification(tmp_path: P
         obligor_keypair=farmer,
         beneficiary_keypair=machinist,
         quantity=400,
+        tranche_count=2,
+        fallback_terms="Inspected 400 kg fallback reserve",
         unit_label="kg_grain",
     )
     checkpoint = create_shard_checkpoint(
@@ -159,3 +161,6 @@ def test_high_frequency_bilateral_clearing_channel_collapses_1000_updates_to_1_r
     # Updating a closed channel is mechanically forbidden
     with pytest.raises(CommitmentIntegrityViolation, match="closed"):
         channel.apply_micro_delivery(1)
+
+
+pytestmark = pytest.mark.usefixtures("signed_scenario")

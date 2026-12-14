@@ -181,9 +181,10 @@ def test_siri_credits_pwa_api_and_cli_demo(tmp_path: Path) -> None:
                     "credits": "15",
                 },
             ).status_code
-            == 200
+            == 400
         )
-        assert client.get("/api/credits/savings/devon").json()["savings_balance_exact"] == "3"
+        # The separately signed path is exercised in the preceding ledger test.
+        assert client.get("/api/credits/savings/devon").json()["savings_balance_exact"] == "18"
         assert client.get("/api/credits/audit").json()["strict_conservation_holds"] is True
 
     runner = CliRunner()
@@ -192,3 +193,6 @@ def test_siri_credits_pwa_api_and_cli_demo(tmp_path: Path) -> None:
     assert res.exit_code == 0, res.stdout
     assert "balance=3" in res.stdout
     assert "conserved=True" in res.stdout
+
+
+pytestmark = pytest.mark.usefixtures("signed_scenario")

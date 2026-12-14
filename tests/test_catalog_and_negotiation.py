@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
 from credit_cases import Town
 from fastapi.testclient import TestClient
 
@@ -39,7 +40,8 @@ def test_member_value_dashboard_catalog_guided_negotiation_and_exclusions(
         assert client.post("/api/catalog/seed-demo").status_code == 200
 
         # 3. Signed knowledge and storage projects earn 18 credits.
-        Town(db_url).earn(client)
+        town = Town(db_url)
+        town.earn(client)
         # 4. Devon immediately sees value created AND exact affordable local offers!
         dash = client.get("/api/value/dashboard/devon").json()
         assert dash["savings_balance_display"] == "18"
@@ -110,7 +112,16 @@ def test_member_value_dashboard_catalog_guided_negotiation_and_exclusions(
             "/api/negotiations/neg-weld-1/accept",
             json={"accepting_actor_id": "devon", "settlement_mode": "spend_credits"},
         )
-        assert acc.status_code == 200 and acc.json()["state"] == "Settled"
+        assert acc.status_code == 400  # a name alone cannot authorize spending
+        from siri.exchange.catalog import CommunityCatalogAndNegotiation
+
+        accepted = CommunityCatalogAndNegotiation(db_url).accept_and_settle(
+            negotiation_id="neg-weld-1",
+            accepting_actor_id="devon",
+            buyer_keypair=town.keys["devon"],
+            provider_keypair=town.keys["marcus"],
+        )
+        assert accepted.state == "Settled"
 
         dash_after = client.get("/api/value/dashboard/devon").json()
         assert dash_after["savings_balance_display"] == "3"
@@ -155,3 +166,6 @@ def test_member_value_dashboard_catalog_guided_negotiation_and_exclusions(
             ).status_code
             == 403
         )
+
+
+pytestmark = pytest.mark.usefixtures("signed_scenario")

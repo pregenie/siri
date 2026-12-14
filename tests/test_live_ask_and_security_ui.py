@@ -36,7 +36,9 @@ def test_ask_siri_rich_endpoint_and_security_research_ui(tmp_path: Path) -> None
             json={"question": "Claim: Pump 2 ran cleanly. Records: [R1] ok [R2] ok"},
         ).json()
         assert ans["answer"] == "supported"
-        assert ans["epistemic_status"] == "verified_fact"
+        assert (
+            ans["epistemic_status"] == "unknown"
+        )  # model labels and citations alone are insufficient
         assert ans["confidence"] == 0.92
         assert ans["cited_records"] == ["R1", "R2"]
         assert "siri-qwen25-15b-multi-suite-mlx-lora" in ans["active_model_label"]

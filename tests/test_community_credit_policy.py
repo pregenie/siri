@@ -302,3 +302,6 @@ def test_subunit_transfer_exact_and_forged_audit(town: Town) -> None:
             assert entry
             entry.work_units_exact = "9"
         assert not ledger.audit_conservation().strict_conservation_holds
+
+
+pytestmark = pytest.mark.usefixtures("signed_scenario")

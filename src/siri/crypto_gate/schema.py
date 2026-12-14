@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -115,6 +115,7 @@ class EngagementDecision(BaseModel):
     policy_version: str
     reason: str
     capability_envelope: SignedEnvelope | None = None
+    intent: dict[str, Any] | None = None
 
 
 class RevocationCheckOutcome(BaseModel):

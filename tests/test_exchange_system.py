@@ -298,3 +298,6 @@ def test_formal_exchange_fsm_arbitrage_ai_matcher_and_cli(tmp_path: Path) -> Non
     match_res = runner.invoke(app, ["exchange", "search-matcher"], env=env)
     assert match_res.exit_code == 0, match_res.stdout
     assert '"software_improvement_found": true' in match_res.stdout
+
+
+pytestmark = pytest.mark.usefixtures("signed_scenario")

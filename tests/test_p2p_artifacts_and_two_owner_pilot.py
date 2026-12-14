@@ -121,6 +121,7 @@ def test_p2p_content_addressed_artifact_pull_tamper_failover_and_cache(tmp_path:
         assert cache_res.source_peer == "local_cache"
 
 
+@pytest.mark.usefixtures("signed_scenario")
 def test_cross_owner_signed_bundle_with_p2p_adapter_handoff_and_cli(tmp_path: Path) -> None:
     adapter_dir = _make_sample_adapter_dir(tmp_path / "owner_a_adapters")
     manifest = compute_artifact_tree_sha256(adapter_dir)

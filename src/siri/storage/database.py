@@ -8,6 +8,7 @@ from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from siri.config import normalize_database_url
+from siri.storage import participation  # noqa: F401  (register additive journal tables)
 from siri.storage.models import Base
 
 

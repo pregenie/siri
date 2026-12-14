@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from siri.crypto_gate import participation as gate
 from siri.crypto_gate.exclusion import ProvenExclusionRegistry
 from siri.crypto_gate.primitives import Ed25519KeyPair
 from siri.exchange.signed_commitments import SignedCommitmentStore
@@ -405,6 +406,7 @@ class CommunityCatalogAndNegotiation:
         """Accept the other party's terms and atomically settle via SIRI Credits or commitment."""
         self._exclusions.assert_not_excluded(actor_id=accepting_actor_id)
         with self._session_factory() as session:
+            gate.serialize(session)
             rec = session.get(NegotiationSessionRecord, negotiation_id)
             if rec is None:
                 raise ValueError(f"Negotiation '{negotiation_id}' not found.")
@@ -427,43 +429,80 @@ class CommunityCatalogAndNegotiation:
             fb = rec.fallback_terms
             offer_id = rec.offer_id
 
-        # Execute conserved settlement cleanly outside the read lock
-        settlement_ref = f"settle-{negotiation_id}"
-        if settlement_mode == "spend_credits":
-            self._credits.spend_savings(
-                entry_id=settlement_ref,
-                from_member_id=buyer_id,
-                to_member_id=provider_id,
-                credits=credits_tot,
-                sender_keypair=buyer_keypair,
-                notes=f"Accepted negotiation {negotiation_id} ({_human_num(qty)} {unit_label}).",
-            )
-        else:
-            b_kp = buyer_keypair or Ed25519KeyPair(key_id=buyer_id)
-            p_kp = provider_keypair or Ed25519KeyPair(key_id=provider_id)
-            self._commitments.create_commitment(
-                commitment_id=settlement_ref,
-                obligor_keypair=p_kp,
-                beneficiary_keypair=b_kp,
-                obligor_id=provider_id,
-                beneficiary_id=buyer_id,
-                quantity=qty,
-                unit_label=unit_label,
-                fallback_terms=fb,
-                notes=f"Accepted negotiation {negotiation_id} ({_human_num(credits_tot)} Credits).",
-            )
-
-        with self._session_factory() as session:
-            rec = session.get(NegotiationSessionRecord, negotiation_id)
-            assert rec is not None
+            if (
+                not buyer_keypair
+                or not provider_keypair
+                or (
+                    buyer_keypair.key_id != buyer_id
+                    or provider_keypair.key_id != provider_id
+                    or buyer_id == provider_id
+                )
+            ):
+                raise NegotiationRuleError("Both parties must authorize the negotiated terms")
+            if settlement_mode not in {"spend_credits", "direct_commitment"}:
+                raise NegotiationRuleError("Unsupported settlement method")
             if offer_id:
                 offer = session.get(CatalogOfferRecord, offer_id)
-                if offer is not None:
-                    rem = max(Fraction(0), _to_frac(offer.available_units_exact) - qty)
-                    offer.available_units_exact = _frac_str(rem)
-                    if rem == 0:
-                        offer.active = False
-                    offer.updated_at = utc_now()
+                if (
+                    not offer
+                    or not offer.active
+                    or offer.provider_id != provider_id
+                    or offer.physical_unit_label != unit_label
+                    or _to_frac(offer.available_units_exact) < qty
+                ):
+                    raise NegotiationRuleError("Unavailable or mismatched offer")
+                rem = _to_frac(offer.available_units_exact) - qty
+                offer.available_units_exact = _frac_str(rem)
+                offer.active = rem > 0
+                offer.updated_at = utc_now()
+
+            settlement_ref = f"settle-{negotiation_id}"
+            terms = {
+                "negotiation": negotiation_id,
+                "offer": offer_id,
+                "mode": settlement_mode,
+                "buyer": buyer_id,
+                "provider": provider_id,
+                "accepted_by": accepting_actor_id,
+                "units": str(qty),
+                "unit": unit_label,
+                "credits": str(credits_tot),
+                "fallback": fb,
+                "rounds": rec.rounds_json,
+            }
+            if settlement_mode == "spend_credits":
+                # Bind the seller's authorization to the exact terms signed by the buyer.
+                approval = provider_keypair.sign_payload(terms)
+                self._credits.spend_savings(
+                    _session=session,
+                    entry_id=settlement_ref,
+                    from_member_id=buyer_id,
+                    to_member_id=provider_id,
+                    credits=credits_tot,
+                    sender_keypair=buyer_keypair,
+                    notes=f"Negotiation {negotiation_id} / {approval.payload_sha256}",
+                )
+                gate.principal(session, provider_id, approval.public_key_hex)
+                from siri.storage.participation import Agreement
+
+                session.add(
+                    Agreement(
+                        digest=approval.payload_sha256, envelope=approval.model_dump(mode="json")
+                    )
+                )
+            else:
+                self._commitments.create_commitment(
+                    _session=session,
+                    commitment_id=settlement_ref,
+                    obligor_keypair=provider_keypair,
+                    beneficiary_keypair=buyer_keypair,
+                    obligor_id=provider_id,
+                    beneficiary_id=buyer_id,
+                    quantity=qty,
+                    unit_label=unit_label,
+                    fallback_terms=fb,
+                    notes=f"Negotiation {negotiation_id} / {gate.digest(terms)}",
+                )
 
             rounds = list(rec.rounds_json)
             rounds.append(

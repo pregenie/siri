@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Hashable
+from fractions import Fraction
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from siri.crypto_gate import participation as gate
 from siri.exchange.schema import (
     CapacityReservation,
     MemberCommitmentRecord,
@@ -185,6 +187,7 @@ class TransactionEngine:
     def authorize(self, *, tx_id: str, party_id: str) -> ExchangeTransactionRecord:
         """Record voluntary consent from provider or recipient; both required before reserving."""
         with self._session_factory() as session:
+            gate.serialize(session)
             rec = session.get(ExchangeTransactionRecord, tx_id)
             if rec is None:
                 raise ValueError(f"Transaction '{tx_id}' not found.")
@@ -212,6 +215,21 @@ class TransactionEngine:
                 from_state=old_state,
                 to_state=rec.state,
             )
+            gate.require(
+                session,
+                "consent",
+                "trade/" + rec.activity_context,
+                {rec.provider_id: None, rec.recipient_id: None},
+                {
+                    "tx": tx_id,
+                    "quantity": rec.committed_quantity,
+                    "unit": rec.unit,
+                    "valuation": rec.valuation_json,
+                    "claims": rec.supplemental_claims_json,
+                    "actor": party_id,
+                },
+                exposure=Fraction(str(rec.base_agreed_value_units)),
+            )
             session.commit()
             session.refresh(rec)
             return rec
@@ -224,6 +242,7 @@ class TransactionEngine:
     ) -> ExchangeTransactionRecord:
         """Record actual capacity reserved under owner authorization."""
         with self._session_factory() as session:
+            gate.serialize(session)
             rec = session.get(ExchangeTransactionRecord, tx_id)
             if rec is None:
                 raise ValueError(f"Transaction '{tx_id}' not found.")
@@ -250,6 +269,21 @@ class TransactionEngine:
                 to_state="CapacityReserved",
                 details=reservation.model_dump(),
             )
+            gate.require(
+                session,
+                "reserve",
+                "trade/" + rec.activity_context,
+                {rec.provider_id: None, rec.recipient_id: None},
+                {
+                    "tx": tx_id,
+                    "quantity": rec.committed_quantity,
+                    "unit": rec.unit,
+                    "valuation": rec.valuation_json,
+                    "claims": rec.supplemental_claims_json,
+                    "reserve": reservation.model_dump(),
+                },
+                exposure=Fraction(str(rec.base_agreed_value_units)),
+            )
             session.commit()
             session.refresh(rec)
             return rec
@@ -264,6 +298,7 @@ class TransactionEngine:
         if evidence.tx_id != tx_id:
             raise ValueError("Work evidence tx_id must match target transaction.")
         with self._session_factory() as session:
+            gate.serialize(session)
             rec = session.get(ExchangeTransactionRecord, tx_id)
             if rec is None:
                 raise ValueError(f"Transaction '{tx_id}' not found.")
@@ -290,6 +325,19 @@ class TransactionEngine:
                 from_state=old_state,
                 to_state="WorkSubmitted",
                 details=evidence.model_dump(),
+            )
+            gate.require(
+                session,
+                "work_evidence",
+                "trade/" + rec.activity_context,
+                {rec.provider_id: None, rec.recipient_id: None, evidence.observer_id: None},
+                {
+                    "tx": tx_id,
+                    "quantity": rec.committed_quantity,
+                    "unit": rec.unit,
+                    "evidence": evidence.model_dump(),
+                    "reservations": rec.reservation_json,
+                },
             )
             session.commit()
             session.refresh(rec)
@@ -320,6 +368,7 @@ class TransactionEngine:
             )
 
         with self._session_factory() as session:
+            gate.serialize(session)
             rec = session.get(ExchangeTransactionRecord, tx_id)
             if rec is None:
                 raise ValueError(f"Transaction '{tx_id}' not found.")
@@ -349,6 +398,22 @@ class TransactionEngine:
                 reason=claim.description,
                 details=claim.model_dump(),
             )
+            gate.require(
+                session,
+                "supplement",
+                "trade/" + rec.activity_context,
+                {rec.provider_id: None, rec.recipient_id: None},
+                {
+                    "tx": tx_id,
+                    "quantity": rec.committed_quantity,
+                    "unit": rec.unit,
+                    "valuation": rec.valuation_json,
+                    "claims": rec.supplemental_claims_json,
+                    "actor": actor_id,
+                    "claim": claim.model_dump(),
+                },
+                exposure=Fraction(str(rec.base_agreed_value_units)),
+            )
             session.commit()
             session.refresh(rec)
             return rec
@@ -363,6 +428,7 @@ class TransactionEngine:
     ) -> ExchangeTransactionRecord:
         """Record recipient outcome idempotently -> Settled, PartiallyFulfilled, or Disputed."""
         with self._session_factory() as session:
+            gate.serialize(session)
             rec = session.get(ExchangeTransactionRecord, tx_id)
             if rec is None:
                 raise ValueError(f"Transaction '{tx_id}' not found.")
@@ -439,6 +505,30 @@ class TransactionEngine:
                 )
 
             rec.updated_at = utc_now()
+            gate.require(
+                session,
+                "receipt",
+                "trade/" + rec.activity_context,
+                {rec.provider_id: None, rec.recipient_id: None},
+                {
+                    "tx": tx_id,
+                    "quantity": rec.committed_quantity,
+                    "unit": rec.unit,
+                    "valuation": rec.valuation_json,
+                    "claims": rec.supplemental_claims_json,
+                    "receipt": receipt.model_dump(),
+                    "disclosed": voluntary_disclosure,
+                    "work": rec.work_evidence_json,
+                    "reservations": rec.reservation_json,
+                    "settled": rec.settlement_sha256,
+                },
+                completion=(rec.provider_id, gate.digest({"tx": tx_id}))
+                if rec.state == "Settled"
+                else None,
+                dispute=(rec.provider_id, gate.digest({"tx": tx_id}))
+                if rec.state == "Disputed"
+                else None,
+            )
             session.commit()
             session.refresh(rec)
             return rec

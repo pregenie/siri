@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
@@ -95,6 +96,7 @@ def _create_evaluated_owner_a_bundle(tmp_path: Path) -> tuple[Path, Path, str]:
     return adapter_dir, bundle_path, manifest.tree_sha256
 
 
+@pytest.mark.usefixtures("signed_scenario")
 def test_cross_owner_p2p_reproduce_cosign_and_auto_evolve(tmp_path: Path) -> None:
     adapter_dir, bundle_path, tree_sha = _create_evaluated_owner_a_bundle(tmp_path)
     owner_a_app = create_node_app(
@@ -140,6 +142,7 @@ def test_cross_owner_p2p_reproduce_cosign_and_auto_evolve(tmp_path: Path) -> Non
     assert "reproducer" in ver.verified_signers
 
 
+@pytest.mark.usefixtures("signed_scenario")
 def test_cli_reproduce_bundle_and_two_step_physical_bench_trial(tmp_path: Path) -> None:
     adapter_dir, bundle_path, _ = _create_evaluated_owner_a_bundle(tmp_path)
     out_bundle = tmp_path / "cli_reproduced.bundle.json"

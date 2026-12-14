@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from siri.crypto_gate.primitives import Ed25519KeyPair
@@ -124,3 +125,6 @@ def test_two_independent_nodes_http_p2p_sync_and_tamper_rejection(tmp_path: Path
         check = client_b.get("/api/pool/jobs/phone-job-01")
         assert check.status_code == 200
         assert check.json()["total_leaf_units"] == 3
+
+
+pytestmark = pytest.mark.usefixtures("signed_scenario")

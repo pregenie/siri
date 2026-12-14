@@ -71,8 +71,9 @@ def test_audited_ed25519_and_dual_gate_shamir_threshold_vault() -> None:
     assert reconstruct_dual_gate_secret(shares=mixed, threshold=3) == secret
 
 
+@pytest.mark.usefixtures("signed_scenario")
 def test_dual_gate_engagement_adaptive_duration_and_auto_revocation(tmp_path: Path) -> None:
-    t0 = datetime(2026, 12, 21, 9, 0, tzinfo=UTC)
+    t0 = datetime.now(UTC)
     node_kp = Ed25519KeyPair(key_id="node-a")
     peer_kp = Ed25519KeyPair(key_id="peer-1")
     policy = AdaptiveDefensePolicy(
@@ -131,10 +132,12 @@ def test_dual_gate_engagement_adaptive_duration_and_auto_revocation(tmp_path: Pa
     # Valid Ed25519 key + Truth WITHOUT Trust (untrusted high exposure) -> DENIED (DeniedTrust)
     no_trust = machine.request_engagement(
         session_id="s-no-trust",
-        signed_request=peer_kp.sign_payload({"s": "no-trust"}),
+        signed_request=peer_kp.sign_payload(
+            {"session": "s-no-trust", "action": "settlement", "exposure": 500}
+        ),
         observations=fresh_obs,
         trust_profile=TrustProfile(
-            peer_id="sybil", activity_context="settlement", is_newcomer=True
+            peer_id="peer-1", activity_context="settlement", is_newcomer=True
         ),
         requested_exposure_units=500.0,
         now=t0,
@@ -145,10 +148,12 @@ def test_dual_gate_engagement_adaptive_duration_and_auto_revocation(tmp_path: Pa
     # Both Truth AND Trust coexist -> ENGAGED with adaptive duration & signed capability
     ok = machine.request_engagement(
         session_id="s-ok",
-        signed_request=peer_kp.sign_payload({"s": "ok"}),
+        signed_request=peer_kp.sign_payload(
+            {"session": "s-ok", "action": "settlement", "exposure": 5}
+        ),
         observations=fresh_obs,
         trust_profile=trusted_profile,
-        requested_exposure_units=20.0,
+        requested_exposure_units=5.0,
         now=t0,
     )
     assert ok.engaged is True

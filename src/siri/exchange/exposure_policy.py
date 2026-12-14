@@ -4,7 +4,7 @@ Allows honest, imperfect humans to participate and excel smoothly across all sca
 mechanically barring proven untruthful, untrustworthy, usurious, fractional, or coercive
 actors (including banks and governments) at every tier:
 - Tier 0 (Simultaneous / Prepaid): Zero deferred risk; proven bad actors still barred.
-- Tier 1 (Small Local Neighbor): Mutual Ed25519 + 1:1 local capacity lock (witnesses optional).
+- Tier 1 (Small Local Neighbor): Mutual signatures, backed capacity and independent proof.
 - Tier 2 (Community / Multilateral Offset): Calibrated Truth + Trust dual-gate.
 - Tier 3 (High-Exposure / Regional / Cross-Shard): Full Truth + Trust + 100% conservative
   fallback/co-commitment + milestone tranching + independent threshold witnesses.
@@ -33,7 +33,7 @@ ExposureTier = Literal[
 
 
 class ExposureGateViolation(PermissionError):
-    """Raised when a Tier 2 or Tier 3 commitment fails Truth, Trust, fallback, or tranching."""
+    """Raised when a commitment fails Truth, Trust, fallback, or tranching."""
 
 
 class ExposureTierPolicy(BaseModel):
@@ -112,17 +112,7 @@ def evaluate_commitment_exposure(
         actor_id=beneficiary_id, actor_pubkey_hex=beneficiary_pubkey_hex
     )
 
-    if tier in {"tier0_simultaneous", "tier1_local_neighbor"}:
-        return ExposureGateDecision(
-            tier=tier,
-            allowed=True,
-            reason=f"{tier}_approved_mutual_consent_and_clean_record",
-            exposure_units=exposure_units,
-            tranche_size_units=tranche_size,
-            policy_version=policy.policy_version,
-        )
-
-    # Tier 2 & Tier 3 require calibrated Truth + Trust dual-gating
+    # Even an immediate exchange must establish both facts and reliability.
     truth_ok, _, truth_reason = evaluate_truth_gate(
         observations=truth_observations,
         policy=policy.defense_policy,
@@ -131,7 +121,7 @@ def evaluate_commitment_exposure(
     if not truth_ok:
         raise ExposureGateViolation(f"{tier} Truth gate failed: {truth_reason}")
 
-    if obligor_trust_profile is None:
+    if obligor_trust_profile is None or obligor_trust_profile.peer_id != obligor_id:
         raise ExposureGateViolation(f"{tier} requires obligor_trust_profile for Trust gate.")
 
     # For Tier 3, evaluate Trust against per-tranche live exposure (tranching lowers live risk!)
