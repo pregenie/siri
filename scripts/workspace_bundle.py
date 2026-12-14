@@ -1,4 +1,4 @@
-"""Assemble or verify a local UI preview. Only the public application and locked wheels enter it."""
+"""Assemble or verify a local UI preview. Optionally include qualified guide adapters."""
 
 from __future__ import annotations
 
@@ -44,7 +44,68 @@ def verify(archive: Path, pin: str) -> None:
     print("Verified exact archive and all file digests")
 
 
-def build(archive: Path, deps: Path, signing_key: Path | None) -> None:
+def export_guide_adapter(ref: str) -> dict[str, bytes]:
+    """Export inference-only settings and aggregate qualification, excluding local records."""
+    from siri.specialization import competency as gate
+
+    folder = gate.installed(ref)
+    if folder is None or not re.fullmatch(r"mlx-community/[\w.-]+", ref):
+        raise ValueError("No matching qualified local guide adapter")
+    report = json.loads((folder / "qualification.json").read_bytes())
+    config = json.loads((folder / "adapter_config.json").read_bytes())
+    if config["fine_tune_type"] != "lora" or report["scope"] != "local-guide-v1":
+        raise ValueError("Unsupported adapter type")
+    public = {
+        "model": ref,
+        "num_layers": int(config["num_layers"]),
+        "fine_tune_type": "lora",
+        "lora_parameters": {
+            "rank": int(config["lora_parameters"]["rank"]),
+            "dropout": float(config["lora_parameters"]["dropout"]),
+            "scale": float(config["lora_parameters"]["scale"]),
+        },
+    }
+    summary = {
+        k: report[k]
+        for k in ("scope", "model", "revision", "guide", "routing", "bench", "cases", "retrieved")
+    }
+    if "training_guide" in report:
+        summary.update(
+            training_guide=report["training_guide"],
+            revised_topics=report["revised_topics"],
+            revised_exact=report["revised_exact"],
+        )
+    for arm in ("baseline", "candidate"):
+        summary[arm] = {
+            k: report[arm][k] for k in ("recall", "grounded", "exact", "validation_loss")
+        }
+
+    def encode(value: object) -> bytes:
+        return json.dumps(value, sort_keys=True, allow_nan=False).encode()
+
+    weights = (folder / gate.WEIGHTS).read_bytes()
+    if digest(weights) != report["files"][gate.WEIGHTS]:
+        raise ValueError("Weights changed during export")
+    files = {
+        gate.WEIGHTS: weights,
+        "adapter_config.json": encode(public),
+        "adapter_manifest.json": encode(
+            {"base_model_ref": ref, "status": "completed", "attribute": "platform"}
+        ),
+    }
+    summary["files"] = {name: digest(data) for name, data in files.items()}
+    files["qualification.json"] = encode(summary)
+    pin = digest(files["qualification.json"])
+    prefix = f"artifacts/platform/local/{gate.key(ref)}/"
+    return {
+        prefix + "active": pin.encode(),
+        **{prefix + pin + "/" + name: data for name, data in files.items()},
+    }
+
+
+def build(
+    archive: Path, deps: Path, signing_key: Path | None, guide_adapters: list[str] | None = None
+) -> None:
     """Run under the freshly installed wheel, with the repository as the working directory."""
     from importlib.metadata import distribution
 
@@ -105,13 +166,15 @@ def build(archive: Path, deps: Path, signing_key: Path | None) -> None:
             ],
             check=True,
         )
+    for ref in guide_adapters or []:
+        files.update(export_guide_adapter(ref))
     files["README.txt"] = f"""SIRI personal workspace | Local preview
 For a browser preview, run this from the extracted folder
     python3 -m http.server 8422 --bind 127.0.0.1 --directory site
 Open http://127.0.0.1:8422/ and use a fresh browser profile. Stop with Control-C.
 Guest history stays unencrypted on this browser. A SIRI ID opens a separate encrypted
 workspace. Use only test information. This static copy has no connected ledger.
-Do not share your passphrase, recovery kit or keys. Model weights are optional and separate.
+Do not share your passphrase, recovery kit or keys. Base model weights are separate.
 
 For the node and CLI use Python 3.{sys.version_info.minor} on {platform.system()}
 {platform.machine()}.
@@ -122,6 +185,10 @@ For the node and CLI use Python 3.{sys.version_info.minor} on {platform.system()
 Open http://127.0.0.1:8421/ for personal chat. Start Ollama to reuse installed
 local chat models. The core wheel set excludes the optional MLX runtime.
 If you have a SIRI environment with mlx-lm already, use that environment instead.
+Ask “What does SIRI stand for?” or open SIRI guide. The guide works without model weights.
+Optional guide adapters in this preview: {", ".join(guide_adapters or []) or "none"}.
+For automatic pairing, start the local workspace from this directory with a matching
+installed MLX model and runtime. Run `siri knowledge status` to check pairing.
 See docs/workspace in the source checkout for the isolated test harness.
 This is a development build. It has no independent release approval or live payment access.
 """.encode()
@@ -159,8 +226,14 @@ if __name__ == "__main__":
     group.add_argument("--verify", metavar="TRUSTED_PUBLIC_KEY_HEX")
     group.add_argument("--build", type=Path, metavar="DEPENDENCY_DIRECTORY")
     parser.add_argument("--signing-key", type=Path)
+    parser.add_argument(
+        "--guide-adapter",
+        action="append",
+        metavar="EXACT_MLX_MODEL",
+        help="Include a locally qualified platform adapter. Repeat per model.",
+    )
     args = parser.parse_args()
     if args.verify:
         verify(args.archive, args.verify)
     else:
-        build(args.archive, args.build, args.signing_key)
+        build(args.archive, args.build, args.signing_key, args.guide_adapter)

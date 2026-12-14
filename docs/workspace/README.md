@@ -1,5 +1,7 @@
 # SIRI personal workspace
 
+Ask “What does SIRI stand for?” in a new chat, or open **SIRI guide** to search the offline handbook. See [Teach the installed AI about SIRI](PLATFORM_GUIDE.md) for sources, private status, training, qualification and corrections.
+
 ## Start with the AI on your computer
 
 On macOS, double-click [Open_SIRI.command](../../scripts/Open_SIRI.command) in a configured checkout. It reuses the current environment and opens [local SIRI](http://127.0.0.1:8421/). Keep its terminal open during use. On any supported desktop, run these commands from the project root. Use `siri` directly if you have activated your environment.
@@ -13,7 +15,7 @@ For a fresh checkout, `uv sync --locked` installs the core environment. On Apple
 
 **How SIRI chooses.** The local workspace checks the MLX community cache in the Hugging Face hub and the configured loopback Ollama service. It checks supported chat architectures, tokenizer metadata, tensor file lengths and matching SIRI adapter metadata for MLX. For Ollama it checks installed tags and local completion support. These checks establish compatibility. They cannot authenticate the source. Only use trusted local models. No model weights load until a question needs them.
 
-SIRI ranks fitting installed models by estimated parameter count, then matching SIRI adapter, residency and MLX support. The picker reports unavailable models and the estimated memory for each choice. These estimates favor larger models within a budget. They do not measure accuracy or response time. Choose a specific model in the picker, or pin its exact ID with `--model` when launching. Unavailable pinned models fail closed.
+SIRI checks capacity first. Open the model picker and choose **Compare models** to run fixed questions locally. Auto selects a model for the task using measured accuracy, SIRI knowledge, evidence reliability and resource efficiency. Without results it uses Qwen 1.5B when available and otherwise the lowest estimated memory. See [model selection](MODEL_SELECTION.md) for the scoring details. Choose a specific model in the picker, or pin its exact ID with `--model` when launching. Unavailable pinned models fail closed.
 
 The planner uses the smaller of 75% of physical memory and available memory minus a reserve of 8% of physical memory or 1 GiB, whichever reserve is larger. A new install needs 25% storage headroom beyond its estimated size and leaves 2 GiB free on the model volume. `--max-ram` caps estimated engine memory and `--max-disk` caps space for new models, both in GiB. Setting `--max-disk 0` still allows reuse. These checks apply when selecting a model. They do not enforce an operating system quota. CPU core count, Apple silicon and available NVIDIA memory influence optional Qwen2.5 suggestions between 0.5B and 14B.
 
@@ -35,7 +37,7 @@ The installed node, relay and standalone export share `docs/index.html`, `docs/l
 
 | Surface | Contract |
 |---|---|
-| Local AI | Only `siri workspace` serves `GET /api/desktop/engines`, `POST /api/desktop/answer` and `POST /api/desktop/install`. The server binds to 127.0.0.1 and checks host, origin and forwarding headers. Writes require JSON and `X-SIRI-Workspace: 1`. There is no relay, enrollment or checkout in this process. |
+| Local AI | Only `siri workspace` serves `GET /api/desktop/engines`, `GET /api/desktop/guide`, `POST /api/desktop/compare`, `POST /api/desktop/answer` and `POST /api/desktop/install`. The server binds to 127.0.0.1 and checks host, origin and forwarding headers. Writes require JSON and `X-SIRI-Workspace: 1`. There is no relay, enrollment or checkout in this process. |
 | Access | `GET /api/v2/status` identifies the ledger. `POST /api/v2/command` requires a same-origin JSON request with `X-SIRI-Workspace: 1` and the device proof. The signed command binds owner, current authority head, audience, session, nonce, expiry, operation and arguments. See `src/siri/identity/service.py`. |
 | Device | `src/siri/identity/records.py`, `vault.py` and `pairing.py` implement grants, encrypted kits and invitation exchange. Membership requires proof from the pinned key and owner consent. Local admin access alone cannot select a member wallet. |
 | Observations | `capture`, `panel` and `coverage` use `src/siri/observations/registry.py`. Local collection and permission to submit are separate. Node question routing requires an unlocked grant and a configured local backend. A coverage report is insufficient to infer a fault or train a model. |
@@ -79,6 +81,8 @@ uv lock --check
 .venv/bin/mypy src tests
 .venv/bin/python -m pytest --tb=short
 .venv/bin/python scripts/check_workspace.py
+.venv/bin/siri knowledge check
+.venv/bin/python scripts/check_workspace.py --script guide
 .venv/bin/python scripts/check_workspace.py --mode node --script pairing
 .venv/bin/python scripts/check_workspace.py --mode node --script lifecycle
 .venv/bin/python tests/check_participation_market.py
@@ -90,7 +94,7 @@ With a running personal workspace and a compatible installed chat model, run `SI
 
 ## Verify the AI workspace package
 
-The development ZIP, detached `.sig` and public `.pub` are under `artifacts/workspace`. The archive includes the public site, the node and CLI wheel, pinned requirements and Python 3.12 wheels for Apple silicon. Weights and the optional MLX runtime are separate. A one-time Ed25519 key signed this preview. This trust anchor identifies the tested build only. Obtain a separate, independently pinned release key for distribution.
+The original desktop preview below predates the SIRI guide. Its development ZIP, detached `.sig` and public `.pub` are under `artifacts/workspace`. The archive includes the public site, the node and CLI wheel, pinned requirements and Python 3.12 wheels for Apple silicon. Weights and the optional MLX runtime are separate. A one-time Ed25519 key signed this preview. This trust anchor identifies the tested build only. Obtain a separate, independently pinned release key for distribution.
 
 ```sh
 .venv/bin/python scripts/workspace_bundle.py artifacts/workspace/SIRI-Local-Workspace-macOS-arm64.zip \

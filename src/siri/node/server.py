@@ -2005,6 +2005,11 @@ def workspace_assets(app: FastAPI) -> None:
             "workspace.css",
             "workspace-auth.js",
             "workspace.js",
+            "guide.js",
+            "efficiency.js",
+            "engine-policy.json",
+            "platform.json",
+            "guide-rules.json",
             "sensors.js",
             "install-model.js",
             "assets.json",
@@ -2049,6 +2054,7 @@ def create_node_app(
     live_answer_rich_fn: Callable[[str], dict[str, Any]] | None = None,
     live_stream_fn: StreamFn | None = None,
     workspace_chat_fn: StreamFn | None = None,
+    chat_router: Callable[[str], tuple[str, StreamFn]] | None = None,
     active_model_label: str = "local-sovereign-model",
     active_backend_name: str = "mock",
     active_adapter_sha256: str | None = None,
@@ -2176,6 +2182,7 @@ def create_node_app(
     )
     if live_service is not None:
         live_service.workspace_chat = workspace_chat_fn
+        live_service.chat_router = chat_router
     app.state.research_daemon = research_daemon
 
     @app.get("/api/research/status")

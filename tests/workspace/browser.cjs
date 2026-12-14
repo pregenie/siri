@@ -73,14 +73,15 @@ async function suite(engine, opts) {
     assert.equal(await p.locator("dialog:visible").count(), 0);
     assert.equal(await p.locator(".sens").count(), 0);
     await shot("start");
-    await fill("prompt", "Can I ask a general question?");
+    // Questions about the chat interface now resolve from the offline guide.
+    await fill("prompt", "What causes a lunar eclipse?");
     await p.locator(".send").click();
     await wait('[data-do="installAI"]');
     assert.equal(await p.locator("article").count(), 0);
     await click("dismiss");
     await p.reload();
     await wait("#prompt");
-    assert.equal(await p.inputValue("#prompt"), "Can I ask a general question?");
+    assert.equal(await p.inputValue("#prompt"), "What causes a lunar eclipse?");
     await fill("prompt", "unsent message");
     await p.waitForTimeout(380);
     await p.reload();

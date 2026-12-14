@@ -1,0 +1,21 @@
+name: siri-platform-v1-qwen15-continued
+trainer: mlx_lora
+base_model_id: qwen25-1.5b-control
+target_model_id: siri-platform-v1-qwen15-continued
+base_model_ref: mlx-community/Qwen2.5-1.5B-Instruct-4bit
+attribute: platform
+specialization_mode: independent
+dataset_dir: artifacts/datasets/platform_v1
+output_dir: artifacts/adapters/siri-platform-v1-qwen15-continued
+hyperparameters:
+  iters: 360
+  batch_size: 2
+  learning_rate: 1.35e-5
+  num_layers: 12
+  resume_adapter_file: artifacts/adapters/siri-qwen25-15b-multi-suite-mlx-lora/adapters.safetensors
+  max_seq_length: 512
+  seed: 42
+  grad_checkpoint: true
+  mask_prompt: true
+held_out_guard:
+  - benchmarks/platform_v1/held_out.jsonl

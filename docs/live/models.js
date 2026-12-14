@@ -3,7 +3,7 @@ const root = new URL("./assets/", location.href).href;
 let api,
   pipeline,
   queue = Promise.resolve();
-async function infer({ task, data, id, chat = false, context = "", history = [] }) {
+async function infer({ task, data, id, chat = false, context = "", history = [], benchmark = false }) {
   if (!api) {
     api = await import(root + "transformers.min.js");
     const { env } = api;
@@ -54,7 +54,7 @@ async function infer({ task, data, id, chat = false, context = "", history = [] 
             : data,
       },
     ],
-    { max_new_tokens: 96, do_sample: false, streamer },
+    { max_new_tokens: benchmark ? 24 : 96, do_sample: false, streamer },
   );
   if (!text.trim()) throw Error("Empty generation");
   return text.trim();

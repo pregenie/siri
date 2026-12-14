@@ -348,6 +348,7 @@ def test_workspace_general_chat_is_separate_from_measurements(tmp_path: Path) ->
         database_url=f"sqlite:///{tmp_path / 'chat.db'}",
         live_stream_fn=simulate,
         workspace_chat_fn=general,
+        chat_router=lambda question: ("selected for " + question, general),
         active_backend_name="mlx",
     )
     with TestClient(app) as c:
@@ -355,6 +356,7 @@ def test_workspace_general_chat_is_separate_from_measurements(tmp_path: Path) ->
         question = {**ASK, "source": "workspace-chat", "text": "What is a planet?"}
         answer = frames(c.post(API + "/ask", json=question))
         assert answer[0]["evidence"] == []
+        assert answer[0]["model"] == "selected for " + str(question["text"])
         assert answer[1]["text"] == "General answer"
         assert c.post(API + "/events", json=reading(0, 42)).is_success
         current = frames(c.post(API + "/ask", json=ASK))

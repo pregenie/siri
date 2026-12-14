@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -14,7 +15,11 @@ from pydantic import BaseModel, Field
 
 from siri.provenance import collect_hardware_profile, get_git_provenance, sha256_file, utc_now
 from siri.specialization.dataset_builder import LeakageError
-from siri.specialization.leakage import check_dataset_leakage, load_prompts_from_jsonl
+from siri.specialization.leakage import (
+    check_dataset_leakage,
+    load_prompts_from_jsonl,
+    normalize_for_leakage,
+)
 
 
 class TrainingConfig(BaseModel):
@@ -124,6 +129,8 @@ def build_training_command(
             "--seed",
             str(hp.get("seed", 42)),
         ]
+        if config.attribute == "platform":
+            cmd.extend(["--val-batches", "4", "--steps-per-eval", "80"])
         if hp.get("grad_checkpoint", False):
             cmd.append("--grad-checkpoint")
         if hp.get("mask_prompt", False):
@@ -182,6 +189,55 @@ def run_training(
 ) -> TrainingExecutionResult:
     """Validate dataset leakage, emit reproducible adapter manifest, and optionally execute."""
     train_file = config.dataset_dir / "train.jsonl"
+    valid_file = config.dataset_dir / "valid.jsonl"
+    if train_file.exists() and valid_file.exists():
+        train_keys = {normalize_for_leakage(t) for _, t in load_prompts_from_jsonl(train_file)}
+        if any(
+            normalize_for_leakage(t) in train_keys for _, t in load_prompts_from_jsonl(valid_file)
+        ):
+            raise RuntimeError("Training and validation overlap. Rebuild disjoint splits first.")
+    if (config.output_dir / "adapters.safetensors").exists() or any(
+        config.output_dir.glob("*_adapters.safetensors")
+    ):
+        if execute:
+            raise RuntimeError("Keep the trained adapter. Use a new output directory.")
+        # A plan must never replace a trained model's manifest or Modelfile.
+        import tempfile
+
+        preview = tempfile.mkdtemp(prefix="training-plan-", dir=config.dataset_dir)
+        config = config.model_copy(update={"output_dir": Path(preview)})
+    if config.attribute == "platform":
+        from siri.specialization.platform import BENCH, GUIDE
+
+        meta = json.loads((config.dataset_dir / "dataset.json").read_text(encoding="utf-8"))
+        if any(
+            meta[k] != sha256_file(p)
+            for k, p in (
+                ("train_sha256", train_file),
+                ("valid_sha256", valid_file),
+                ("guide", GUIDE),
+                ("bench", BENCH),
+            )
+        ):
+            raise RuntimeError("Platform inputs changed. Rebuild the platform dataset.")
+        if execute:
+            from siri.node.engines import capacity, compatible_adapter, mlx_inventory
+
+            hw = capacity()
+            if config.trainer != "mlx_lora" or not any(
+                e.ref == config.base_model_ref and not e.reason(hw) for e in mlx_inventory(hw)
+            ):
+                raise RuntimeError(
+                    "A compatible local MLX model and available memory are required."
+                )
+            parent = config.hyperparameters.get("resume_adapter_file")
+            if parent:
+                path = Path(str(parent))
+                if path.name != "adapters.safetensors" or not compatible_adapter(
+                    config.base_model_ref, path.parent
+                ):
+                    raise RuntimeError("Incompatible resume adapter")
+
     if train_file.exists() and config.held_out_guard:
         train_prompts = load_prompts_from_jsonl(train_file)
         report = check_dataset_leakage(train_prompts, config.held_out_guard)
@@ -207,7 +263,11 @@ def run_training(
                 f"Missing training dependencies: {', '.join(missing)}. "
                 f"Install with `uv sync --extra {extra_hint}`."
             )
-        subprocess.run(command, check=True)
+        if config.attribute == "platform":
+            env = {**os.environ, "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"}
+            subprocess.run(command, check=True, env=env)
+        else:
+            subprocess.run(command, check=True)
 
     modelfile_path = write_ollama_modelfile(config)
     manifest_path = config.output_dir / "adapter_manifest.json"
@@ -228,6 +288,11 @@ def run_training(
         "git": get_git_provenance(),
         "hardware": collect_hardware_profile(),
     }
+    if config.attribute == "platform":
+        manifest_payload["platform"] = meta
+        resume = config.hyperparameters.get("resume_adapter_file")
+        if resume:
+            manifest_payload["parent_sha256"] = sha256_file(Path(str(resume)))
     manifest_path.write_text(json.dumps(manifest_payload, indent=2) + chr(10), encoding="utf-8")
 
     return TrainingExecutionResult(

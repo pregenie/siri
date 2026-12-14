@@ -18,9 +18,12 @@ from fastapi.staticfiles import StaticFiles
 from siri.config import SiriSettings
 from siri.inference.base import InferenceBackend
 from siri.inference.factory import create_backend
+from siri.knowledge import intent, library
 from siri.live.api import gate
 from siri.live.generation import local_stream
-from siri.node.engines import Engine, Selection, discover
+from siri.node.comparison import benchmark
+from siri.node.efficiency import Task, task_for
+from siri.node.engines import Engine, Selection, choose, discover
 from siri.node.export_pwa import export_github_pages_pwa
 from siri.node.installer import stream_ollama_pull
 
@@ -34,9 +37,11 @@ class LocalChat:
         model: str | None = None,
         ram_limit: float | None = None,
         disk_limit: float | None = None,
+        task: Task | None = None,
     ):
         self.settings = settings
         self.preferred = model
+        self.task = task
         self.ram_limit = ram_limit
         self.disk_limit = disk_limit
         self.loaded: Engine | None = None
@@ -50,7 +55,19 @@ class LocalChat:
             ram_limit=self.ram_limit,
             disk_limit=self.disk_limit,
             loaded=self.loaded,
+            task=self.task or "general",
         )
+
+    def compare_models(
+        self, probe: str = "auto", cancelled: threading.Event | None = None
+    ) -> dict[str, str]:
+        if not self.lock.acquire(blocking=False):
+            raise BlockingIOError
+        try:
+            self.close()
+            return benchmark(self.settings, self.inspect(), probe, cancelled=cancelled)
+        finally:
+            self.lock.release()
 
     def close(self) -> None:
         if self.backend:
@@ -82,23 +99,51 @@ class LocalChat:
         finally:
             self.lock.release()
 
-    def answer(self, model: str, question: str) -> str:
+    def answer(
+        self,
+        model: str,
+        question: str,
+        provenance: dict[str, Any] | None = None,
+        decision: dict[str, Any] | None = None,
+    ) -> str:
         if not self.lock.acquire(blocking=False):
             raise BlockingIOError
         try:
             choice = self.inspect()
-            engine = next(
-                (m for m in choice.engines if m.ref == model and not m.reason(choice.hardware)),
-                None,
+            task = self.task or task_for(question)
+            engine, reason, scores, _ = choose(
+                choice.hardware, choice.engines, task, self.preferred if model == "auto" else model
             )
-            if not engine or (self.preferred and self.preferred != model):
+            if engine and decision is not None:
+                decision.update(
+                    model=engine.ref,
+                    label=engine.label,
+                    task=task,
+                    reason=reason if model == "auto" else "Selected manually",
+                    score=scores.get(engine.ref),
+                )
+            if not engine or (self.preferred and self.preferred != engine.ref):
                 raise LookupError("Model unavailable")
+            if intent(question) == "engine":
+                hw = choice.hardware
+                upgrade = choice.upgrade
+                return (
+                    f"Selected {engine.label} via {engine.runtime.upper()}. "
+                    f"{hw.available:g} GiB of {hw.total:g} GiB RAM available, "
+                    f"{hw.free_disk:g} GiB disk free. "
+                    + (
+                        f"{upgrade.label} may fit. Review installation in the model picker."
+                        if upgrade
+                        else "No larger model is recommended under current limits."
+                    )
+                )
             if self.loaded and (
                 self.loaded.ref,
                 self.loaded.runtime,
                 self.loaded.path,
                 self.loaded.adapter,
-            ) != (engine.ref, engine.runtime, engine.path, engine.adapter):
+                self.loaded.revision,
+            ) != (engine.ref, engine.runtime, engine.path, engine.adapter, engine.revision):
                 self.close()
             if self.backend is None:
                 self.backend = create_backend(
@@ -112,6 +157,8 @@ class LocalChat:
                 str(engine.path) if engine.path else engine.ref,
                 threading.Lock(),
                 workspace_chat=True,
+                platform_ref=engine.ref,
+                provenance=provenance,
             )
             if not stream:
                 raise RuntimeError("Unsupported local runtime")
@@ -163,6 +210,57 @@ def desktop_app(chat: LocalChat) -> FastAPI:
     async def engines() -> JSONResponse:
         return JSONResponse((await asyncio.to_thread(chat.inspect)).public())
 
+    @app.get("/api/desktop/guide")
+    async def guide_status() -> JSONResponse:
+        from siri.specialization.competency import installed
+
+        book = library()
+        plan = await asyncio.to_thread(chat.inspect)
+        return JSONResponse(
+            {
+                "version": book.book.version,
+                "digest": book.digest,
+                "topics": len(book.book.topics),
+                "models": [
+                    m.ref
+                    for m in plan.engines
+                    if m.runtime == "mlx"
+                    and not m.issue
+                    and m.path
+                    and installed(m.ref, snapshot=m.path)
+                ],
+            }
+        )
+
+    @app.post("/api/desktop/compare")
+    async def compare(request: Request) -> JSONResponse:
+        if request.headers.get("x-siri-workspace") != "1":
+            return JSONResponse({"detail": "Use this device's workspace."}, 403)
+        try:
+            body = json.loads(await request.body())
+            if body != {"scope": "installed"}:
+                raise ValueError
+        except (ValueError, RecursionError):
+            return JSONResponse(
+                {"detail": "Only the fixed installed-model comparison is available."}, 400
+            )
+        cancelled = threading.Event()
+        job = asyncio.create_task(asyncio.to_thread(chat.compare_models, "auto", cancelled))
+        try:
+            while not job.done():
+                await asyncio.wait({job}, timeout=0.4)
+                if await request.is_disconnected():
+                    cancelled.set()
+            return JSONResponse({"results": await job})
+        except BlockingIOError:
+            return JSONResponse({"detail": "The local engine is busy."}, 429)
+        except (InterruptedError, ValueError, OSError):
+            return JSONResponse(
+                {"detail": "Comparison interrupted. Check the models and retry."}, 409
+            )
+        finally:
+            cancelled.set()
+
     @app.post("/api/desktop/install")
     async def install(request: Request) -> JSONResponse:
         if request.headers.get("x-siri-workspace") != "1":
@@ -200,13 +298,18 @@ def desktop_app(chat: LocalChat) -> FastAPI:
                 or not body["question"].strip()
                 or len(body["question"]) > 3000
                 or not isinstance(body["model"], str)
+                or not body["model"].strip()
                 or len(body["model"]) > 200
             ):
                 raise ValueError
         except (ValueError, RecursionError):
             return JSONResponse({"detail": "Send a short question and an installed model ID."}, 400)
         try:
-            reply = await asyncio.to_thread(chat.answer, body["model"], body["question"])
+            details: dict[str, Any] = {}
+            decision: dict[str, Any] = {}
+            reply = await asyncio.to_thread(
+                chat.answer, body["model"], body["question"], details, decision
+            )
         except BlockingIOError:
             return JSONResponse({"detail": "The local engine is busy."}, 429)
         except LookupError:
@@ -218,7 +321,7 @@ def desktop_app(chat: LocalChat) -> FastAPI:
                 {"detail": "Local generation failed. Check or change the model."},
                 503,
             )
-        return JSONResponse({"model": body["model"], "answer": reply})
+        return JSONResponse({**decision, "answer": reply, "guide": details or None})
 
     app.mount("/", StaticFiles(directory=root, html=True), name="workspace")
     return app

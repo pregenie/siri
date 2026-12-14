@@ -80,6 +80,7 @@ from siri.exchange.state_machine import (
     UsuryGuardViolation,
     check_transaction_state_machine_spec,
 )
+from siri.guide_cli import app as guide_app
 from siri.identity.cli import install as install_workspace
 from siri.inference.base import InferenceBackend
 from siri.inference.factory import create_backend
@@ -167,6 +168,7 @@ research_app = typer.Typer(
 )
 
 install_workspace(app)
+app.add_typer(guide_app, name="knowledge")
 app.add_typer(models_app, name="models")
 app.add_typer(eval_app, name="eval")
 app.add_typer(specialize_app, name="specialize")
@@ -940,7 +942,7 @@ def improve_run(
         str | None,
         typer.Option(
             "--researcher-backend",
-            help="Backend for AI self-improvement researcher (defaults to --backend).",
+            help="Researcher backend. Use auto to compare local models.",
         ),
     ] = None,
     researcher_model_ref: Annotated[
@@ -989,7 +991,18 @@ def improve_run(
     resolved_researcher_ref = researcher_model_ref or resolved_eval_ref
 
     eval_be = create_backend(backend, settings=settings, base_url=base_url)
-    res_be = create_backend(resolved_researcher_backend, settings=settings, base_url=base_url)
+    if resolved_researcher_backend == "auto":
+        from siri.node.automatic import for_run
+
+        try:
+            resolved_researcher_ref, res_be = for_run(
+                settings, "research", preferred=researcher_model_ref
+            )
+        except ValueError as exc:
+            eval_be.close()
+            raise typer.BadParameter(str(exc)) from exc
+    else:
+        res_be = create_backend(resolved_researcher_backend, settings=settings, base_url=base_url)
 
     try:
         engine = SelfImprovementEngine(
@@ -2565,12 +2578,12 @@ def pool_worker(
     backend: Annotated[
         str,
         typer.Option(
-            help="Unit executor backend: deterministic | mock | mlx | ollama | openai-compat."
+            help="Worker backend: deterministic | auto | mock | mlx | ollama | openai-compat."
         ),
     ] = "deterministic",
     model_ref: Annotated[
-        str, typer.Option(help="Open-weight model reference when backend != deterministic.")
-    ] = "mlx-community/Qwen2.5-1.5B-Instruct-4bit",
+        str | None, typer.Option(help="Pin a model reference when backend != deterministic.")
+    ] = None,
     adapter_path: Annotated[
         Path | None, typer.Option(help="Optional trained LoRA adapter directory (MLX).")
     ] = None,
@@ -2645,7 +2658,20 @@ def pool_worker(
             opts["adapter_path"] = str(adapter_path)
         if norm_backend == "mock":
             opts["profile"] = "specialized"
-        llm_backend = create_backend(norm_backend, settings, base_url=base_url, options=opts)
+        if norm_backend == "auto":
+            from siri.node.automatic import for_run
+
+            if adapter_path or base_url:
+                raise typer.BadParameter("Use an explicit backend with custom adapters or URLs.")
+            try:
+                model_ref, llm_backend = for_run(
+                    settings, "distributed", preferred=model_ref, ram_limit=offered_memory_gb
+                )
+            except ValueError as exc:
+                raise typer.BadParameter(str(exc)) from exc
+        else:
+            model_ref = model_ref or "mlx-community/Qwen2.5-1.5B-Instruct-4bit"
+            llm_backend = create_backend(norm_backend, settings, base_url=base_url, options=opts)
         if can_compute:
             unit_executor = make_llm_claim_executor(
                 llm_backend,
@@ -4926,6 +4952,19 @@ def relay_start(
 @app.command("workspace")
 def personal_workspace(
     port: Annotated[int, typer.Option(min=1024, max=65535)] = 8421,
+    benchmark: Annotated[
+        bool,
+        typer.Option(
+            "--benchmark", help="Compare installed models locally, save measurements and exit."
+        ),
+    ] = False,
+    task: Annotated[
+        str, typer.Option(help="auto, general, platform, reasoning, research or distributed.")
+    ] = "auto",
+    energy_probe: Annotated[
+        str,
+        typer.Option(help="Energy source for --benchmark. Default uses available OS telemetry."),
+    ] = "auto",
     inspect_only: Annotated[
         bool, typer.Option("--inspect", help="List installed models and capacity, then exit.")
     ] = False,
@@ -4941,12 +4980,28 @@ def personal_workspace(
     ] = None,
 ) -> None:
     """Run personal AI on this computer without enrollment or a shared ledger."""
+    from typing import cast
+
     import uvicorn
 
     from siri.node.desktop import LocalChat, desktop_app
+    from siri.node.efficiency import TASKS, Task
 
     settings = get_settings()
-    chat = LocalChat(settings, model, ram, disk)
+    if task != "auto" and task not in TASKS:
+        raise typer.BadParameter("Choose auto or one of " + ", ".join(TASKS))
+    chat = LocalChat(settings, model, ram, disk, None if task == "auto" else cast(Task, task))
+    if benchmark:
+        if install:
+            raise typer.BadParameter("Install separately before comparing local models.")
+        try:
+            results = chat.compare_models(energy_probe)
+        except (OSError, ValueError) as exc:
+            raise typer.BadParameter(str(exc)) from exc
+        typer.echo(json.dumps({"results": results, **chat.inspect().public()}, indent=2))
+        if not results or any(status != "Compared" for status in results.values()):
+            raise typer.Exit(1)
+        return
     plan = chat.inspect()
     if inspect_only:
         typer.echo(json.dumps(plan.public(), indent=2))
@@ -5080,6 +5135,8 @@ def start_node_ui(
     effective_backend = backend
     live_unavailable = False
     candidate = None
+    adaptive_chat = backend == "auto" and not model_ref and adapter_path is None
+    route_chat = None
     if backend == "auto":
         requested = model_ref or (DEFAULT_MODEL if adapter_path else None)
         candidate = discover(settings.ollama_base_url, preferred=requested).active
@@ -5161,8 +5218,19 @@ def start_node_ui(
         live_rich_fn = _live_ask_fn
         live_stream_fn = local_stream(ask_be, settings, selected_ref, infer_lock)
         workspace_chat_fn = local_stream(
-            ask_be, settings, selected_ref, infer_lock, workspace_chat=True
+            ask_be,
+            settings,
+            selected_ref,
+            infer_lock,
+            workspace_chat=True,
+            platform_ref=display_ref,
         )
+        if adaptive_chat and candidate and workspace_chat_fn:
+            from siri.node.automatic import chat_router
+
+            route_chat = chat_router(
+                settings, candidate, ask_be, infer_lock, workspace_chat_fn, active_label
+            )
 
     web_app = create_node_app(
         database_url=db_url,
@@ -5182,6 +5250,7 @@ def start_node_ui(
         live_answer_rich_fn=live_rich_fn,
         live_stream_fn=live_stream_fn,
         workspace_chat_fn=workspace_chat_fn,
+        chat_router=route_chat,
         active_model_label=active_label,
         active_backend_name=effective_backend,
         active_adapter_sha256=adapter_sha,

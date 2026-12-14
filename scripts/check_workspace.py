@@ -73,7 +73,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=["node", "offline", "both"], default="both")
     parser.add_argument(
-        "--script", choices=["browser", "lifecycle", "pairing", "ai"], default="browser"
+        "--script", choices=["browser", "lifecycle", "pairing", "ai", "guide"], default="browser"
     )
     options = parser.parse_args()
     with tempfile.TemporaryDirectory() as temp:

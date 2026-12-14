@@ -5,13 +5,16 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager
+from pathlib import Path
 
 import httpx
 
 from siri.config import SiriSettings
 from siri.inference.base import GenerationRequest, InferenceBackend
 from siri.inference.mlx import MLXBackend
+from siri.knowledge import PRIVATE, RULES, UNKNOWN, about_platform, intent, library
 from siri.live.analysis import Record, timestamp
+from siri.specialization.platform import GROUNDED, grounded_question
 
 StreamFn = Callable[[str, list[Record]], Iterator[str]]
 _CHAT_SYSTEM = (
@@ -136,6 +139,9 @@ def local_stream(
     lock: AbstractContextManager[object],
     *,
     workspace_chat: bool = False,
+    platform_ref: str | None = None,
+    provenance: Record | None = None,
+    chat_tokens: int = 256,
 ) -> StreamFn | None:
     ollama = backend.name == "ollama"
     base = settings.ollama_base_url if ollama else settings.openai_compat_base_url
@@ -152,14 +158,7 @@ def local_stream(
         ):
             return None
 
-    def stream(question: str, evidence: list[Record]) -> Iterator[str]:
-        req = GenerationRequest(
-            model_ref=model,
-            system_prompt=_CHAT_SYSTEM if workspace_chat else _SYSTEM,
-            user_prompt=question if workspace_chat else prompt(question, evidence),
-            json_mode=False,
-            max_tokens=256,
-        )
+    def generate(req: GenerationRequest) -> Iterator[str]:
         with lock:
             if isinstance(backend, MLXBackend):
                 yield from backend.stream_local(req)
@@ -190,5 +189,63 @@ def local_stream(
                 follow_redirects=False,
             ) as response:
                 yield from _http_chunks(response, ollama)
+
+    def stream(question: str, evidence: list[Record]) -> Iterator[str]:
+        if workspace_chat and (view := intent(question)):
+            yield RULES["help"].get(view, PRIVATE)
+            return
+        topic = library().find(question) if workspace_chat else None
+        if not topic and workspace_chat and about_platform(question):
+            yield UNKNOWN
+            return
+        ref = model
+        if topic and isinstance(backend, MLXBackend) and platform_ref:
+            from siri.specialization.competency import installed
+
+            snapshot = Path(model)
+            if not snapshot.is_dir():
+                from siri.node.engines import capacity, mlx_inventory
+
+                snapshot = next(
+                    (
+                        m.path
+                        for m in mlx_inventory(capacity())
+                        if m.ref == platform_ref and m.path and not m.issue
+                    ),
+                    snapshot,
+                )
+            adapter = installed(platform_ref, snapshot=snapshot)
+            if adapter:
+                ref = f"{snapshot}::{adapter}"
+        req = GenerationRequest(
+            model_ref=ref,
+            system_prompt=GROUNDED if topic else (_CHAT_SYSTEM if workspace_chat else _SYSTEM),
+            user_prompt=grounded_question(question, topic.answer)
+            if topic
+            else (question if workspace_chat else prompt(question, evidence)),
+            json_mode=False,
+            max_tokens=160 if topic else chat_tokens,
+        )
+        if topic is None:
+            yield from generate(req)
+            return
+        # Never stream an unchecked model answer as platform policy. The source
+        # remains usable offline even if a particular backend cannot follow it.
+        try:
+            generated = "".join(generate(req)).strip()
+        except Exception:
+            generated = ""
+        matches = generated == topic.answer
+        if provenance is not None:
+            provenance.update(
+                topic=topic.id,
+                source=topic.source,
+                section=topic.section,
+                version=library().book.version,
+                digest=library().digest,
+                platform_adapter=ref != model,
+                exact=matches,
+            )
+        yield generated if matches else topic.answer
 
     return stream

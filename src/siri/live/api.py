@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 
 from anyio import CancelScope
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
@@ -75,6 +75,7 @@ class LiveService:
         self.database_url = database_url
         self.stream = stream
         self.workspace_chat: StreamFn | None = None
+        self.chat_router: Callable[[str], tuple[str, StreamFn]] | None = None
         self.label = label
         self.simulated = simulated
         self._journal: Journal | None = None
@@ -169,7 +170,13 @@ class LiveService:
         if self.busy:
             raise HTTPException(429, "A response is already in progress.")
         self.busy = True
+        label = self.label
         try:
+            if chat and self.chat_router:
+                try:
+                    label, stream = await asyncio.to_thread(self.chat_router, item.text)
+                except (ValueError, OSError) as exc:
+                    raise HTTPException(503, "No available local chat model.") from exc
             receipt, evidence = await self.submit(room, item)
         except BaseException:
             self.busy = False
@@ -185,13 +192,14 @@ class LiveService:
             _line(
                 type="start",
                 cursor=receipt.cursor,
-                model=self.label,
+                model=label,
                 simulated=self.simulated,
                 evidence=[r["cursor"] for r in evidence],
             )
         )
 
         def generate() -> str:
+            assert stream is not None
             result = ""
             for i, chunk in enumerate(stream(item.text, evidence)):
                 if i >= 512 or len(result) + len(chunk) > 8192:
@@ -215,7 +223,7 @@ class LiveService:
                     item,
                     receipt.cursor,
                     answer,
-                    self.label,
+                    label,
                     self.simulated,
                 )
                 self.notify(room)

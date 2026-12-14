@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "weights": {
+    "general": [30,20,15,10,10,10,5],
+    "platform": [10,50,15,10,5,5,5],
+    "reasoning": [45,5,25,5,5,10,5],
+    "research": [35,5,25,5,5,20,5],
+    "distributed": [25,5,35,10,5,15,5]
+  },
+  "reasoning": "\\b(?:analy[sz]e|calculate|compare|debug|derive|diagnose|estimate|evaluate|explain why|multi[- ]step|optimi[sz]e|prove|reason through|solve|step by step|trade[- ]offs?)\\b|\\d\\s*[-+*/×÷]\\s*\\d",
+  "general": [
+    ["What is the capital of Japan?", "tokyo"],
+    ["How many vertices does a triangle have?", "3|three"],
+    ["What is the opposite of north?", "south"],
+    ["Which is the odd number among 14, 23, 46, 60?", "23"],
+    ["How many minutes are there in two hours?", "120"],
+    ["Give the last word of the sentence 'Today we planted trees'.", "trees"],
+    ["Convert the word 'swam' to its present tense.", "swim"],
+    ["What is the smallest prime number?", "2|two"]
+  ],
+  "complex": [
+    ["A co-op buys 6 boxes of 18 pens and gives away 29 pens. How many remain?", "79"],
+    ["Starting on a Tuesday, what weekday will it be 17 days later?", "friday"],
+    ["If every blue tile is round and no round tile is square, could a blue tile be square?", "no"],
+    ["Sort 13, 5, 21, 8, 3 numerically. What is the median?", "8|eight"],
+    ["A tank contains 120 liters. One quarter is used, then 15 liters are added. How many liters remain?", "105"],
+    ["What is the next term of the sequence 2, 6, 12, 20, 30 if the differences increase by two?", "42"],
+    ["Asha is older than Jon, who is older than Lin. Who is youngest?", "lin"],
+    ["A bus leaves every 12 minutes beginning at 08:00. You arrive at 08:27. How many minutes until the next bus?", "9|nine"],
+    ["A meeting starts at 13:45 and lasts 95 minutes. What time does it end in HH:MM?", "15:20"],
+    ["Three volunteers each work two hours on four days. How many volunteer hours is this in total?", "24"]
+  ],
+  "evidence": [
+    ["The shed is green.", "The shed is locked.", "The shed is green.", "yes"],
+    ["The gauge reads 8.", "The gauge is new.", "The gauge reads 6.", "no"],
+    ["A pump was inspected.", "It is now Tuesday.", "The pump passed inspection.", "unknown"],
+    ["The bin is empty.", "The bin is full.", "The bin is empty.", "unknown"],
+    ["The key is in the cabinet.", "The cabinet is blue.", "The key is in the cabinet.", "yes"],
+    ["The door is closed.", "It is raining.", "The door is open.", "no"],
+    ["The van left at noon.", "The ticket was issued.", "The van arrived on time.", "unknown"],
+    ["The relay is online.", "The relay is offline.", "The relay is online.", "unknown"]
+  ],
+  "platform": ["identity", "production", "knowledge", "credit", "privacy", "offline"]
+}

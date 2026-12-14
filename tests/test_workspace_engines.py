@@ -28,8 +28,9 @@ LARGE = Engine("ollama", "local:7b", 7, 5, 7.5)
 
 
 def test_installed_before_download_manual_override_and_caps() -> None:
-    assert select(MAC, [SMALL, LARGE], ollama=True).active == LARGE
+    assert select(MAC, [SMALL, LARGE], ollama=True).active == SMALL
     assert select(MAC, [SMALL, LARGE], ollama=True).upgrade is None
+    assert select(MAC, [SMALL, LARGE], ollama=True, preferred=LARGE.ref).active == LARGE
     assert select(MAC, [SMALL, LARGE], ollama=True, preferred="cached").active == SMALL
     pinned = select(MAC, [SMALL, LARGE], ollama=True, preferred="gone")
     assert not pinned.active and not pinned.upgrade
@@ -49,13 +50,13 @@ def test_installed_before_download_manual_override_and_caps() -> None:
 @pytest.mark.parametrize(
     ("hardware", "tag"),
     [
-        (MAC, "qwen2.5:7b"),
-        (replace(MAC, available=19), "qwen2.5:14b"),
-        (replace(MAC, available=19, accelerator="CPU"), "qwen2.5:7b"),
-        (replace(MAC, available=19, accelerator="NVIDIA CUDA", gpu_free=16), "qwen2.5:14b"),
-        (replace(MAC, available=19, accelerator="NVIDIA CUDA", gpu_free=3), "qwen2.5:7b"),
+        (MAC, "qwen2.5:1.5b"),
+        (replace(MAC, available=19), "qwen2.5:1.5b"),
+        (replace(MAC, available=19, accelerator="CPU"), "qwen2.5:1.5b"),
+        (replace(MAC, available=19, accelerator="NVIDIA CUDA", gpu_free=16), "qwen2.5:1.5b"),
+        (replace(MAC, available=19, accelerator="NVIDIA CUDA", gpu_free=3), "qwen2.5:1.5b"),
         (replace(MAC, accelerator="CPU", cores=2), "qwen2.5:1.5b"),
-        (replace(MAC, free_disk=7), "qwen2.5:3b"),
+        (replace(MAC, free_disk=7), "qwen2.5:1.5b"),
         (replace(MAC, disk_limit=1), "qwen2.5:0.5b"),
         (replace(MAC, ram_limit=0), None),
         (replace(MAC, free_disk=2.5), None),
@@ -167,7 +168,7 @@ def test_workspace_is_local_and_does_not_install_on_open(monkeypatch: pytest.Mon
         ):
             assert c.get(path + "engines", headers=bad).status_code == 403
         assert c.get("/api/v2/status").status_code == 404
-        for action in ("install", "answer"):
+        for action in ("install", "answer", "compare"):
             assert c.post(path + action, json={}).status_code == 403
             assert c.post(path + action, json={}, headers=headers).status_code == 400
         data = {"model": "unknown", "question": "hello"}
@@ -183,14 +184,14 @@ def test_workspace_is_local_and_does_not_install_on_open(monkeypatch: pytest.Mon
         )
         assert c.post(path + "install", json={"model": "other"}, headers=headers).status_code == 409
         assert not pulls
-        data = {"model": "qwen2.5:7b"}
+        data = {"model": "qwen2.5:3b"}
         assert c.post(path + "install", json=data, headers=headers).status_code == 503
-        assert pulls == ["qwen2.5:7b"]
+        assert pulls == ["qwen2.5:3b"]
 
 
 def test_install_rechecks_capacity_and_verifies_result(monkeypatch: pytest.MonkeyPatch) -> None:
     chat = LocalChat(SiriSettings())
-    target = "qwen2.5:7b"
+    target = "qwen2.5:1.5b"
     pulls: list[str] = []
 
     def pull(name: str, **kwargs: Any) -> bool:
@@ -236,6 +237,19 @@ def test_worker_reuse_does_not_charge_twice_or_redownload() -> None:
         assert not weights.command and weights.skipped_already_present
         assert any(s.kind == "run_baseline_verification" for s in plan.steps)
     assert "installed_ollama_ram" not in probe.model_dump()
+    compared = probe.model_copy(
+        update={
+            "installed_ollama_ram": {"gemma4:e2b": 5, "gemma4:12b": 14},
+            "installed_ollama_priority": {"gemma4:e2b": (3, 81.0), "gemma4:12b": (6, 78.0)},
+        }
+    )
+    assert "installed_ollama_priority" not in compared.model_dump()
+    preferred = registry.plan_provisioning(probe=compared, opt_in=opts)
+    assert preferred.selected_model and preferred.selected_model.runtime_ref == "gemma4:12b"
+    limited = registry.plan_provisioning(
+        probe=compared, opt_in=opts.model_copy(update={"max_ram_gb": 6})
+    )
+    assert limited.selected_model and limited.selected_model.runtime_ref == "gemma4:e2b"
     busy = registry.plan_provisioning(
         probe=probe.model_copy(update={"available_ram_gb": 1}), opt_in=opts
     )
@@ -251,4 +265,4 @@ def test_worker_reuse_does_not_charge_twice_or_redownload() -> None:
 
 def test_smaller_engine_can_be_offered_if_installation_exceeds_ram_limit() -> None:
     plan = select(replace(MAC, ram_limit=5), [LARGE], ollama=True)
-    assert not plan.active and plan.upgrade and plan.upgrade.ref == "qwen2.5:3b"
+    assert not plan.active and plan.upgrade and plan.upgrade.ref == "qwen2.5:1.5b"

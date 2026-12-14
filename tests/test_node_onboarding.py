@@ -66,7 +66,7 @@ def test_formal_onboarding_fsm_proves_all_invariants() -> None:
             16.0,
             20.0,
             "compute_and_verify",
-            "gemma4-12b-control",
+            "gemma4-e2b-control",
         ),
         (
             "macos_intel",
@@ -96,7 +96,7 @@ def test_formal_onboarding_fsm_proves_all_invariants() -> None:
             24.0,
             30.0,
             "compute_and_verify",
-            "qwen4-35b-a3b-control",
+            "gemma4-e2b-control",
         ),
         (
             "linux_cpu",

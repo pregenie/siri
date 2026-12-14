@@ -298,3 +298,38 @@ def test_csv_neutralizes_spreadsheet_commands() -> None:
     header, cells = csv.reader(io.StringIO(export_csv([row])))
     assert header == list(row)
     assert cells == ["'" + x for x in text[:-1]] + [text[-1]]
+
+
+def test_private_guide_earnings_exclude_transfers(tmp_path: Path) -> None:
+    market = Market(tmp_path)
+    result = market.run("devon", "guide-status", view="statement")
+    assert result["monthly"] == "0" and result["available"] == "18"
+    assert "lines" not in result and "member" not in result
+    with pytest.raises(Denied):
+        market.run("learner", "guide-status", view="statement", member="devon")
+
+
+def test_private_guide_counts_accepted_knowledge_once_per_utc_month(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from datetime import timedelta
+
+    from siri.provenance import utc_now
+
+    market = Market(tmp_path)
+    town = market.t
+    market.post("marcus", "18")
+    q = town.ledger.quote(town.order())
+    town.ledger.fund(town.terms(q))
+    assert market.run("devon", "guide-status", view="statement")["monthly"] == "0"
+    receipt = town.accept(q, town.delivery(q))
+    assert town.ledger.accept("one", receipt) == town.ledger.accept("one", receipt) == "paid"
+    result = market.run("devon", "guide-status", view="statement")
+    assert result["monthly"] == result["earned"] == q.reward
+    assert Fraction(result["available"]) == 18 + Fraction(q.reward)
+    assert result["cost"] is None
+    assert market.run("learner", "guide-status", view="statement")["monthly"] == "0"
+    future = utc_now() + timedelta(days=32)
+    monkeypatch.setattr("siri.identity.local_status.utc_now", lambda: future)
+    after = market.run("devon", "guide-status", view="statement")
+    assert after["monthly"] == "0" and after["earned"] == q.reward

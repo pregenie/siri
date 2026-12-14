@@ -15,6 +15,7 @@ from typing import Any
 
 import httpx
 
+from siri.node.efficiency import TASKS, Task, Trial, compare, on_battery, read_trial
 from siri.provenance import collect_hardware_profile
 
 GIB = 1024**3
@@ -41,6 +42,7 @@ class Capacity:
     ram_limit: float | None = None
     disk_limit: float | None = None
     gpu_free: float | None = None
+    battery: bool = False
 
     @property
     def budget(self) -> float:
@@ -103,6 +105,7 @@ def capacity(ram_limit: float | None = None, disk_limit: float | None = None) ->
         ram_limit,
         disk_limit,
         gpu,
+        on_battery(),
     )
 
 
@@ -117,6 +120,8 @@ class Engine:
     adapter: Path | None = None
     resident: bool = False
     issue: str = ""
+    revision: str = ""
+    trial: Trial | None = None
 
     @property
     def label(self) -> str:
@@ -145,6 +150,7 @@ class Engine:
             ram=self.required,
             resident=self.resident,
             issue=self.reason(hw),
+            trial=self.trial.summary() if self.trial else None,
         )
 
 
@@ -155,6 +161,20 @@ class Selection:
     active: Engine | None
     upgrade: Engine | None
     ollama: bool
+    task: Task = "general"
+    preferred: str | None = None
+
+    def decision(self, task: Task) -> dict[str, Any]:
+        selected, reason, scores, weights = choose(
+            self.hardware, self.engines, task, self.preferred
+        )
+        return dict(
+            model=selected.ref if selected else None,
+            reason=reason,
+            scores=scores,
+            weights=weights,
+            rates={e.ref: e.trial.rates(task) for e in self.engines if e.trial and e.ref in scores},
+        )
 
     def public(self) -> dict[str, Any]:
         hw = self.hardware
@@ -168,31 +188,90 @@ class Selection:
             "installed": [e.describe(hw) for e in self.engines],
             "upgrade": self.upgrade.describe(hw) if self.upgrade else None,
             "ollama": self.ollama,
+            "task": self.task,
+            "pinned": bool(self.preferred),
+            "decisions": {t: self.decision(t) for t in TASKS},
         }
 
 
+def choose(
+    hw: Capacity, engines: list[Engine], task: Task, preferred: str | None = None
+) -> tuple[Engine | None, str, dict[str, float], dict[str, float]]:
+    eligible = [m for m in engines if not m.reason(hw)]
+    scores, weights = compare(eligible, task, hw.battery)
+    if preferred:
+        return (
+            next((m for m in eligible if m.ref == preferred), None),
+            "Pinned at launch",
+            scores,
+            weights,
+        )
+    if not eligible:
+        return None, "No compatible model fits", scores, weights
+
+    def economy(m: Engine) -> tuple[float, float, bool, bool, str]:
+        return (m.required, m.weights, not m.resident, not bool(m.adapter), m.ref)
+
+    tested = [m for m in eligible if m.trial and m.trial.cost(task)[0]]
+    if tested:
+        # A low-cost model cannot win by producing empty or consistently wrong answers.
+        if task == "platform":
+            best = max(m.trial.platform for m in tested if m.trial)
+            tested = [m for m in tested if m.trial and m.trial.platform == best]
+        elif task in ("distributed", "research"):
+            best = max(m.trial.evidence for m in tested if m.trial)
+            tested = [m for m in tested if m.trial and m.trial.evidence == best]
+        winner = min(tested, key=lambda m: (-scores[m.ref], economy(m)))
+        reason = {
+            "platform": "Best guide agreement, then weighted score",
+            "research": "Best evidence reliability, then research score",
+            "distributed": "Best evidence reliability, then distributed score",
+        }.get(task, "Highest measured score")
+        return winner, reason, scores, weights
+    candidates = [m for m in eligible if not m.trial] or eligible
+    baseline = [
+        m for m in candidates if m.ref.casefold() in {DEFAULT_MODEL.casefold(), "qwen2.5:1.5b"}
+    ]
+    if baseline:
+        return (
+            min(baseline, key=economy),
+            "Qwen 1.5B reference · compare models for measured scores",
+            scores,
+            weights,
+        )
+    return (
+        min(candidates, key=economy),
+        "Lowest estimated memory · no usable comparison",
+        scores,
+        weights,
+    )
+
+
 def select(
-    hw: Capacity, engines: list[Engine], *, ollama: bool, preferred: str | None = None
+    hw: Capacity,
+    engines: list[Engine],
+    *,
+    ollama: bool,
+    preferred: str | None = None,
+    task: Task = "general",
 ) -> Selection:
     if preferred:
         engines = [
             m if m.ref == preferred else replace(m, issue="Another model was specified at launch")
             for m in engines
         ]
-    candidates = [m for m in engines if not m.reason(hw)]
-
-    # Prefer larger local chat models within the safe budget. Break close ties
-    # with the matching SIRI adapter, acceleration and already-resident weights.
-    def rank(m: Engine) -> tuple[float, bool, bool, bool, str]:
-        return (m.parameters, bool(m.adapter), m.resident, m.runtime == "mlx", m.ref)
-
-    active = max(candidates, key=rank, default=None)
+    active, _, _, _ = choose(hw, engines, task, preferred)
     upgrade = None
     if ollama and not preferred:
-        for ref, params, ram, disk in TIERS:
+        # Downloads are optional untested candidates. Start with the reference where possible.
+        tiers = sorted(TIERS, key=lambda t: (t[1] != 1.5, abs(t[1] - 1.5)))
+        for ref, params, ram, disk in tiers:
             if any(e.ref.casefold() == ref for e in engines):
                 continue
-            if active and params <= active.parameters * 1.05:
+            if active and (
+                params <= active.parameters * 1.05
+                or any(e.parameters >= params and not e.reason(hw) for e in engines)
+            ):
                 continue
             accelerated = hw.accelerator == "Apple Metal" or (hw.gpu_free or 0) >= ram + 0.5
             if not accelerated and (params > 7 or (hw.cores < 4 and params > 1.5)):
@@ -200,7 +279,7 @@ def select(
             if ram <= hw.budget and disk * 1.25 <= hw.storage:
                 upgrade = Engine("ollama", ref, params, disk, ram)
                 break
-    return Selection(hw, engines, active, upgrade, ollama)
+    return Selection(hw, engines, active, upgrade, ollama, task, preferred)
 
 
 def _read(path: Path) -> dict[str, Any]:
@@ -389,6 +468,7 @@ def _ollama_models(client: httpx.Client, tags: list[Any], loaded: set[str]) -> l
                     round(size, 2),
                     round(size * 1.35 + 1.25, 2),
                     resident=name in loaded,
+                    revision=str(m.get("digest") or ""),
                     issue="" if valid else "Cannot confirm local text generation",
                 )
             )
@@ -404,6 +484,7 @@ def discover(
     ram_limit: float | None = None,
     disk_limit: float | None = None,
     loaded: Engine | None = None,
+    task: Task = "general",
 ) -> Selection:
     hw = capacity(ram_limit, disk_limit)
     online, local = ollama_inventory(url)
@@ -415,4 +496,5 @@ def discover(
             else m
             for m in models
         ]
-    return select(hw, models + local, ollama=online, preferred=preferred)
+    inventory = [replace(m, trial=read_trial(hw, m)) for m in models + local]
+    return select(hw, inventory, ollama=online, preferred=preferred, task=task)

@@ -110,6 +110,8 @@ def test_contribution_controls_are_owner_scoped(tmp_path: Path) -> None:
 
     with pytest.raises(Denied):
         request("resources")
+    with pytest.raises(Denied):
+        request("guide-status", view="resources")
     a = vault.advance(a, {key: vault.grant("Owner", READ + ["resources.offer"], c.ledger)})
     sid = c.execute(signed_request(a, c.ledger, "unlock", {}))["session"]
     devices = request("resources")["devices"]
@@ -126,6 +128,13 @@ def test_contribution_controls_are_owner_scoped(tmp_path: Path) -> None:
         request("limits", id="authorized", memory="2000", **limits)
     revised = request("limits", id="authorized", memory="2", **limits)
     assert revised["available"] and revised["memory"] == "2.0"
+    totals = request("guide-status", view="resources")
+    assert totals["enrolled"] == 1 and totals["memory"] == "2" and totals["slots"] == 1
+    assert request("guide-status", view="jobs")["workloads"] == {}
+    with pytest.raises(Denied):
+        request("guide-status", view="resources", owner="unrelated")
+    with pytest.raises(Denied):
+        request("guide-status", view="limits")
     with pytest.raises(Denied):
         request("limits", id="authorized", memory="3", **limits)
     final = request("withdraw-device", id="authorized", revision=revised["revision"])

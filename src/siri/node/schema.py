@@ -60,6 +60,9 @@ class PlatformProbe(BaseModel):
     available_ram_gb: float | None = Field(default=None, ge=0.0)
     # Local planning input only. Never publish an owner's inventory via /api/probe.
     installed_ollama_ram: dict[str, float] = Field(default_factory=dict, exclude=True)
+    installed_ollama_priority: dict[str, tuple[int, float]] = Field(
+        default_factory=dict, exclude=True
+    )
     free_disk_gb: float = Field(ge=0.0)
     cpu_count: int = Field(default=2, ge=1)
     accelerator: Literal["apple_metal", "nvidia_cuda", "vulkan", "cpu", "webgpu"] = "cpu"

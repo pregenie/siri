@@ -1,0 +1,87 @@
+{
+  "stop": "a an the i me mine my are is was does do can may am in of to on here this for and or how why where it if when would could about be what which that from with you your we us our as there any have has should please explain tell project platform siri will did",
+  "topics": {
+    "identity": "\\b(?:siri (?:mean|short for|acronym|full name)|(?:meaning|purpose|mission|name) of siri|siri.{0,48}\\b(?:stand[s]? for|acronym|initials|full name|mission|purpose)|initials siri)\\b|\\b(?:point of siri|what (?:exactly )?does (?:siri|this platform) do|about (?:the )?siri platform)\\b|^(?:can you )?(?:teach me|tell me more) about siri[?!. ]*$",
+    "welcome": "\\b(?:improve my life|what can you do for me|new to siri)\\b|\\b(?:why (?:would|should) i (?:join|use) siri|(?:become|more) self[- ]sufficient with siri|how (?:can|do) i get started(?: with siri)?)\\b",
+    "control": "\\b(?:force|compel|mandatory|voluntary)\\b.*\\b(?:install|siri|participat\\w*)\\b|\\bsiri\\b.*\\b(?:force|compel|mandatory)\\b|\\b(?:do i (?:have|need) to|must i|required to)\\b.*\\b(?:share|participate|contribute)\\b",
+    "knowledge": "\\b(?:learning|teaching|lesson|knowledge|educational)\\b.*\\b(?:qualify|outcome|credit\\w*|contribution|earn|verif\\w*)\\b|\\b(?:earn|paid|credits?|qualif\\w*)\\b.*\\b(?:teaching|teach someone|sharing knowledge|lessons?)\\b",
+    "health": "\\b(?:earn|paid|credits?|qualif\\w*)\\b.*\\b(?:health|access (?:to )?care|healthcare)\\b",
+    "trust": "\\b(?:trust|trusting|trusted|reputation)\\b.*\\b(?:true|truth|claim|proof|prove|false)\\b",
+    "start": "\\b(?:start|launch\\w*|open|connect)\\b.*\\b(?:local siri|siri workspace|siri on my mac)\\b|\\bsiri workspace\\b.*\\b(?:start|launch|command)\\b",
+    "duplicate": "\\b(?:bill|paid|pay|charge|earn|credit\\w*)\\b.{0,24}\\btwice\\b|\\bdouble (?:pay\\w*|compensation|count\\w*)\\b",
+    "sharing": "\\b(?:offer|volunteer|share|contribute)\\b.*\\b(?:processing|compute|computing|resources|capacity|computer)\\b",
+    "release": "\\b(?:benchmark|candidate|authoriz\\w*|approv\\w*|independent)\\b.*\\b(?:release|promot\\w*)\\b",
+    "adapter": "\\b(?:train|teach|fine.tune)\\b.*\\b(?:platform|model|siri)\\b|\\b(?:siri training|lora adapter)\\b|\\blora\\b.*\\b(?:gemma|qwen|compatible|base)\\b",
+    "production": "\\b(?:earn|earning|make)\\b.*\\bsiri credits?\\b|\\b(?:earn|paid)\\b.*\\b(?:community|entertainment)\\b|\\b(?:earn|paid|credits?|qualif\\w*)\\b.*\\b(?:helping others|serving others|helping people|useful work)\\b|\\b(?:what makes a contribution useful|earn credits for (?:my )?work)\\b",
+    "credit": "\\b(?:siri|reference)\\s+credit\\b.*\\b(?:worth|valu\\w*|represent\\w*|basket|defined)\\b|\\b(?:worth|value|quantities)\\b.*\\b(?:siri|reference) credit\\b|\\bsiri credits?\\b.*\\b(?:based on|backed by|worth|represent|equivalent)\\b",
+    "privacy": "\\b(?:siri|desktop|workspace)\\b.*\\b(?:chat privacy|private chat|send my (?:data|question\\w*))\\b",
+    "architecture": "\\b(?:how does siri work|how siri works|platform architecture)\\b",
+    "sovereignty": "\\b(?:mean\\w*|human|define|charter)\\b.*\\bsovereignty\\b",
+    "pricing": "\\b(?:price|pricing|demand)\\s+multiplier\\b",
+    "hosted": "\\b(?:website|public|hosted|browser)\\b.*\\b(?:inspect|see|read|detect)\\b.*\\b(?:mac|models|computer|files)\\b",
+    "directives": "\\b(?:what is|explain|summarize) (?:the )?(?:siri )?charter\\b",
+    "proof": "\\b(?:verify|prove) (?:my |community |useful )?work\\b"
+  },
+  "personal": [
+    [
+      "feedback",
+      "\\b(?:give feedback|flag (?:an |this |your )?answer|submit (?:a )?correction|correct (?:you|siri|your answer)|suggest a correction)\\b"
+    ],
+    [
+      "guideInfo",
+      "\\b(?:(?:teach|train|fine.tune|educate) (?:my |the |this |local )?(?:ai|assistant|model|siri).*(?:about|on) (?:this |the )?(?:platform|siri)|(?:what|how much) does my ai know about (?:this project|siri)|improve the ai using what i know|how (?:do|can) i train siri)\\b"
+    ],
+    [
+      "engine",
+      "\\b(?:(?:what|which) (?:ai |language )?(?:model|engine|ai) (?:are you (?:using|running)|is installed|is active|do i have)|(?:what|which) (?:model|ai|engine) is (?:this|running)|(?:which|what) (?:ai )?models? (?:are )?installed on (?:this|my))\\b"
+    ],
+    [
+      "statement",
+      "\\b(?:my (?:current |available )?(?:credit |siri )?(?:balance|earnings|credits)|how (?:many|much) (?:siri )?credits? (?:did|do|have) i (?:earn|spend|have|receive))\\b",
+      "!\\b(?:export|filter|where (?:can|do) i|how (?:can|do) i|how are|why are)\\b"
+    ],
+    [
+      "privacy",
+      "\\b(?:anything (?:has been|is being) shared|what (?:has|have) (?:you|siri|i) (?:shared|sent)|does my data leave|is this chat private)\\b"
+    ],
+    [
+      "engine",
+      "\\b(improve|optimize) my installation\\b"
+    ],
+    [
+      "statement",
+      "\\b(my|mine|me|i|our|this (?:computer|device|mac|machine))\\b",
+      "\\b(balance|earned|earnings|net benefit|profit|credits? (?:do|have|did)|my credits|income|spent|paid me)\\b",
+      "!\\b(could|can|qualif\\w+|calculate|filter|export|check|minus spent)\\b"
+    ],
+    [
+      "resources",
+      "\\b(my|mine|me|i|our|this (?:computer|device|mac|machine))\\b",
+      "\\b(what|how much|which|am i|is my|are my)\\b.*\\b(contributing|offering|offered|sharing|shared|enrolled|contribution limits)\\b",
+      "!stop"
+    ],
+    [
+      "jobs",
+      "\\b(my|mine|me|i|our|this (?:computer|device|mac|machine))\\b",
+      "\\b(my jobs|my tasks|my research|participating|working on|research .*my (computer|device)|assigned)\\b",
+      "!\\bhow (?:can|do) i (?:see|check|find) my jobs\\b"
+    ],
+    [
+      "privacy",
+      "\\b(my|mine|me|i|our|this (?:computer|device|mac|machine))\\b",
+      "\\b(leaving|sent|sending|shared|transmitted|exported|private|privacy)\\b",
+      "data|information|chat|question|privacy|files"
+    ],
+    [
+      "engine",
+      "\\b(my|mine|me|i|our|this (?:computer|device|mac|machine))\\b",
+      "\\b(my (?:current |active )?(?:model|ai|engine|hardware|ram|disk)|ai am i|model am i|engine am i|running|installed models|available memory|free space|fit|support|capable|can i run|can i upgrade|can my)\\b",
+      "model|ai\\b|engine|ram|memory|space|disk|hardware|upgrade|larger|bigger|running",
+      "!\\b(?:why is|missing|unavailable|incomplete|how can i upgrade my model)\\b"
+    ]
+  ],
+  "help": {
+    "feedback": "Choose Flag answer under a response. Remove private details, enter a proposed correction and save it locally. Open SIRI guide and choose My corrections to review, remove or export it. A separate reviewer checks the source before the change can enter a new guide.",
+    "guideInfo": "Open SIRI guide to search the offline topics and their sources. To teach a correction, choose Flag answer. For a model update in a development checkout, run siri knowledge check and siri knowledge prepare, train a matching adapter, then use siri knowledge qualify to compare it with the original. A saved conversation never trains an adapter automatically."
+  }
+}

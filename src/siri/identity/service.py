@@ -298,6 +298,10 @@ class Commands:
 
         if op in OPS:
             return trade(db, p, op, args, self)
+        if op == "guide-status":
+            from siri.identity.local_status import status
+
+            return status(db, p, args)
         if op in {"resources", "limits", "withdraw-device"}:
             from siri.identity.contributions import resources
 

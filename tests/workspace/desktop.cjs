@@ -60,7 +60,7 @@ async function test(engine) {
     await shot("desktop-answer");
     assert.match(reply, /Paris/i);
     assert(reply.includes(plan.active.label));
-    assert.deepEqual(calls, [{ model: plan.active.model, question }]);
+    assert.deepEqual(calls, [{ model: "auto", question }]);
     await page.setViewportSize({ width: 350, height: 720 });
     assert(
       await page

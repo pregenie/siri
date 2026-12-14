@@ -9,7 +9,9 @@ import subprocess
 from pathlib import Path
 
 from siri.crypto_gate.primitives import canonical_json_bytes
+from siri.node.efficiency import read_trial
 from siri.node.engines import Capacity, ollama_inventory
+from siri.node.engines import capacity as engine_capacity
 from siri.node.schema import (
     InstallStepContract,
     ModelTierSpec,
@@ -174,7 +176,23 @@ def probe_local_platform(
         except (subprocess.SubprocessError, FileNotFoundError):
             accelerator = "cpu"
 
+    # Retain only local comparison order. Never expose the host's model inventory.
+    priority: dict[str, tuple[int, float]] = {}
+    if models:
+        from dataclasses import replace
+
+        from siri.node.efficiency import compare
+
+        host = engine_capacity()
+        measured = [replace(m, trial=read_trial(host, m)) for m in models if not m.reason(host)]
+        scores, _ = compare(measured, "distributed", host.battery)
+        priority = {
+            m.ref: (m.trial.evidence, scores[m.ref])
+            for m in measured
+            if m.trial and m.trial.evidence
+        }
     return PlatformProbe(
+        installed_ollama_priority=priority,
         os_name=os_name,
         arch=arch,
         total_ram_gb=ram_gb,
@@ -274,10 +292,24 @@ class PlatformRegistry:
         selected_model: ModelTierSpec | None = None
         reuse = False
         if spec.supports_compute_worker:
-            for model in sorted(
-                spec.supported_models,
-                key=lambda m: (m.runtime_ref not in local, -m.min_ram_gb, m.model_id),
-            ):
+
+            def priority(m: ModelTierSpec) -> tuple[bool, int, float, float, str]:
+                present = m.runtime_ref in local
+                reliable, score = (
+                    probe.installed_ollama_priority.get(m.runtime_ref, (0, 0.0))
+                    if present
+                    else (0, 0.0)
+                )
+                # Start with the least demanding registered tier for a fresh install.
+                return (
+                    not present,
+                    -reliable,
+                    -score,
+                    max(m.min_ram_gb, local.get(m.runtime_ref, 0.0)),
+                    m.model_id,
+                )
+
+            for model in sorted(spec.supported_models, key=priority):
                 present = model.runtime_ref in local
                 required_ram = max(model.min_ram_gb, local.get(model.runtime_ref, 0.0))
                 required_disk = (0.0 if present else model.disk_gb) + runtime_disk + 0.05

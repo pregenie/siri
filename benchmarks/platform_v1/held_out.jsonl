@@ -1,0 +1,24 @@
+{"id":"siri-1","topic":"identity","prompt":"Expand the initials SIRI for this project.","criteria":["sovereign intelligence research initiative"]}
+{"id":"siri-2","topic":"identity","prompt":"What does SIRI stand for in this platform, and what is its purpose?","criteria":["sovereign intelligence research initiative","sovereignty"]}
+{"id":"siri-3","topic":"welcome","prompt":"I just joined SIRI. How can it improve my life?","criteria":["independent|sovereig","pump|learn|question|file"]}
+{"id":"siri-4","topic":"control","prompt":"Can a SIRI operator compel me to install the software?","criteria":["control|decide|voluntary|cannot|nobody|no"]}
+{"id":"siri-5","topic":"sovereignty","prompt":"In the SIRI charter, what is meant by sovereignty?","criteria":["control|independent|decision"]}
+{"id":"siri-6","topic":"trust","prompt":"In SIRI, does trusting a person guarantee a claim is true?","criteria":["evidence","trust|reliab"]}
+{"id":"siri-7","topic":"pillars","prompt":"Name the seven SIRI research attributes.","criteria":["truth","trust","engineering","cooperation","economics","efficiency","evaluation"]}
+{"id":"siri-8","topic":"credit","prompt":"Which quantities make up a SIRI reference credit?","criteria":["250","wh|watt","block","storage|gb","transfer|mb"]}
+{"id":"siri-9","topic":"knowledge","prompt":"In SIRI, how can a lesson qualify as a knowledge contribution?","criteria":["test|demonstrat|verif","learn|skill|educat"]}
+{"id":"siri-10","topic":"health","prompt":"In the SIRI health category who verifies access to care?","criteria":["review","health"]}
+{"id":"siri-11","topic":"production","prompt":"Are views of an entertainment video enough to earn SIRI credits?","criteria":["no|do not|insufficient|cannot|alone","outcome|benefit|improv|verif|gain"]}
+{"id":"siri-12","topic":"duplicate","prompt":"Can a SIRI contributor charge twice for one delivery?","criteria":["no|cannot|never|once|twice"]}
+{"id":"siri-13","topic":"pricing","prompt":"What bounds apply to the SIRI price multiplier?","criteria":["0.5|half|1/2","2|two"]}
+{"id":"siri-14","topic":"net","prompt":"What if energy costs are unavailable when computing SIRI net benefit?","criteria":["unknown|cannot|missing|unavailable"]}
+{"id":"siri-15","topic":"sharing","prompt":"How would I offer spare processing power to SIRI?","criteria":["devices|node|enroll","limit|memory|workload|capacity|concurrency"]}
+{"id":"siri-16","topic":"start","prompt":"Which command launches the personal SIRI workspace?","criteria":["siri workspace"]}
+{"id":"siri-17","topic":"hosted","prompt":"Can a public SIRI tab inspect the models on this Mac?","criteria":["cannot|can.t|no","local|desktop"]}
+{"id":"siri-18","topic":"pump","prompt":"Does the SIRI pump replay measure real equipment?","criteria":["replay|demo|example","no|cannot|simulat"]}
+{"id":"siri-19","topic":"guest","prompt":"Does a SIRI guest have an encrypted chat history?","criteria":["unencrypted|not encrypted|no"]}
+{"id":"siri-20","topic":"release","prompt":"Does a local SIRI benchmark authorize network promotion?","criteria":["independent|approval|no"]}
+{"id":"siri-21","topic":"adapter","prompt":"Is the same SIRI LoRA suitable for both Gemma and Qwen?","criteria":["base|compatible|different|no"]}
+{"id":"siri-22","topic":"offline","prompt":"Can I use SIRI without an internet connection?","criteria":["offline|local","model|install|cache"]}
+{"id":"siri-23","topic":"authority","prompt":"Why would a SIRI receiver hold my request?","criteria":["evidence|authority|proof"]}
+{"id":"siri-24","topic":"withdraw","prompt":"How do I withdraw a device from SIRI compute sharing?","criteria":["withdraw","devices|limits|availability"]}

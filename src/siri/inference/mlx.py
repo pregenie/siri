@@ -124,6 +124,10 @@ class MLXBackend(InferenceBackend):
                 base_ref = str(Path(config).parent)
             if adapter and not Path(adapter).is_dir():
                 raise ValueError("A local adapter directory is required.")
+        # During local chat the guide adapter and ordinary adapter are mutually
+        # exclusive. Evict before loading another set of weights on small devices.
+        if offline and self._cache and (base_ref,adapter) not in self._cache:
+            self.close()
         model, tokenizer = self._load(base_ref, adapter)
         if cache_alias:
             self._cache[cache_alias] = (model, tokenizer)

@@ -1,0 +1,759 @@
+{
+  "version": "1.0.1",
+  "topics": [
+    {
+      "id": "identity",
+      "title": "What SIRI stands for",
+      "source": "CHARTER.md",
+      "section": "Revised Governing Principle",
+      "answer": "SIRI stands for Sovereign Intelligence Research Initiative. Its purpose is to advance human sovereignty through continuously improving, open and independently operable artificial intelligence. You decide whether to participate and retain control of your information and devices.",
+      "questions": [
+        "What does SIRI stand for?",
+        "What is SIRI and what is its purpose?",
+        "Explain the SIRI acronym and mission",
+        "What is the full name of this platform?"
+      ]
+    },
+    {
+      "id": "control",
+      "title": "Your freedom to participate",
+      "source": "CHARTER.md",
+      "section": "Revised Governing Principle",
+      "answer": "You decide what to share and can leave. A receiving node needs evidence and authority before accepting a consequential action. Nobody may force an installation or use a policy update to remove these protections.",
+      "questions": [
+        "Is SIRI participation mandatory?",
+        "Do I keep control of my device?",
+        "Can someone force me to install SIRI?",
+        "Can I leave the SIRI network?"
+      ]
+    },
+    {
+      "id": "welcome",
+      "title": "Getting started with SIRI",
+      "source": "CHARTER.md",
+      "section": "Purpose",
+      "answer": "SIRI is the Sovereign Intelligence Research Initiative. You can ask questions privately, learn from a file or a measurement, and decide whether to share resources. Start with a task you want to do independently. For example, try the pump replay and learn to check a pressure change against its source.",
+      "questions": [
+        "What are you, how do you work, and how can you improve my life?",
+        "How can SIRI help me in daily life?",
+        "Who are you and what can you do for me?",
+        "I am new to SIRI. Where do I begin?"
+      ]
+    },
+    {
+      "id": "sovereignty",
+      "title": "Human sovereignty",
+      "source": "CHARTER.md",
+      "section": "Foundational Directives",
+      "answer": "Human sovereignty means having the knowledge, resources and control to make and carry out your own decisions. In SIRI, that includes being able to operate AI independently and choose when to share resources.",
+      "questions": [
+        "What does human sovereignty mean in SIRI?",
+        "Define sovereignty",
+        "Why is independence important to SIRI?",
+        "How does SIRI reduce dependency?"
+      ]
+    },
+    {
+      "id": "directives",
+      "title": "Foundational directives",
+      "source": "CHARTER.md",
+      "section": "Foundational Directives",
+      "answer": "The ten directives are sovereignty, continuous improvement, truth, trust, communication, economic autonomy, cooperation, security, accessibility and decentralization. They guide how SIRI evaluates the effects of a change on people.",
+      "questions": [
+        "What are the ten foundational directives?",
+        "List SIRI principles",
+        "What values guide SIRI?",
+        "What does the SIRI charter call for?"
+      ]
+    },
+    {
+      "id": "trust",
+      "title": "Truth and trust",
+      "source": "CHARTER.md",
+      "section": "Foundational Directives",
+      "answer": "Truth concerns the evidence for a claim. Trust concerns the participant’s demonstrated reliability for that activity. Check each separately. A trusted participant can be wrong, and a newcomer can provide strong independently verifiable evidence.",
+      "questions": [
+        "How do truth and trust differ?",
+        "Can a trusted member make a false claim?",
+        "What is SIRI trust based on?",
+        "Does a good reputation prove something is true?"
+      ]
+    },
+    {
+      "id": "decentralization",
+      "title": "Decentralization",
+      "source": "CHARTER.md",
+      "section": "Foundational Directives",
+      "answer": "SIRI aims to avoid concentrating intelligence and decision-making power. Owners operate their own devices and receiving nodes evaluate evidence locally. A relay carrying a message has no authority to approve its contents.",
+      "questions": [
+        "Why decentralize SIRI?",
+        "Who controls the SIRI network?",
+        "Does a relay make decisions?",
+        "What does decentralized AI mean here?"
+      ]
+    },
+    {
+      "id": "pillars",
+      "title": "Research priorities",
+      "source": "CHARTER.md",
+      "section": "Operational Research Pillars (Seven Foundational Attributes)",
+      "answer": "The seven research attributes are truth, trust, engineering, cooperation, economics, efficiency and evaluation. They cover evidence quality, reliable commitments, building systems, working together, fair exchange, useful work per resource and independent testing.",
+      "questions": [
+        "What are the seven research pillars?",
+        "List the foundational attributes",
+        "What qualities does SIRI evaluate?",
+        "What are the SIRI research priorities?"
+      ]
+    },
+    {
+      "id": "hold",
+      "title": "When evidence is missing",
+      "source": "CHARTER.md",
+      "section": "P0 · Mandatory Truth and Trustworthiness",
+      "answer": "Hold consequential actions when evidence is missing or disputed. Preserve uncertainty, record dissent and add corrections without erasing the original history. This applies to SIRI itself as well as other participants.",
+      "questions": [
+        "What if evidence is disputed?",
+        "Can SIRI ignore a disagreement?",
+        "What is P0?",
+        "Can the platform erase a mistake?"
+      ]
+    },
+    {
+      "id": "authority",
+      "title": "Permission and evidence",
+      "source": "docs/specs/SOVEREIGNTY_V2.md",
+      "section": "Decisions a receiving node makes",
+      "answer": "The receiving node checks the claim, the actor’s authority and demonstrated reliability for this activity. Missing, conflicting, expired or out-of-scope evidence can put a request on hold. Check the recorded reason before retrying.",
+      "questions": [
+        "Why was my request put on hold?",
+        "Who approves an action?",
+        "How does protocol 2 check a request?",
+        "What is the participation gate?"
+      ]
+    },
+    {
+      "id": "newcomer",
+      "title": "New participants",
+      "source": "docs/specs/SOVEREIGNTY_V2.md",
+      "section": "Limits on trust",
+      "answer": "Start with a low-risk contribution that another person can verify. Trust is scoped to the activity and grows with independently confirmed outcomes. Creating another identity does not establish independent evidence.",
+      "questions": [
+        "Can newcomers contribute?",
+        "How do I build trust?",
+        "Can two accounts count as independent reviewers?",
+        "Can I transfer trust between tasks?"
+      ]
+    },
+    {
+      "id": "release",
+      "title": "Release approval",
+      "source": "docs/specs/SOVEREIGNTY_V2.md",
+      "section": "Activate a release",
+      "answer": "A trained candidate still needs independent evaluation and approval under the current release policy. A local benchmark, a signed file or a successful build alone cannot authorize the network to adopt a model. Keep the last accepted baseline available for rollback.",
+      "questions": [
+        "When is a candidate promoted?",
+        "How does SIRI approve a model release?",
+        "Is a successful build proof of release approval?",
+        "Does training replace the baseline?"
+      ]
+    },
+    {
+      "id": "start",
+      "title": "Open the local workspace",
+      "source": "docs/workspace/README.md",
+      "section": "Start with the AI on your computer",
+      "answer": "On a configured Mac double-click scripts/Open_SIRI.command. From the project directory you can also run .venv/bin/siri workspace and open http://127.0.0.1:8421/ on that computer. Keep the terminal open. Control-C stops the local workspace.",
+      "questions": [
+        "How do I open SIRI on my Mac?",
+        "How do I start local SIRI?",
+        "Local SIRI will not connect",
+        "What is the workspace URL?"
+      ]
+    },
+    {
+      "id": "selection",
+      "title": "How SIRI chooses a model",
+      "source": "docs/workspace/README.md",
+      "section": "Start with the AI on your computer",
+      "answer": "SIRI checks installed models against available memory and your limits. Compare models tests accuracy, SIRI knowledge, reliability, speed, memory, energy and storage. Auto chooses by task. Without results it prefers Qwen 1.5B when available, then the smallest memory estimate. You can select a model yourself.",
+      "questions": [
+        "How does SIRI choose a model?",
+        "Does SIRI check existing installations?",
+        "Why was this AI selected?",
+        "Is the largest model always the best?"
+      ]
+    },
+    {
+      "id": "install",
+      "title": "Install a larger engine",
+      "source": "docs/workspace/README.md",
+      "section": "Start with the AI on your computer",
+      "answer": "Open the model picker and select Review installation. Check the estimated disk and RAM, then choose Download and install only if you want the suggested Ollama model. SIRI checks again before downloading. You can keep using the installed model instead.",
+      "questions": [
+        "How do I install a larger AI?",
+        "How can I upgrade my model?",
+        "Will SIRI download a new model automatically?",
+        "Where do I review a model installation?"
+      ]
+    },
+    {
+      "id": "limits",
+      "title": "Memory and storage limits",
+      "source": "docs/workspace/README.md",
+      "section": "Start with the AI on your computer",
+      "answer": "Run siri workspace --inspect to see the current budget. Set --max-ram and --max-disk in GiB at launch to limit model planning. A new download needs 25% storage headroom and leaves 2 GiB free. With --max-disk 0 you can reuse existing models.",
+      "questions": [
+        "How do I limit model memory?",
+        "How can I prevent new downloads?",
+        "How much disk headroom does SIRI need?",
+        "What are the RAM and storage caps?"
+      ]
+    },
+    {
+      "id": "missing",
+      "title": "A model is missing",
+      "source": "docs/workspace/README.md",
+      "section": "Start with the AI on your computer",
+      "answer": "Check siri workspace --inspect. For MLX, check the runtime, tokenizer and every weight shard. A folder with only configuration files is incomplete. For Ollama, start its local service and check its installed chat models. Recheck RAM before choosing an engine.",
+      "questions": [
+        "Why is my MLX model unavailable?",
+        "My Qwen model is incomplete",
+        "Why is Ollama missing my model?",
+        "I already downloaded AI but SIRI cannot see it"
+      ]
+    },
+    {
+      "id": "switch",
+      "title": "Switch models",
+      "source": "docs/workspace/README.md",
+      "section": "Start with the AI on your computer",
+      "answer": "Select the model name in the composer, then choose a compatible installed engine. To pin one at launch, use siri workspace --model with its exact ID from --inspect. If it does not fit, free memory or select another installed model.",
+      "questions": [
+        "How do I switch models?",
+        "Can I pin a specific model?",
+        "Where is the model picker?",
+        "How can I change the AI engine?"
+      ]
+    },
+    {
+      "id": "offline",
+      "title": "Offline use",
+      "source": "docs/workspace/README.md",
+      "section": "Start with the AI on your computer",
+      "answer": "After the workspace files and a compatible model are installed, local chat can run offline. A cached browser workspace can also open offline. Downloads, remote peers and ledger operations need their respective services. Test offline access before disconnecting.",
+      "questions": [
+        "Does SIRI work offline?",
+        "Can I run without internet?",
+        "Do I need a cloud AI account?",
+        "Can I chat while disconnected?"
+      ]
+    },
+    {
+      "id": "hosted",
+      "title": "Browser and computer",
+      "source": "docs/workspace/README.md",
+      "section": "Start with the AI on your computer",
+      "answer": "A public tab cannot inspect your model folders. Select Use AI installed on this computer and open local SIRI. Start the local workspace first. Your original draft stays in the first tab. The compact browser model is optional.",
+      "questions": [
+        "Why is SIRI offering SmolLM2?",
+        "Can the website see my Mac models?",
+        "How do I use existing AI from the hosted page?",
+        "Why did my question stay in the browser?"
+      ]
+    },
+    {
+      "id": "chat",
+      "title": "Ask a question",
+      "source": "docs/workspace/README.md",
+      "section": "Try the workspace",
+      "answer": "Start a New chat, type your question and press Send. Ordinary AI chat needs no attached document or sensor. If you selected Evidence only, use the model picker to return to AI. A local workspace can reuse your installed engine.",
+      "questions": [
+        "Do I have to attach a document?",
+        "Why does SIRI expect a file?",
+        "How do I ask a general question?",
+        "How do I start a new chat?"
+      ]
+    },
+    {
+      "id": "evidence",
+      "title": "Evidence only",
+      "source": "docs/workspace/README.md",
+      "section": "Try the workspace",
+      "answer": "Select Evidence only in the model picker to inspect calculations, readings and file excerpts directly. Open a numbered source to check the information used at the time. Start a new chat to ask an unrelated general question.",
+      "questions": [
+        "What is evidence only mode?",
+        "How can I check a source?",
+        "Where are the numbered references?",
+        "Can I turn off AI for a chat?"
+      ]
+    },
+    {
+      "id": "pump",
+      "title": "Try a pump replay",
+      "source": "docs/workspace/README.md",
+      "section": "Try the workspace",
+      "answer": "Choose Try the pump example in a new chat. Inspect the pressure chart and open the numbered source. The replay uses example measurements. It cannot establish the condition of a real pump.",
+      "questions": [
+        "Show me the pump example",
+        "Is the pump demo live?",
+        "How do I try sensor replay?",
+        "Where can I see the pressure chart?"
+      ]
+    },
+    {
+      "id": "sensor",
+      "title": "Add an instrument",
+      "source": "docs/workspace/README.md",
+      "section": "Try the workspace",
+      "answer": "Open Monitor, choose Add sensor and select External instrument. Enter the measurement, unit, site and instrument. Inspect its source and calibration before drawing conclusions. Stop all ends active capture.",
+      "questions": [
+        "How do I add a sensor?",
+        "How do I record a manual reading?",
+        "Where can I enter a flow measurement?",
+        "How can I connect an external instrument?"
+      ]
+    },
+    {
+      "id": "history",
+      "title": "Frozen evidence",
+      "source": "docs/workspace/README.md",
+      "section": "Try the workspace",
+      "answer": "An earlier answer keeps the source snapshot used when it was produced. After a new reading, reevaluate with current sources to see the update. Compare the timestamps before treating two values as contradictory.",
+      "questions": [
+        "Why did my old reading stay the same?",
+        "Can I reevaluate with current sources?",
+        "Why are references frozen?",
+        "How do I compare sensor history?"
+      ]
+    },
+    {
+      "id": "files",
+      "title": "Files and reports",
+      "source": "docs/workspace/README.md",
+      "section": "Try the workspace",
+      "answer": "Use Add a document to attach a readable text file. Check the source excerpt in the response. Choose Save as output to keep a report. Treat downloaded reports as readable files and store them privately.",
+      "questions": [
+        "How do I attach a file?",
+        "How can I save a report?",
+        "Where do I find outputs?",
+        "Can SIRI read a document?"
+      ]
+    },
+    {
+      "id": "guest",
+      "title": "Guest and encrypted profiles",
+      "source": "docs/workspace/README.md",
+      "section": "Try the workspace",
+      "answer": "Guest chats are stored unencrypted in this browser. Open My SIRI ID to create or unlock a separate encrypted profile. Export both a recovery kit and a separate history archive before relying on browser storage.",
+      "questions": [
+        "Are guest chats encrypted?",
+        "How do I create a SIRI ID?",
+        "What happens to my guest history?",
+        "How do I back up my history?"
+      ]
+    },
+    {
+      "id": "privacy",
+      "title": "Personal chat privacy",
+      "source": "docs/workspace/README.md",
+      "section": "Try the workspace",
+      "answer": "In desktop chat the current question and selected model ID go to a process on this computer. File excerpts and sensor readings remain in the browser. Node chat is a separate choice and can journal the question. Check the scope shown under the composer.",
+      "questions": [
+        "Does SIRI send my questions to the cloud?",
+        "Where does my chat go?",
+        "Is personal chat private?",
+        "Can the node see my files?"
+      ]
+    },
+    {
+      "id": "market",
+      "title": "Marketplace drafts",
+      "source": "docs/workspace/README.md",
+      "section": "Try the workspace",
+      "answer": "Open Marketplace to draft a service or order. Refresh the listing against its issuing ledger. Reopening a draft sends nothing. A draft is not a signed order or a payment. The personal workspace has no live checkout.",
+      "questions": [
+        "How does Marketplace work?",
+        "Does opening a draft place an order?",
+        "How do I draft a service?",
+        "Can I pay from the personal workspace?"
+      ]
+    },
+    {
+      "id": "architecture",
+      "title": "Parts of SIRI",
+      "source": "docs/workspace/README.md",
+      "section": "Backend integration",
+      "answer": "The browser workspace provides chat and local tools. The optional desktop process runs compatible AI. An enrolled node handles authorized ledger operations. A relay carries messages. Using personal chat does not enroll a computer as a worker.",
+      "questions": [
+        "How does SIRI work?",
+        "Explain the platform architecture",
+        "What is a node compared to a relay?",
+        "Does opening chat enroll my computer?"
+      ]
+    },
+    {
+      "id": "pair",
+      "title": "Pair a device",
+      "source": "docs/workspace/README.md",
+      "section": "Backend integration",
+      "answer": "Open My SIRI ID and manage Devices and permissions from the owner profile. Use the pairing invitation and compare the code on both devices. Grant only the access needed and revoke a device you no longer control. Keep recovery keys private.",
+      "questions": [
+        "How do I pair another device?",
+        "How do I revoke a lost device?",
+        "What is a comparison code?",
+        "How do I grant access to my phone?"
+      ]
+    },
+    {
+      "id": "recovery",
+      "title": "Recover an identity",
+      "source": "docs/workspace/README.md",
+      "section": "Backend integration",
+      "answer": "Keep your encrypted recovery kit separate from its passphrase. Restore through My SIRI ID. Reconcile pending changes with the current ledger before spending. A history archive is separate from the identity recovery kit.",
+      "questions": [
+        "How do I recover my SIRI ID?",
+        "I lost my device. How do I restore access?",
+        "Does the recovery kit contain chat history?",
+        "What does reconciliation mean?"
+      ]
+    },
+    {
+      "id": "sharing",
+      "title": "Share computing resources",
+      "source": "docs/workspace/README.md",
+      "section": "Backend integration",
+      "answer": "An enrolled computer can offer capacity for useful work. Open Devices & compute on your local node with an authorized identity. Review the allowed workloads, memory and concurrency before volunteering. Verified work may qualify for credits. Idle time alone earns nothing.",
+      "questions": [
+        "Why should I share my computer’s resources with SIRI?",
+        "How can I contribute compute?",
+        "How do I volunteer my computer?",
+        "Where do I set contribution limits?"
+      ]
+    },
+    {
+      "id": "withdraw",
+      "title": "Stop contributing",
+      "source": "docs/workspace/README.md",
+      "section": "Backend integration",
+      "answer": "On your authorized node open Devices & compute, select Manage limits and disable availability or choose Withdraw computer. Review existing obligations and confirm the change. Chat advice by itself changes no settings.",
+      "questions": [
+        "How do I stop sharing compute?",
+        "Can I withdraw a computer?",
+        "How can I pause my contributions?",
+        "How do I disable availability?"
+      ]
+    },
+    {
+      "id": "statement",
+      "title": "Your credit statement",
+      "source": "docs/workspace/README.md",
+      "section": "Backend integration",
+      "answer": "Open My credits with an unlocked, linked membership on the correct local ledger. Filter by UTC date and activity. Separate verified earnings from pending amounts, escrow and spending. Export the statement if you need to reconcile exact amounts.",
+      "questions": [
+        "Where can I see my credits?",
+        "How do I filter my statement?",
+        "How can I export transactions?",
+        "How do I check earnings?"
+      ]
+    },
+    {
+      "id": "jobs",
+      "title": "Check job status",
+      "source": "docs/workspace/README.md",
+      "section": "Backend integration",
+      "answer": "On an authorized local node open Devices & compute and choose My jobs. Check the service and recorded state. A job being listed does not prove that your machine is running it now or that payment has settled.",
+      "questions": [
+        "How can I see my jobs?",
+        "Where is job status?",
+        "What is a signed job request?",
+        "How can I tell if a job was accepted?"
+      ]
+    },
+    {
+      "id": "status",
+      "title": "What still needs verification",
+      "source": "docs/workspace/README.md",
+      "section": "Remaining acceptance work",
+      "answer": "Local software tests demonstrate the specific paths exercised. Physical sensor accuracy, independently controlled field trials and first-time usability each need separate evidence. A passing replay cannot certify a physical rig or an independent owner.",
+      "questions": [
+        "What is still unverified?",
+        "Is SIRI ready for production?",
+        "What is the project status?",
+        "Have physical trials passed?"
+      ]
+    },
+    {
+      "id": "production",
+      "title": "Earn by serving others",
+      "source": "docs/guides/COMMUNITY_CREDITS.md",
+      "section": "Choose what counts as success",
+      "answer": "SIRI recognizes both verified resource contributions and useful work that helps others. Agree on a need, a measurable improvement and independent review in advance. Show the deliverable and the beneficiary’s confirmed gain. Activity, entertainment and engagement alone do not qualify.",
+      "questions": [
+        "How can I earn SIRI credits?",
+        "Does helping someone count as work?",
+        "Can I be paid for solving community problems with AI?",
+        "Is entertainment rewarded?"
+      ]
+    },
+    {
+      "id": "knowledge",
+      "title": "Teach a useful skill",
+      "source": "docs/guides/COMMUNITY_CREDITS.md",
+      "section": "Choose what counts as success",
+      "answer": "Knowledge can qualify when a learner demonstrates a new capability on a fresh practical test. Agree on the test and target first. Keep the original answers out of the test and have an independent reviewer verify the result.",
+      "questions": [
+        "Does sharing knowledge earn credits?",
+        "Can teaching someone qualify?",
+        "How is learning verified?",
+        "What is a useful educational outcome?"
+      ]
+    },
+    {
+      "id": "health",
+      "title": "Access to care",
+      "source": "docs/guides/COMMUNITY_CREDITS.md",
+      "section": "Choose what counts as success",
+      "answer": "A qualifying health project can demonstrate verified access to care with a locally vetted health reviewer. Keep health details off the ledger. A diagnosis claim or a generated answer alone does not qualify.",
+      "questions": [
+        "How do health projects qualify?",
+        "Can helping people access care earn credits?",
+        "Is a diagnosis a payable outcome?",
+        "What is the role of a health reviewer?"
+      ]
+    },
+    {
+      "id": "needs",
+      "title": "Life resources",
+      "source": "docs/guides/COMMUNITY_CREDITS.md",
+      "section": "Choose what counts as success",
+      "answer": "A project can improve access to food, water, housing or energy. Agree on the number of additional households served and verify the improvement independently. For livelihood work, measure demonstrated productive capacity.",
+      "questions": [
+        "Does access to water count?",
+        "What kinds of life resources qualify?",
+        "Can food or housing projects earn credits?",
+        "What counts as a livelihood outcome?"
+      ]
+    },
+    {
+      "id": "proof",
+      "title": "Evidence for a community outcome",
+      "source": "docs/guides/COMMUNITY_CREDITS.md",
+      "section": "Choose what counts as success",
+      "answer": "Agree on a baseline, a target and a reviewer before work starts. Bind the AI contribution, deliverable and independent evidence to the same receipt. The contributor, beneficiary and reviewer sign it. Private records stay off the ledger.",
+      "questions": [
+        "Who signs a community receipt?",
+        "What evidence is needed for community work?",
+        "How does a beneficiary confirm improvement?",
+        "Can I verify my own outcome?"
+      ]
+    },
+    {
+      "id": "duplicate",
+      "title": "Prevent duplicate compensation",
+      "source": "docs/guides/COMMUNITY_CREDITS.md",
+      "section": "Choose what counts as success",
+      "answer": "A single delivery cannot earn twice under different labels. Separate milestones require distinct needs and evidence. Exclude already paid compute from the project budget. A second payment requires a separate service.",
+      "questions": [
+        "Can I be paid twice for the same work?",
+        "What prevents double compensation?",
+        "Can I bill computing costs again?",
+        "What qualifies as a separate milestone?"
+      ]
+    },
+    {
+      "id": "credit",
+      "title": "The credit reference basket",
+      "source": "docs/guides/COMMUNITY_CREDITS.md",
+      "section": "Understand a price",
+      "answer": "At pilot base rates one SIRI credit represents 250 Wh of electricity, 250 reference computation blocks, 250 GB-hours of storage and 250 MB of useful transfer together. Each component contributes one quarter of a credit. This is a reference valuation, not a cash exchange rate.",
+      "questions": [
+        "What is a SIRI credit worth?",
+        "How is the reference credit defined?",
+        "What is the backing basket?",
+        "How does SIRI value resources?"
+      ]
+    },
+    {
+      "id": "pricing",
+      "title": "Supply and demand",
+      "source": "docs/guides/COMMUNITY_CREDITS.md",
+      "section": "Understand a price",
+      "answer": "The pilot multiplier divides one plus funded unfinished orders by one plus unexpired signed offers in the service class. It is limited to 0.5 through 2 and frozen at funding. Provider earnings use the base rate, accepted quantity and multiplier.",
+      "questions": [
+        "How does SIRI calculate a price?",
+        "What is the supply and demand multiplier?",
+        "Can prices change after funding?",
+        "How are provider rewards calculated?"
+      ]
+    },
+    {
+      "id": "reward",
+      "title": "Community service pricing",
+      "source": "docs/guides/COMMUNITY_CREDITS.md",
+      "section": "Understand a price",
+      "answer": "At balanced pilot pricing a verified community outcome pays 12 credits. Independent review adds 0.6 credits, so escrow requires 12.6. These are provisional rates. Check the signed quote for a specific order.",
+      "questions": [
+        "How many credits does a community outcome pay?",
+        "How much is a reviewer paid?",
+        "What is the verification fee?",
+        "How much escrow funds an outcome?"
+      ]
+    },
+    {
+      "id": "net",
+      "title": "Net benefit",
+      "source": "docs/guides/COMMUNITY_CREDITS.md",
+      "section": "Understand a price",
+      "answer": "Provider net benefit subtracts attributable electricity and other operating costs from provider earnings. It stays unknown when either cost is missing. Reviewer income and purchased services are separate. Spending and operating costs are different measurements.",
+      "questions": [
+        "What does net benefit mean?",
+        "How do I calculate operating costs?",
+        "Why is net work benefit unknown?",
+        "Is earned minus spent my profit?"
+      ]
+    },
+    {
+      "id": "benchmark",
+      "title": "Compare computing capacity",
+      "source": "docs/guides/COMMUNITY_CREDITS.md",
+      "section": "Understand a price",
+      "answer": "A reference block runs the same two 128 by 128 integer matrices and checks the entire result by digest. The benchmark compares throughput and earns zero. Actual jobs still need a defined model, workload and quality criteria.",
+      "questions": [
+        "What is a compute block?",
+        "How can different hardware be compared?",
+        "Can running a benchmark earn credits?",
+        "Is time spent computing enough?"
+      ]
+    },
+    {
+      "id": "energy",
+      "title": "Electricity and physical units",
+      "source": "docs/guides/COMMUNITY_CREDITS.md",
+      "section": "Understand a price",
+      "answer": "At the pilot base rate 1 kWh equals 1,000 Wh and backs one credit. Meter electricity in mWh and use Wh for pricing. Storage uses GB-hours and useful transfer uses MB. A machine’s runtime alone cannot establish wall energy.",
+      "questions": [
+        "How is electricity valued?",
+        "What is a watt-hour worth?",
+        "Which physical units back credits?",
+        "Can I infer energy from runtime?"
+      ]
+    },
+    {
+      "id": "keys",
+      "title": "Signing and custody",
+      "source": "docs/guides/COMMUNITY_CREDITS.md",
+      "section": "Operate the signed workflow",
+      "answer": "Keep private keys on the participant’s device. Confirm identity and reviewer independence separately. Share only the appropriate public key and signed evidence. Never paste a private key or recovery secret into chat.",
+      "questions": [
+        "Should I send my private key?",
+        "Who signs a credit agreement?",
+        "How does a member protect signing keys?",
+        "May I paste recovery secrets into chat?"
+      ]
+    },
+    {
+      "id": "meter",
+      "title": "Independent measurement",
+      "source": "docs/guides/COMMUNITY_CREDITS.md",
+      "section": "Independent physical qualification",
+      "answer": "Use an independent calibrated meter to compare energy consumed during a controlled workload with a documented baseline. Record the interval, units and uncertainty. A battery estimate or software counter alone cannot verify wall power.",
+      "questions": [
+        "Why do I need a wall meter?",
+        "How is energy independently verified?",
+        "Is a battery reading enough?",
+        "How can I measure electricity consumption?"
+      ]
+    },
+    {
+      "id": "capture",
+      "title": "Capture permissions",
+      "source": "docs/specs/SIRI_REAL_TIME_CONTRACT.md",
+      "section": "Standalone browser",
+      "answer": "Select the input deliberately and grant browser permission when prompted. If capture fails, check the secure origin, site permission and hardware availability. Stop the input when you are done. A simulation is never a live reading.",
+      "questions": [
+        "Why is my microphone unavailable?",
+        "How do I enable the camera?",
+        "Why was sensor access denied?",
+        "How do I stop recording?"
+      ]
+    },
+    {
+      "id": "calibration",
+      "title": "Calibrate independently",
+      "source": "docs/specs/SIRI_ALL_SENSOR_DESIGN_AND_IMPLEMENTATION.md",
+      "section": "Independent evidence",
+      "answer": "Compare the sensor with an independent reference to check timing and gain. Preserve the original stream and identify any corrected view. Without independent evidence, keep the uncertainty visible because the change could be a real fault.",
+      "questions": [
+        "How does sensor calibration work?",
+        "How can I correct clock drift?",
+        "Why keep raw readings?",
+        "Can SIRI normalize away a sensor fault?"
+      ]
+    },
+    {
+      "id": "quarantine",
+      "title": "Incomplete sensor data",
+      "source": "docs/specs/SIRI_ALL_SENSOR_DESIGN_AND_IMPLEMENTATION.md",
+      "section": "Costs and completeness",
+      "answer": "Declare how missing data and quarantined episodes will be handled before scoring. Count excluded episodes in coverage and preserve the original denominator. Report both accuracy and the fraction that could be evaluated.",
+      "questions": [
+        "What happens when sensor data is missing?",
+        "How should I handle quarantine?",
+        "Why does evaluation coverage matter?",
+        "Can I drop failed episodes?"
+      ]
+    },
+    {
+      "id": "research",
+      "title": "How SIRI improves",
+      "source": "docs/specs/SIRI_SELF_IMPROVEMENT_PROTOCOL_001.md",
+      "section": "How SIRI produces and tests its own successors",
+      "answer": "SIRI can prioritize a problem, propose a change, compare a candidate against a baseline and test its effects. Keep failed attempts in the cost accounting. An improvement must survive independent checks before broader deployment.",
+      "questions": [
+        "How does SIRI improve itself?",
+        "What is Protocol 001?",
+        "Does SIRI recursively train successors?",
+        "How does research work?"
+      ]
+    },
+    {
+      "id": "testing",
+      "title": "Test a change",
+      "source": "docs/methodology.md",
+      "section": "2. Truth, Trust, and Multi-Attribute Evaluation",
+      "answer": "Use separate training, validation and held-out cases. Compare the candidate and baseline on the same untouched questions. Check that gains in one area do not hide losses in another. Repeating training questions in evaluation can inflate scores.",
+      "questions": [
+        "What is validation leakage?",
+        "Why use a held-out test?",
+        "How do I compare two SIRI models?",
+        "How can I tell whether training worked?"
+      ]
+    },
+    {
+      "id": "adapter",
+      "title": "Model adapters",
+      "source": "docs/guides/FIELD_QUALIFICATION.md",
+      "section": "Qualify the archived adapter",
+      "answer": "An adapter adds learned behavior to a specific base model. Keep the original weights and the previous adapter. Test the candidate against the same baseline, verify compatibility and record the result before using it. Different model families need compatible adapters.",
+      "questions": [
+        "What is a LoRA adapter?",
+        "Can a Qwen adapter run on Gemma?",
+        "Does fine-tuning replace the original model?",
+        "How do I roll back a trained model?"
+      ]
+    },
+    {
+      "id": "reproduce",
+      "title": "Independent reproduction",
+      "source": "docs/guides/FIELD_QUALIFICATION.md",
+      "section": "Qualify the archived adapter",
+      "answer": "An independently controlled reproducer must verify the release bundle, run the prescribed comparison and record the result. Two processes under one owner can rehearse the workflow but cannot establish independent second-owner reproduction.",
+      "questions": [
+        "What is second-owner reproduction?",
+        "Can two local processes count as independent machines?",
+        "How does Cycle 2 promotion work?",
+        "What does an independent reproducer do?"
+      ]
+    }
+  ]
+}

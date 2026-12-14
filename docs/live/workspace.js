@@ -312,7 +312,7 @@ function sidebar() {
       .join("");
   return `<aside class="left col" aria-label="Chats and tools"><div class="bar between"><div class="row brand">${brand(31)}SIRI</div>${ib("left", "panel-left", "Close sidebar", 19)}</div><div class="scroll"><div class="col">
  ${btn("new", "New chat", "square-pen", "nav create")}${nav("search", "search", "Search chats", '<span class="shortcut">⌘ K</span>')}${nav("files", "folder", "Library")}
- <div class="group">Workspace</div>${nav("sensors", "activity", "Sensors", S() ? `<span class="tiny">${S()} on</span>` : "")}${nav("devices", "network", "Devices & compute")}${nav("owner", "shield-check", "My SIRI ID")}${nav("credits", "wallet", "My credits")}${nav("market", "boxes", "Marketplace")}${nav("improve", "brain-circuit", "Self-improvement")}${nav("admin", "settings-2", "Administration")}
+ <div class="group">Workspace</div>${nav("sensors", "activity", "Sensors", S() ? `<span class="tiny">${S()} on</span>` : "")}${nav("devices", "network", "Devices & compute")}${nav("owner", "shield-check", "My SIRI ID")}${nav("credits", "wallet", "My credits")}${nav("market", "boxes", "Marketplace")}${nav("guide", "book-open", "SIRI guide")}${nav("improve", "brain-circuit", "Self-improvement")}${nav("admin", "settings-2", "Administration")}
  ${list(true) ? '<div class="group">Pinned</div>' + list(true) : ""}
  <div class="group">Recent chats</div>${list(false)}
  </div></div>
@@ -362,8 +362,12 @@ function computerModel() {
   if (R.mode === "Computer")
     return enginePlan?.installed.find((m) => m.model === R.desktopModel && !m.issue);
 }
-function useNative() {
-  return nativeReady && (R.mode === "Native" || (R.mode === "Auto" && !desktop));
+function useNative(question = "") {
+  return nativeReady && (R.mode === "Native" || (R.mode === "Auto" && !desktop &&
+    (!deviceReady || window.SiriEfficiency.choice(question) !== "Device")));
+}
+function computerRequest(model, question) {
+  return { model: R.mode === "Auto" ? "auto" : model.model, question };
 }
 function localScope() {
   return computerModel() ? "This computer" : R.scope;
@@ -375,6 +379,8 @@ function modelLabel() {
   const selected = computerModel();
   if (selected) {
     const name = selected.label.replace(/^SIRI · /, "");
+    if (R.mode === "Auto" && enginePlan?.decisions && !enginePlan.pinned)
+      return `<span class="modeFull">Auto · ${esc(name)}</span><span class="modeShort">Auto</span>`;
     const short = name.match(/^[a-z]+/i)?.[0] || "Local";
     return `<span class="modeFull">${esc(name)}</span><span class="modeShort">${esc(short)}</span>`;
   }
@@ -521,6 +527,7 @@ const safe =
       .then(() => fn(...args))
       .catch(error);
 function dismiss() {
+  comparing?.abort();
   stopInstall();
   resumeQuestion = null;
   reviewedModel = null;
@@ -1841,14 +1848,17 @@ function answer(l, j) {
   }
   return (
     message(l.question) +
-    `<article class="reply">${assistant(l.scope)}${l.refs.find((x) => x.trend?.length > 2) ? plot(l.refs.find((x) => x.trend?.length > 2)) : ""}${l.parts.map((x) => "<p><b>" + esc(x.kind) + "</b> · " + esc(x.text) + (x.index != null ? btn("ref:" + j + ":" + x.index, x.index + 1, "", "ref", 'aria-label="Source ' + (x.index + 1) + '"') : "") + "</p>").join("")}
+    `<article class="reply">${assistant(l.scope)}${l.refs.find((x) => x.trend?.length > 2) ? plot(l.refs.find((x) => x.trend?.length > 2)) : ""}${l.parts.map((x) => "<p><b>" + esc(x.kind) + "</b> · " + esc(privateStatus.get(l) ?? x.text) + (x.index != null ? btn("ref:" + j + ":" + x.index, x.index + 1, "", "ref", 'aria-label="Source ' + (x.index + 1) + '"') : "") + "</p>").join("")}
  ${l.pending ? '<p class="muted" id="generating" role="status">Thinking…</p>' : ""}
- <div class="row answerActions wrap" ${l.pending ? "hidden" : ""}>${ib("copy:" + j, "copy", "Copy answer") + ib("output:" + j, "file-down", "Save as output") + ib("again:" + j, "refresh-cw", "Reevaluate with current sources") + btn("refs:" + j, "Sources · " + l.refs.length, "book-open", "sourceBtn")}</div></article>`
+ <div class="row answerActions wrap" ${l.pending ? "hidden" : ""}>${ib("copy:" + j, "copy", "Copy answer") + ib("output:" + j, "file-down", "Save as output") + ib("again:" + j, "refresh-cw", "Reevaluate with current sources") + btn("refs:" + j, "Sources · " + l.refs.length, "book-open", "sourceBtn") + (privateReply(l) ? "" : btn("flag:" + j, l.correction ? "Review correction" : "Flag answer", "message-square", "sourceBtn"))}</div></article>`
   );
 }
 function engineHint() {
   const model = computerModel();
-  if (model) return model.label + " · " + model.runtime.toUpperCase() + " on this computer";
+  if (model) {
+    const prefix = R.mode === "Auto" && !enginePlan?.pinned ? "Auto · General chat · " : "";
+    return prefix + model.label + " · " + model.runtime.toUpperCase() + " on this computer";
+  }
   return desktop ? "Check installed AI and capacity" : "Use AI installed on this computer";
 }
 function chat() {
@@ -1863,6 +1873,7 @@ function chat() {
 }
 const shortcuts = [
   "/help",
+  "/guide",
   "/sensors",
   "/stop",
   "/sources",
@@ -1926,6 +1937,326 @@ function cancelTask() {
   currentTask?.abort();
   currentTask = null;
 }
+const guide = window.SiriGuide;
+const privateStatus = new WeakMap();
+const privateReply = (l) =>
+  l.scope === "Authorized records" || l.scope === "Account check";
+function guideSource(topic) {
+  return {
+    name: topic.title,
+    origin: "SIRI guide",
+    quote: topic.answer,
+    guide: guide.version(),
+    source: topic.source,
+    section: topic.section,
+    id: topic.id,
+  };
+}
+function sourcePanel(ref) {
+  if (!ref.guide) return details(ref);
+  return show(
+    ref.name,
+    intro(esc(ref.quote)) +
+      kv(info("Guide", ref.guide) + info("Source", ref.source) + info("Section", ref.section)) +
+      btn("guide", "Browse SIRI guide", "book-open"),
+    "book-open",
+  );
+}
+async function openGuide() {
+  const book = await guide.load();
+  if (!book)
+    return show(
+      "SIRI guide",
+      note("The guide could not load. Reopen this workspace to refresh the offline copy."),
+    );
+  const status = desktop ? await desktopRequest("guide").catch(() => null) : null;
+  show(
+    "SIRI guide",
+    intro(
+      esc(`Version ${book.version} · ${book.topics.length} topics · Available on this device`),
+    ) +
+      (status
+        ? intro(
+            status.models.length
+              ? "Locally tested guide adapters · " + esc(status.models.join(", "))
+              : "Using the built-in guide. No local platform adapter is active.",
+          )
+        : "") +
+      '<label class="field">Find a topic<input id="guideSearch" type="search" placeholder="Try credits or sharing" autofocus></label><div id="guideList"></div>' +
+      btn("reviews", "My corrections", "book-open"),
+    "book-open",
+  );
+  guideList(book, "");
+}
+function guideList(book, value) {
+  const list = $("guideList");
+  if (!list || !book) return;
+  const search = value.trim().toLowerCase(),
+    best = guide.find(search);
+  const results = book.topics.filter((t) =>
+    [t.title, t.answer, ...t.questions].join(" ").toLowerCase().includes(search),
+  );
+  if (best) results.unshift(best);
+  list.innerHTML =
+    menu(
+      [...new Set(results)]
+        .map((t) => item("topic:" + t.id, "book-open", t.title, t.questions[0]))
+        .join(""),
+    ) || intro("No matching topics. Ask a question in chat to flag a gap.");
+}
+function corrections() {
+  const items = R.logs
+    .map((l, j) =>
+      l.correction
+        ? box(
+            "<strong>" +
+              esc(l.correction.question) +
+              "</strong>" +
+              intro(esc(l.correction.proposal)) +
+              actions(
+                btn("removeGap:" + j, "Remove") +
+                  btn("exportGap:" + j, "Export for review", "download"),
+              ),
+          )
+        : "",
+    )
+    .join("");
+  show(
+    "My corrections",
+    intro(
+      "Saved in this chat only. Exporting creates a readable file for independent review. No automatic sharing or training.",
+    ) +
+      (items || note("Choose Flag answer under a response to propose a correction.")) +
+      btn("guide", "Browse SIRI guide", "book-open"),
+    "book-open",
+  );
+}
+function flagAnswer(l, j) {
+  const ref =
+    l.refs.find((x) => x.guide) ||
+    (guide.find(l.question) ? guideSource(guide.find(l.question)) : null);
+  show(
+    "Suggest a correction",
+    intro(
+      "Remove names, private records and secrets before saving. Only the fields below and the guide reference enter the review file.",
+    ) +
+      (ref ? note("Suggested source · " + esc(ref.source) + " · " + esc(ref.section)) : "") +
+      form(
+        "guideGap",
+        '<input type="hidden" name="idx" value="' +
+          j +
+          '">' +
+          '<label class="field">Question<textarea name="question" required maxlength="500" rows="3">' +
+          esc(l.correction?.question ?? l.question.slice(0, 500)) +
+          "</textarea></label>" +
+          '<label class="field">Proposed answer or correction<textarea name="proposal" required maxlength="850" rows="5">' +
+          esc(l.correction?.proposal ?? ref?.quote ?? "") +
+          "</textarea></label>" +
+          '<label class="row"><input type="checkbox" name="consent" required> Save this proposal locally for review</label>',
+        "Save for review",
+      ),
+    "book-open",
+  );
+}
+async function operational(view, question) {
+  const help = guide.help(view);
+  if (help) {
+    if (view === "guideInfo" && desktop) {
+      const status = await desktopRequest("guide").catch(() => null);
+      const ref = computerModel()?.model;
+      if (status && ref) {
+        return `Guide ${status.version} · ${status.topics} topics. ${status.models.includes(ref)
+          ? "Your selected model has a locally tested SIRI adapter for platform questions."
+          : "Your selected model uses the built-in guide without a platform adapter."} ${help}`;
+      }
+    }
+    return help;
+  }
+  if (view === "privacy") {
+    const route =
+      R.mode === "Node"
+        ? "Node chat sends your question to the local node and keeps a journal."
+        : computerModel()
+          ? "Personal AI sends the current question to the local process on this computer. Files and readings stay in the browser."
+          : "Browser chat runs in this tab. Installing a model can contact its file providers.";
+    return (
+      route +
+      " Active inputs in this chat · " +
+      S() +
+      ". " +
+      (profile ? "Unlocked profile." : "Guest history is unencrypted.") +
+      " This is a description of SIRI’s current settings. I cannot verify all network traffic on this device."
+    );
+  }
+  if (view === "engine") {
+    if (desktop) {
+      const plan = await desktopRequest("engines");
+      enginePlan = plan;
+      const h = plan.hardware,
+        m = computerModel();
+      return (
+        (m
+          ? `${R.mode === "Auto" ? "Default" : "Selected"} ${m.label} via ${m.runtime.toUpperCase()}. ` +
+            (R.mode === "Auto" && plan.decisions
+              ? `Guide · ${engineName(plan.decisions.platform.model)}. Reasoning · ${engineName(plan.decisions.reasoning.model)}. `
+              : "") +
+            (m.resident ? "Weights are loaded." : "The model will load when needed.")
+          : "No desktop model is selected in this chat.") +
+        ` ${h.accelerator} · ${h.available} of ${h.total} GiB RAM available · ${h.free_disk} GiB disk free. ` +
+        (plan.upgrade
+          ? `${plan.upgrade.label} may fit. Estimated ${plan.upgrade.ram} GiB RAM and ${plan.upgrade.gb} GiB disk. Open the model picker to review it.`
+          : "No additional installation is suggested under current limits. Check unavailable models in the picker.")
+      );
+    }
+    if (R.mode === "Node") return "Node model · " + (await get("ask/status")).active_model_label;
+    return (
+      (useNative()
+        ? "Built-in browser AI is selected. "
+        : deviceReady
+          ? "The compact browser model is installed. "
+          : "No browser model is ready. ") +
+      "Open local SIRI to check the computer’s installed models and capacity."
+    );
+  }
+  if (!node || !profile || !session || sessionUntil <= now())
+    return (
+      "This workspace cannot read your private ledger. Unlock your ID on the authorized local node to check " +
+      (view === "statement" ? "My credits." : "Devices & compute.")
+    );
+  if (view === "statement" && !own())
+    return "Link a verified membership on this ledger to view earnings.";
+  if (view !== "statement" && !allowed("resources.offer"))
+    return "This device needs the owner’s contribution grant to check enrolled computers.";
+  if (
+    view === "statement" &&
+    /last month|yesterday|week|last year|today|\b20\d\d\b/i.test(question)
+  )
+    return "Choose My credits and filter by UTC date for that period.";
+  // The signed request contains a fixed view name only. Never expose its response to an LLM.
+  const data = await call("guide-status", { view });
+  const time = " As of " + dateText(data.at) + ".";
+  if (view === "statement")
+    return (
+      `Verified earnings in ${data.month} UTC · ${data.monthly} credits. Available balance · ${data.available} credits. All-time verified earnings · ${data.earned}. Operating costs · ${data.cost ?? "unknown"}. Net work benefit · ${data.net ?? "unknown"}.` +
+      time
+    );
+  if (view === "jobs")
+    return (
+      (Object.keys(data.workloads).length
+        ? "Unexpired pool assignments across your enrolled devices · " +
+          Object.entries(data.workloads)
+            .map(([k, v]) => k + " × " + v)
+            .join(", ")
+        : "No current pool assignments were found for your enrolled devices.") +
+      " A lease alone cannot confirm actual execution." +
+      time
+    );
+  return (
+    `${data.offering} of ${data.enrolled} enrolled computers offer ${data.memory} GB of memory and ${data.slots} concurrent slots. These are configured offers. Actual use needs receipts.` +
+    time
+  );
+}
+async function answerGuide(prompt, room) {
+  if (!prompt || R.pending.length || R.mode === "Evidence" || snapshot(room, prompt).length)
+    return false;
+  const draft = room.draft,
+    who = profile;
+  const book = await guide.load();
+  if (room !== R || draft !== room.draft || profile !== who || currentTask || modal.open)
+    return true;
+  const view = guide.intent(prompt);
+  if (!book && /\b(my|mine|me|siri|this (?:platform|device|computer)|i (?:earn|share))\b/i.test(prompt)) {
+    tell("The local guide is unavailable. Reopen SIRI before asking about this platform or your records.");
+    return true;
+  }
+  const topic = guide.find(prompt);
+  if (!view && !topic && !guide.about(prompt)) return false;
+  const controller = new AbortController();
+  currentTask = controller;
+  const personal = ["statement", "jobs", "resources"].includes(view);
+  const l = {
+    question: prompt,
+    parts: [],
+    at: Date.now(),
+    refs: topic && !view ? [guideSource(topic)] : [],
+    scope: view
+      ? personal
+        ? "Account check"
+        : "This device"
+      : "SIRI guide · " + (book?.version || "Unavailable"),
+    pending: true,
+  };
+  if (room.name === "New chat") room.name = prompt.slice(0, 44);
+  room.logs.push(l);
+  room.draft = "";
+  update(true);
+  try {
+    if (view) {
+      const text = await operational(view, prompt);
+      if (!controller.signal.aborted && room === R && who === profile) {
+        if (personal) {
+          privateStatus.set(l, text);
+          l.parts.push({
+            kind: "Private status",
+            text: "Check again to refresh private status. The values were not saved in this chat.",
+          });
+        } else l.parts.push({ kind: guide.help(view) ? "SIRI guide" : "Local status", text });
+      }
+    } else if (!topic) {
+      l.parts.push({
+        kind: "Unverified",
+        text: "I cannot verify that from this version of the SIRI guide. Check the relevant local records or flag this question for review.",
+      });
+    } else {
+      let kind = "SIRI guide";
+      const computer = computerModel();
+      if (computer) {
+        try {
+          const response = await desktopRequest(
+            "answer",
+            computerRequest(computer, prompt),
+            controller.signal,
+          );
+          if (
+            response.guide?.topic === topic.id &&
+            response.answer === topic.answer &&
+            response.guide.exact
+          )
+            kind =
+              (response.label || computer.label) +
+              (response.guide.platform_adapter ? " · Platform adapter" : "") +
+              " · Checked against guide";
+        } catch {
+          /* Source text remains available when a runtime is busy. */
+        }
+      } else if (useNative()) {
+        try {
+          const text = await nativeAnswer(
+            "Return only this documented passage unchanged.\n" + topic.answer,
+            controller.signal,
+          );
+          if (text.trim() === topic.answer) kind = "Browser AI · Checked against guide";
+        } catch {
+          /* Show the offline passage. */
+        }
+      }
+      if (!controller.signal.aborted) l.parts.push({ kind, text: topic.answer, index: 0 });
+    }
+  } catch {
+    if (!controller.signal.aborted)
+      l.parts.push({
+        kind: "Unavailable",
+        text: "Unable to verify the current status. Check the local service, membership and permissions.",
+      });
+  } finally {
+    delete l.pending;
+    if (currentTask === controller) {
+      currentTask = null;
+      if (R === room && profile === who) update(true);
+    }
+  }
+  return true;
+}
 async function ask(prompt) {
   need("workspace.write");
   assert(!currentTask, "Wait for the current response or stop it");
@@ -1948,6 +2279,7 @@ async function ask(prompt) {
     }
     const target = {
       help: "about",
+      guide: "guide",
       stop: "stopall",
       sources: "files",
       outputs: "files",
@@ -1979,6 +2311,8 @@ async function ask(prompt) {
     );
     need("inputs.send");
   }
+  if(prompt.length<=3000 && await answerGuide(prompt,room))return;
+  if(room!==R || currentTask) return;
   const missing = !R.pending.length && !snapshot(R, prompt).length;
   if (R.mode !== "Node" && R.mode !== "Evidence")
     assert(
@@ -1987,7 +2321,7 @@ async function ask(prompt) {
     );
   // Only the current question crosses the desktop boundary. Evidence stays in the tab.
   const computer = missing && computerModel(),
-    native = missing && useNative(),
+    native = missing && useNative(prompt),
     pack =
       R.mode === "Device" ||
       (R.mode === "Auto" &&
@@ -2036,9 +2370,12 @@ async function ask(prompt) {
     currentTask = controller;
     render(true);
     try {
-      const text = computer
-        ? (await desktopRequest("answer", { model: computer.model, question }, controller.signal))
-            .answer
+      const response = computer
+        ? await desktopRequest("answer", computerRequest(computer, question), controller.signal)
+        : null;
+      if (response) l.scope = response.label + " · This computer";
+      const text = response
+        ? response.answer
         : native
           ? await nativeAnswer(question, controller.signal)
           : await deviceAnswer(l, controller.signal);
@@ -2046,7 +2383,7 @@ async function ask(prompt) {
         l.parts.push({
           kind: "Interpretation",
           text,
-          model: computer?.label || (native ? "Browser AI" : "SmolLM2 135M"),
+          model: response?.label || (native ? "Browser AI" : "SmolLM2 135M"),
         });
     } catch (e) {
       if (!controller.signal.aborted) l.parts.push({ kind: "Device", text: e.message });
@@ -2399,7 +2736,25 @@ async function act(action) {
         "book-open",
       );
     case "ref":
-      return details(l.refs[k]);
+      return sourcePanel(l.refs[k]);
+    case "guide":
+      return openGuide();
+    case "topic":
+      return sourcePanel(guideSource(guide.topic(id)));
+    case "flag":
+      need("workspace.write");
+      assert(!privateReply(l), "Account records are private");
+      return flagAnswer(l, id);
+    case "reviews":
+      return corrections();
+    case "removeGap":
+      need("workspace.write");
+      delete l.correction;
+      update();
+      return corrections();
+    case "exportGap":
+      need("workspace.write");
+      return download("siri-guide-proposal.json", l.correction);
     case "again":
       assert(
         !R.draft.trim() && !R.pending.length,
@@ -2636,6 +2991,7 @@ async function act(action) {
               info("Checkout", "Disabled") +
               info("Node", node ? ledger : "Standalone"),
           ) +
+          btn("guide","Browse SIRI guide","book-open") +
           dump(shortcuts.join(" ")) +
           liveLink() +
           '<a href="./classic.html">Classic tools</a>',
@@ -2666,6 +3022,10 @@ async function act(action) {
     case "installed":
     case "models":
       return setupAI();
+    case "comparison":
+      return comparisonPanel();
+    case "compare":
+      return compareModels();
     case "computer": {
       const model = enginePlan?.installed[Number(id)];
       assert(model && !model.issue, "Check installed models again");
@@ -2811,6 +3171,8 @@ async function act(action) {
         note(
           "Learning from this chat is off. The node retains its accepted baseline until a candidate passes release checks.",
         ) +
+          menu(item("guide","book-open","SIRI guide","Search local platform documentation")+
+            item("reviews","message-square","My corrections","Review or export proposals from this chat"))+
           (baseline
             ? kv(
                 info("Current baseline", baseline.current_version || "None accepted") +
@@ -2950,6 +3312,26 @@ async function submit(f) {
       update();
       return details(report);
     }
+    case "guideGap": {
+      need("workspace.write");
+      const l = R.logs[d.idx];
+      assert(l && !privateReply(l), "Account records are private");
+      const ref = l.refs.find((x) => x.guide) || guide.find(l.question);
+      assert(
+        d.consent && d.question.trim() && d.proposal.trim(),
+        "Review both fields and consent to local storage",
+      );
+      l.correction = {
+        kind: "siri.guide.proposal.v1",
+        question: d.question.trim(),
+        proposal: d.proposal.trim(),
+        source: ref?.source || "",
+        section: ref?.section || "",
+        version: guide.version() || "",
+      };
+      update();
+      return corrections();
+    }
     case "composer":
       return ask(R.draft.trim());
     case "define":
@@ -3007,6 +3389,7 @@ document.addEventListener("submit", (e) => {
   safe(submit)(f).finally(() => delete f.dataset.busy);
 });
 document.addEventListener("input", (e) => {
+  if(e.target.id==="guideSearch")return guide.load().then(book=>guideList(book,e.target.value));
   resetLock();
   if (e.target.id === "prompt") {
     R.draft = e.target.value;
@@ -3923,6 +4306,217 @@ async function checkEngines() {
       : "");
   return cached;
 }
+let comparing = null;
+const comparisonNames = {
+  general: "General chat",
+  platform: "SIRI guide",
+  reasoning: "Reasoning",
+  research: "Research",
+  distributed: "Community work",
+};
+const engineName = (ref) =>
+  enginePlan?.installed.find((x) => x.model === ref)?.label || "Unavailable";
+function comparisonPanel(task = enginePlan.task) {
+  const { decisions, hardware, installed, pinned } = enginePlan;
+  const d = decisions[task];
+  const labels = {
+    accuracy: "Accuracy",
+    platform: "Guide",
+    reliability: "Reliability",
+    speed: "Speed",
+    memory: "Memory",
+    energy: "Energy",
+    storage: "Storage",
+  };
+  const weights = Object.entries(d.weights)
+    .map(([k, v]) => labels[k] + " " + (v * 100).toFixed(1) + "%")
+    .join(" · ");
+  const energy = (t, wh) => {
+    const sources = {
+      macos_battery: "battery estimate",
+      linux_rapl: "CPU counter",
+      csv_meter: "meter",
+      smart_plug_http: "smart plug",
+    };
+    return wh
+      ? wh.toFixed(4) + " Wh · " + sources[t.source]
+      : "Unknown";
+  };
+  const rows = installed
+    .filter((m) => !m.issue)
+    .map((m) => {
+      const t = m.trial;
+      const rate = d.rates?.[m.model];
+      return box(
+        "<strong>" +
+          esc(m.label) +
+          (m.model === d.model ? " · Selected" : "") +
+          "</strong>" +
+          (t
+            ? kv(
+                info(
+                  "Score · " + comparisonNames[task],
+                  d.scores[m.model].toFixed(1) + " / 100",
+                ) +
+                  info("Full test", t.useful + " / " + t.total) +
+                  info(
+                    "General · reasoning",
+                    t.general + "/8 · " + t.complex + "/10",
+                  ) +
+                  info(
+                    "Guide · evidence",
+                    t.platform + "/6 · " + t.evidence + "/8",
+                  ) +
+                  info("Timed passes", rate?.passed ?? t.useful) +
+                  info("Elapsed", (rate?.seconds ?? t.seconds).toFixed(2) + " seconds") +
+                  info("Passed per second", rate?.per_second ?? (t.useful/t.seconds).toFixed(2)) +
+                  info(
+                    "Memory",
+                    t.peak_gib
+                      ? t.peak_gib.toFixed(2) + " GiB peak MLX"
+                      : m.ram + " GiB estimated",
+                  ) +
+                  info("Storage", m.gb + " GiB") +
+                  info("Energy", energy(t, rate ? rate.wh : t.energy_wh)) +
+                  info("Passed per Wh", (rate ? rate.per_wh : t.per_wh) ?? "Unknown") +
+                  info(
+                    "Tested",
+                    new Date(t.measured_at * 1000).toLocaleString(),
+                  ),
+              )
+            : intro("No current result.")),
+      );
+    })
+    .join("");
+  show(
+    "How SIRI chooses",
+    intro(
+      "Auto uses the task, available memory and local comparisons. Manual choices and launch limits take priority. Research and community jobs use these recommendations only when started in Auto.",
+    ) +
+      kv(
+        Object.entries(decisions)
+          .map(([k, v]) => info(comparisonNames[k], engineName(v.model)))
+          .join(""),
+      ) +
+      select("Show scores for", "scoreTask", Object.values(comparisonNames), comparisonNames[task]) +
+      intro(esc((pinned ? "Pinned" : engineName(d.model)) + " · " + d.reason)) +
+      intro("Time and energy cover " + ({
+        reasoning: "the 10 reasoning cases.",
+        distributed: "the 8 evidence cases in both orders.",
+        platform: "the 6 guide cases.",
+      }[task] || "all 32 cases.")) +
+      intro(esc(weights)) +
+      intro(
+        !d.weights.energy
+          ? "Energy is excluded because comparable readings are missing."
+          : (hardware.battery
+              ? "Battery mode gives energy twice its usual weight. "
+              : "") +
+              "Energy covers the measured device or counter. It cannot certify paid work.",
+      ) +
+      rows +
+      actions(
+        btn("models", "Back") + go("compare", "Compare models", "activity"),
+      ),
+    "activity",
+  );
+  $("scoreTask").onchange = (event) => {
+    const next = Object.keys(comparisonNames).find((k) => comparisonNames[k] === event.target.value);
+    if (!next) return;
+    comparisonPanel(next);
+    $("scoreTask").focus();
+  };
+}
+async function compareModels() {
+  if (comparing || currentTask || installingEngine)
+    return tell("Wait for the current task to finish");
+  const room = R,
+    owner = profile;
+  const controller = new AbortController();
+  comparing = controller;
+  const status =
+    "Testing installed models with fixed prompts. No chats, downloads or credits are involved.";
+  show(
+    "Comparing models",
+    intro(status) +
+      '<p id="compareProgress" role="status">Measuring quality and resource use…</p>' +
+      btn("dismiss", "Stop comparison", "square"),
+    "activity",
+  );
+  let message;
+  try {
+    if (desktop) {
+      const data = await desktopRequest(
+        "compare",
+        { scope: "installed" },
+        controller.signal,
+      );
+      message =
+        Object.entries(data.results)
+          .map(([name, result]) => engineName(name) + " · " + result)
+          .join(" / ") || "No compatible models were available.";
+    } else {
+      await window.SiriEfficiency.compare(
+        {
+          Native: nativeAnswer,
+          Device: (question, signal) =>
+            deviceAnswer({ question, refs: [] }, signal, true),
+        },
+        controller.signal,
+        (name, n) => {
+          if ($("compareProgress"))
+            $("compareProgress").textContent =
+              (name === "Device" ? "Offline pack" : "Browser AI") +
+              " · " +
+              n +
+              " / 34";
+        },
+      );
+      message =
+        "Comparison saved for this tab. Auto uses quality, reliability and speed. Memory, energy and storage are unavailable for a direct comparison.";
+    }
+  } catch (e) {
+    message = e.message;
+  } finally {
+    comparing = null;
+  }
+  if (
+    !controller.signal.aborted &&
+    room === R &&
+    owner === profile &&
+    $("compareProgress")
+  )
+    await setupAI(message);
+}
+function browserComparison() {
+  if (desktop || !nativeReady || !deviceReady) return "";
+  const results = window.SiriEfficiency.results();
+  const labels = { Native: "Browser AI", Device: "Offline pack" };
+  return box(
+    "<strong>Automatic selection</strong>" +
+      (results
+        ? kv(
+            Object.entries(results)
+              .map(([k, rows]) =>
+                info(
+                  comparisonNames[k],
+                  rows
+                    .map((r) => labels[r.name] + " " + r.score.toFixed(1))
+                    .join(" · "),
+                ),
+              )
+              .join(""),
+          )
+        : intro(
+            "Compare the two installed engines with 34 fixed prompts each. This uses processing time and battery. Results stay in this tab.",
+          )) +
+      actions(
+        btn("mode:Auto", "Use Auto") +
+          btn("compare", "Compare models", "activity"),
+      ),
+  );
+}
+
 function computerChoices() {
   if (!desktop) {
     if (node) return "";
@@ -3954,9 +4548,12 @@ function computerChoices() {
               " GiB installed · " +
               m.ram +
               " GiB RAM estimate" +
-              (m.model === active?.model ? " · Recommended" : ""),
+              (enginePlan.decisions?.[enginePlan.task]?.scores[m.model] != null
+                ? " · " + enginePlan.decisions[enginePlan.task].scores[m.model].toFixed(1) + "/100"
+                : " · Untested") +
+              (m.model === active?.model ? " · " + (enginePlan.pinned ? "Pinned" : "Recommended") : ""),
             "mint",
-            tick(m.model === computerModel()?.model),
+            tick(R.mode === "Computer" && m.model === computerModel()?.model),
           ),
     )
     .join("");
@@ -3974,14 +4571,26 @@ function computerChoices() {
     ) +
     (choices
       ? intro("General questions run on this computer. Files and readings stay in the browser.") +
-        menu(choices)
+        (enginePlan.decisions
+          ? menu(item(
+              "mode:Auto",
+              "activity",
+              enginePlan.pinned ? "Use launch settings" : "Auto · choose by task",
+              enginePlan.decisions[enginePlan.task].reason,
+              "mint",
+              tick(R.mode === "Auto"),
+            ) + choices) +
+            actions(btn("comparison", "How SIRI chooses", "book-open") +
+              btn("compare", "Compare models", "activity")) +
+            intro("Compares 40 fixed prompts per model locally. Uses processing time and battery.")
+          : menu(choices))
       : note("No compatible local chat model fits right now.")) +
     (issues ? "<details><summary>Unavailable models</summary>" + kv(issues) + "</details>" : "") +
     (installingEngine
       ? note("Installing the selected model…")
       : upgrade
         ? box(
-            "<strong>Optional upgrade · " +
+            "<strong>Untested option · " +
               esc(upgrade.label) +
               "</strong>" +
               intro(
@@ -4083,7 +4692,7 @@ async function setupAI(message = "") {
         "On-device AI · SmolLM2 135M",
         pending ? "Use this model and answer" : "Ready for general questions and local excerpts",
         "mint",
-        tick(R.mode === "Device" || (R.mode === "Auto" && !desktop && !nativeReady)),
+        tick(R.mode === "Device" || (R.mode === "Auto" && !desktop && !useNative())),
       )
     : "";
   const onNode = status?.workspace_stream && !status.is_simulated && !status.live_model_unavailable;
@@ -4141,6 +4750,7 @@ async function setupAI(message = "") {
         : "") +
       computerChoices() +
       menu(nodeChoice + builtIn + already) +
+      browserComparison() +
       setup +
       (pending
         ? ""
@@ -4247,7 +4857,7 @@ async function languageFiles(selection) {
   }
   return true;
 }
-function deviceAnswer(l, signal) {
+function deviceAnswer(l, signal, benchmark = false) {
   return new Promise((resolve, reject) => {
     const worker = new Worker("./live/models.js", { type: "module" }),
       id = random(16);
@@ -4268,6 +4878,7 @@ function deviceAnswer(l, signal) {
     worker.onmessage = (e) => {
       if (e.data.id !== id || signal.aborted) return;
       if (e.data.delta !== undefined) {
+        if (benchmark) return;
         const target = $("generating");
         if (target) {
           if (!target.dataset.started) {
@@ -4281,12 +4892,13 @@ function deviceAnswer(l, signal) {
     worker.postMessage({
       task: "language",
       chat: true,
+      benchmark,
       data: l.question,
       context: l.refs
         .map((x) => x.name + " " + x.quote)
         .join("\n")
         .slice(0, 1800),
-      history: R.logs.slice(-3, -1).flatMap((turn) => {
+      history: benchmark ? [] : R.logs.slice(-3, -1).flatMap((turn) => {
         const answer = turn.parts.find((x) => x.model && x.kind === "Interpretation");
         return answer
           ? [
