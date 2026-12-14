@@ -626,3 +626,49 @@ def test_device_lifetime_uses_one_issuance_time(
         with pytest.raises(law.Held, match="Device qualification mismatch"):
             law.apply(db, extended, approvals)
         assert law.previous(db, "device", "owner") == issued.digest
+
+
+def test_recheck_keeps_original_support_and_considers_new_dissent(net: Network) -> None:
+    from siri.storage.participation import Observation
+
+    with net.sessions.begin() as db:
+        intent = net.challenge(db)
+        original = ""
+        for i, name in enumerate(intent["panel"]):
+            key = net.sim.inspectors[name]
+            data = dict(
+                purpose="siri.observation.v1",
+                witness=name,
+                claim=gate.digest(intent),
+                statement=gate.statement(intent),
+                observed=law.now(),
+                method="reproduction" if i == 2 else "inspection",
+                verdict="supports",
+            )
+            first, second = sorted(
+                [
+                    key.sign_payload(dict(data, source_sha256=gate.digest({"name": name, "n": n})))
+                    for n in (1, 2)
+                ],
+                key=lambda env: env.payload_sha256,
+            )
+            # Supply the later-sorting document first to reproduce selection by digest.
+            gate.observe(db, second)
+            if i == 0:
+                original = second.payload_sha256
+                extra = first
+                dissent = key.sign_payload(dict(first.payload, verdict="contradicts"))
+        decision = net.request(db)
+        assert original in decision.observations
+        gate.observe(db, extra)
+        gate.revalidate(db, decision)
+        assert {e.observation_id for e in gate.evidence(db, decision)} == set(decision.observations)
+        with db.begin_nested() as tx:
+            db.delete(db.get(Observation, original))
+            db.flush()
+            with pytest.raises(law.Held):
+                gate.revalidate(db, decision)
+            tx.rollback()
+        gate.observe(db, dissent)
+        with pytest.raises(law.Held, match="Contradictory evidence"):
+            gate.revalidate(db, decision)

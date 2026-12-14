@@ -57,14 +57,22 @@ def prepare_witnesses(monkeypatch: pytest.MonkeyPatch) -> None:
         return intent_for(db, action, context, parties, terms, exposure)
 
     def collect(
-        db: Session, intent: gate.Data, *, historical: Admission | None = None
+        db: Session,
+        intent: gate.Data,
+        *,
+        historical: Admission | None = None,
+        required: list[str] | None = None,
     ) -> list[tuple[gate.Attestation, PrincipalPin, str]]:
-        if historical is None and law.current(db).body["network"] == sim.network:
+        if (
+            historical is None
+            and required is None
+            and law.current(db).body["network"] == sim.network
+        ):
             sim.supply(db, intent)
             if intent["critical"]:
                 for stamp in db.query(ObservationTime):
                     stamp.received = min(stamp.received, law.now() - 31)
-        return sources(db, intent, historical=historical)
+        return sources(db, intent, historical=historical, required=required)
 
     monkeypatch.setattr(gate, "intent_for", enroll)
     monkeypatch.setattr(gate, "_sources", collect)

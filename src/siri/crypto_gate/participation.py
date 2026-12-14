@@ -267,7 +267,11 @@ def _reviewer_at_decision(db: Session, intent: Data, name: str) -> PrincipalPin 
 
 
 def _sources(
-    db: Session, intent: Data, *, historical: Admission | None = None
+    db: Session,
+    intent: Data,
+    *,
+    historical: Admission | None = None,
+    required: list[str] | None = None,
 ) -> list[tuple[Attestation, PrincipalPin, str]]:
     """Recheck signatures, lineage and control. One source cannot corroborate itself."""
     claim = digest(intent)
@@ -339,6 +343,10 @@ def _sources(
             continue
         if a.verdict == "contradicts":
             raise Held("Contradictory evidence", intent)
+        # Rechecking an existing decision must retain the precise supporting receipts.
+        # New objections above still apply even if they arrived after authorization.
+        if required is not None and row.digest not in required:
+            continue
         if historical and row.digest not in historical.observations:
             continue
         ancestry = {a.source_sha256, *a.lineage}
@@ -563,7 +571,7 @@ def evidence(db: Session, decision: Admission) -> list[TruthObservation]:
             if a.method == "inspection"
             else "digital_telemetry",
         )
-        for a, p, ref in _sources(db, decision.intent)
+        for a, p, ref in _sources(db, decision.intent, required=decision.observations)
     ]
 
 
@@ -625,7 +633,7 @@ def revalidate(db: Session, decision: Admission) -> None:
     intent = decision.intent
     if decision.digest != digest(intent):
         raise Held("Decision changed")
-    current = {ref for _, _, ref in _sources(db, intent)}
+    current = {ref for _, _, ref in _sources(db, intent, required=decision.observations)}
     law.authorize(db, intent)
     if current != set(decision.observations):
         raise Held("Original independent sources no longer valid")
