@@ -34,13 +34,14 @@ class Simulation:
         }
 
     def policy(self, db: Session) -> law.Data:
+        issued = law.now()
         return dict(
             kind="policy",
             network=self.network,
             revision=1,
             previous=law.stream("policy"),
-            issued=law.now(),
-            expires=law.now() + 7 * law.DAY,
+            issued=issued,
+            expires=issued + 7 * law.DAY,
             protocol=law.PROTOCOL,
             rules=law.POLICY,
             constitution=law.CONSTITUTION,
@@ -77,14 +78,16 @@ class Simulation:
 
     def command(self, db: Session, kind: str, actor: str, **args: Any) -> law.Data:
         policy = law.current(db)
+        issued = law.now()
+        lifetime = {"device": 3600, "enrollment": law.DAY}.get(kind, 90)
         body = dict(
             kind=kind,
             actor=actor,
             network=self.network,
             policy=policy.digest,
             previous="0" * 64,
-            issued=law.now(),
-            expires=law.now() + 90,
+            issued=issued,
+            expires=min(issued + lifetime, policy.body["expires"]),
             **args,
         )
         body["previous"] = law.previous(db, *law.target(law.ORDER.validate_python(body)))
@@ -134,7 +137,6 @@ class Simulation:
             ),
             subject=gate.digest({"subject": actor}),
         )
-        body["expires"] = law.now() + law.DAY
         law.apply(
             db,
             body,
@@ -162,7 +164,6 @@ class Simulation:
             assurance=assurance,
             operations=["*"],
         )
-        body["expires"] = law.now() + 3600
         law.apply(db, body, [kp.sign_payload(body), *self.signatures(body, "attestor")])
 
     def history(self, db: Session, actor: str, ctx: str) -> None:

@@ -602,3 +602,27 @@ def test_past_payment_remains_auditable_after_witness_key_rotation(net: Network)
         with pytest.raises(law.Held):
             gate.revalidate(db, receipt)
         assert gate.audited(db, "SpendSavings", "work", {"owner"}, {"amount": 1}, Fraction(1))
+
+
+def test_device_lifetime_uses_one_issuance_time(
+    net: Network, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from itertools import count
+
+    # Advance a second on every read to reproduce crossing a clock boundary during signing.
+    clock = count(law.now())
+    monkeypatch.setattr(law, "now", lambda: next(clock))
+    with net.sessions.begin() as db:
+        net.sim.verify_device(db, "owner", net.key)
+        issued = law.device(db, "owner", "witness")
+        assert issued.body["expires"] - issued.body["issued"] == 3600
+        extended = dict(
+            issued.body,
+            previous=issued.digest,
+            challenge="e" * 64,
+            expires=issued.body["expires"] + 1,
+        )
+        approvals = [net.key.sign_payload(extended), *net.sim.signatures(extended, "attestor")]
+        with pytest.raises(law.Held, match="Device qualification mismatch"):
+            law.apply(db, extended, approvals)
+        assert law.previous(db, "device", "owner") == issued.digest
