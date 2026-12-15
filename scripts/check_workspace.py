@@ -64,7 +64,7 @@ def run(directory: Path, script: str, offline: bool) -> None:
                 else [env.get("BROWSER", "")]
             )
             for engine in engines:
-                if not offline and script in {"browser", "pairing"}:
+                if not offline and script in {"browser", "pairing", "messages"}:
                     # Prepare synthetic witnesses only for requests explicitly approved
                     # by this disposable browser test. No test API is added to the node.
                     import json
@@ -137,6 +137,7 @@ if __name__ == "__main__":
             "ai",
             "guide",
             "local",
+            "messages",
             "capabilities",
         ],
         default="browser",

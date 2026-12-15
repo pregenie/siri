@@ -268,7 +268,7 @@ class Commands:
                     "unauthenticated",
                 )
                 assert active
-                if via_node and op != "lock":
+                if (via_node or op.startswith("message-")) and op != "lock":
                     from siri.node.network import verify as verify_connection
 
                     try:
@@ -300,11 +300,19 @@ class Commands:
                     "result": result if op in {"settle", "round", "delivery", "publish"} else None,
                 },
             )
-            return result
+        if op in {"message-send", "message-poll"} and result.pop("_forward", False):
+            from siri.identity.messages import forward
+
+            return forward(args["document"], result)
+        return result
 
     def dispatch(self, db: Session, p: Principal, op: str, args: Data) -> Data:
         from siri.exchange.workspace import OPS, trade
 
+        if op in {"message-connect", "message-block", "message-send", "message-poll"}:
+            from siri.identity.messages import dispatch
+
+            return dispatch(db, p, op, args)
         if op in OPS:
             return trade(db, p, op, args, self)
         if op == "verify-provider":

@@ -1,0 +1,109 @@
+#privateMessages .dm-controls,
+.dm-caption {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.dm-caption {
+  color: var(--mint);
+  font-size: 0.875rem;
+}
+#privateMessages .dm-controls > :first-child {
+  margin-right: auto;
+}
+#dmStatus {
+  flex: 1 1 110px;
+  font-size: 0.8rem;
+}
+#dmFeed {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--side);
+  height: clamp(165px, 40dvh, 490px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.dm-bubble {
+  max-width: 85%;
+  align-self: flex-start;
+  background: var(--bubble);
+  border-radius: 16px 16px 16px 4px;
+  padding: 10px 14px;
+}
+.dm-bubble div {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dm-bubble small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.72rem;
+  margin-top: 4px;
+}
+.dm-mine {
+  align-self: flex-end;
+  background: var(--tint);
+  border-radius: 16px 16px 4px 16px;
+}
+.dm-mine small {
+  color: var(--mint);
+}
+#dmFeed .dm-empty {
+  text-align: center;
+  margin: auto;
+  color: var(--muted);
+  max-width: 34ch;
+  font-size: 0.86rem;
+}
+#dmText {
+  resize: vertical;
+  min-height: 68px;
+  max-height: 27dvh;
+}
+#dmCode {
+  display: block;
+  font-size: 1rem;
+  color: var(--mint);
+  letter-spacing: 0.03em;
+}
+#dmHelp:empty {
+  display: none;
+}
+@media (max-width: 540px) {
+  #privateMessages .dm-controls {
+    gap: 5px;
+  }
+  #dmStatus {
+    flex-basis: 100%;
+  }
+  #privateMessages .dm-controls .action {
+    padding: 8px 9px;
+    font-size: 0.84rem;
+  }
+  #dmFeed {
+    padding: 10px;
+    height: 35dvh;
+  }
+}
+.voiceButton[hidden],
+.voiceStatus[hidden] {
+  display: none !important;
+}
+.voiceButton[aria-pressed="true"] {
+  color: var(--bad);
+  background: var(--hi);
+}
+.voiceStatus {
+  font-size: 0.82rem;
+  color: var(--second);
+  padding: 4px 8px;
+  overflow-wrap: anywhere;
+}
+.voiceStatus .action {
+  margin: 4px 0 4px 6px;
+}

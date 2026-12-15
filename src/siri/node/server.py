@@ -1827,12 +1827,18 @@ def workspace_assets(app: FastAPI) -> None:
     def asset(name: str) -> Response:
         if name not in {
             "capture.js",
+            "discovery.js",
             "capabilities.js",
             "capability-panel.js",
             "audio-worklet.js",
             "device.js",
             "workspace.css",
             "workspace-auth.js",
+            "dictation.js",
+            "messages.js",
+            "messages.css",
+            "siri_olm.js",
+            "siri_olm_bg.wasm",
             "workspace.js",
             "guide.js",
             "analysis.js",
@@ -1941,6 +1947,8 @@ def create_node_app(
             raise HTTPException(status_code=403, detail="Additional device permission required.")
 
     def network_scope(path: str, method: str) -> str:
+        if path == "/api/messages/deliver":
+            return "messages:deliver"
         if path.startswith("/api/p2p/") or path.startswith("/api/pool/evidence"):
             return "p2p:sync"
         if method == "GET":
@@ -1990,10 +1998,12 @@ def create_node_app(
         version="0.1.0",
         lifespan=_lifespan,
     )
+    from siri.identity.messages import install_inbox
     from siri.identity.service import Commands, install
 
     commands = Commands(database_url)
     install(app, commands)
+    install_inbox(app, database_url, commands.ledger)
     app.state.pairing = pairing
     app.state.trust_database = database_url
 

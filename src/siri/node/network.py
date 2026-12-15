@@ -43,6 +43,12 @@ def _active_session(origin: str) -> dict[str, object]:
     return {}
 
 
+def message_origin(ledger: str) -> str:
+    """Only local operator configuration can select the direct delivery origin."""
+    origin = _settings("SIRI_MESSAGE_ROUTES").get(ledger)
+    return origin if isinstance(origin, str) else ""
+
+
 def destination_headers(url: str, *, relay: bool = False) -> dict[str, str]:
     """A node login is never forwarded to an unrelated peer, redirect or relay."""
     if not secure_origin(url):

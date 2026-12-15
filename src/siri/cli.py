@@ -4829,11 +4829,15 @@ def node_export_pwa(
 def node_pair_code(
     node_id: Annotated[str, typer.Option()] = "local-node",
     port: Annotated[int, typer.Option()] = 8420,
+    messages_only: Annotated[bool, typer.Option(help="Only accept encrypted deliveries.")] = False,
 ) -> None:
     """Generate a single-use 6-character pairing code & Wi-Fi URL for a phone."""
     settings = get_settings()
     mgr = PhonePairingManager(settings.resolved_database_url())
-    ch = mgr.create_challenge(host_node_id=node_id, port=port)
+    ch = mgr.create_challenge(
+        host_node_id=node_id, port=port,
+        allowed_scopes=["messages:deliver"] if messages_only else None,
+    )
     console.print(f"[green]Phone Pairing Code:[/green] [bold]{ch.challenge_code}[/bold]")
     console.print(f"[bold]Open on your phone (Wi-Fi):[/bold] {ch.phone_connect_url}")
     console.print(f"[bold]Expires at:[/bold] {ch.expires_at}")

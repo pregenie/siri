@@ -6,14 +6,18 @@
     <meta name="theme-color" content="#18191c" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; font-src data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' data: blob:; font-src data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <title>SIRI · Personal workspace</title>
     <link rel="stylesheet" href="./live/workspace.css" />
+    <link rel="stylesheet" href="./live/messages.css" />
     <link rel="icon" href="./favicon.png" />
     <link rel="manifest" href="./manifest.json" />
+    <script defer src="./live/discovery.js"></script>
     <script defer src="./live/sensors.js"></script>
     <script defer src="./live/workspace-auth.js"></script>
+    <script defer src="./live/dictation.js"></script>
+    <script defer src="./live/messages.js"></script>
     <script defer src="./live/guide.js"></script>
     <script defer src="./live/analysis.js"></script>
     <script defer src="./live/efficiency.js"></script>

@@ -87,17 +87,15 @@ const signer = (() => {
     assert(meta.kind === kind && meta.suite === suite && Object.keys(meta).length === 4);
     const keys = await derive(secret, meta.salt);
     try {
-      return [
-        JSON.parse(
-          new TextDecoder("utf-8", { fatal: true }).decode(
-            await crypto.subtle.decrypt(algo(meta), keys.key, unhex(ciphertext)),
-          ),
-        ),
-        keys,
-      ];
+      return [await unseal({ ciphertext, ...meta }, keys, kind), keys];
     } catch {
       throw Error("Wrong passphrase or damaged file. Nothing changed.");
     }
+  }
+  async function unseal({ ciphertext, ...meta }, keys, kind) {
+    assert(meta.kind === kind && meta.suite === suite && meta.salt === keys.salt && Object.keys(meta).length === 4);
+    const raw = await crypto.subtle.decrypt(algo(meta), keys.key, unhex(ciphertext));
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
   }
   const now = () => Math.trunc(Date.now() / 1000);
   const read = [
@@ -244,6 +242,7 @@ const signer = (() => {
     restore,
     derive,
     open,
+    unseal,
     seal,
     sign,
     verify,

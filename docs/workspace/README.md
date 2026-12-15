@@ -1,5 +1,7 @@
 # SIRI personal workspace
 
+Use **Messages** on a verified node for private one-to-one conversations. The microphone in Messages and Chat turns speech into an editable draft on this device. See [Private messages and dictation](MESSAGES.md) for contact approval, speech files, offline delivery and operator setup.
+
 Open **Monitor → Sensor capabilities** to choose analysis and history limits. Use **Label event** on a retained reading or **Models and storage** to manage optional browser packs. See [Sensor capabilities and human reports](SENSOR_CAPABILITIES.md) for examples, privacy, cleanup and site checks.
 
 See [Local workspace and verified network access](LOCAL_WORKSPACE_AND_NETWORK.md) for the December 14 UI update, operator setup and current verification boundaries.

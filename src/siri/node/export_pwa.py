@@ -67,7 +67,7 @@ def export_github_pages_pwa(out_dir: Path) -> PwaExportResult:
 
     (out_dir / "live").mkdir(exist_ok=True)
     for asset in [WEB.parent / "sw.js", *sorted(WEB.iterdir())]:
-        if not asset.is_file() or asset.suffix not in {".css", ".js", ".json", ".html"}:
+        if not asset.is_file() or asset.suffix not in {".css", ".js", ".json", ".html", ".wasm"}:
             continue
         name = asset.name if asset.parent != WEB else "live/" + asset.name
         target = out_dir / name

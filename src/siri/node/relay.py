@@ -138,6 +138,9 @@ def create_relay_app(*, pwa_html_provider: Callable[[], str] | None = None) -> F
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    from siri.identity.messages import install_relay
+
+    install_relay(app)
     mailboxes: dict[str, dict[str, RelayedEnvelope]] = {}
 
     @app.get("/", response_class=HTMLResponse)

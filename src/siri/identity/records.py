@@ -30,6 +30,7 @@ SCOPES = set(
         "market.order",
         "market.spend",
         "inputs.send",
+        "messages.exchange",
         "resources.offer",
         "research.read",
     ]

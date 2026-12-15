@@ -311,7 +311,7 @@ function sidebar() {
       )
       .join("");
   return `<aside class="left col" aria-label="Chats and tools"><div class="bar between"><div class="row brand">${brand(31)}SIRI</div>${ib("left", "panel-left", "Close sidebar", 19)}</div><div class="scroll"><div class="col">
- ${btn("new", "New chat", "square-pen", "nav create")}${nav("search", "search", "Search chats", '<span class="shortcut">⌘ K</span>')}${nav("files", "folder", "Library")}
+ ${btn("new", "New chat", "square-pen", "nav create")}${nav("messages", "messages-square", "Messages")}${nav("search", "search", "Search chats", '<span class="shortcut">⌘ K</span>')}${nav("files", "folder", "Library")}
  <div class="group">Workspace</div>${nav("sensors", "activity", "Sensors", S() ? `<span class="tiny">${S()} on</span>` : "")}${nav("devices", "network", "Devices & compute")}${nav("owner", "shield-check", "My SIRI ID")}${nav("credits", "wallet", "My credits")}${nav("market", "boxes", "Marketplace")}${nav("guide", "book-open", "SIRI guide")}${nav("improve", "brain-circuit", "Self-improvement")}${nav("admin", "settings-2", "Administration")}
  ${list(true) ? '<div class="group">Pinned</div>' + list(true) : ""}
  <div class="group">Recent chats</div>${list(false)}
@@ -405,9 +405,10 @@ function setReady(ready) {
 function dock() {
   return `<div class="reading dock"><form id="composer" class="composer"><div class="files">${S() && view !== "monitor" ? btn("stopall", "Stop all", "square", "chip stopCapture") : ""}${R.pending.map((f, j) => `<span class="chip">${i("file", 16)}<span class="clip">${esc(f.name)}</span>${ib("remove:" + j, "x", "Remove attachment", 15)}</span>`).join("")}</div>
  <textarea rows="1" id="prompt" aria-label="Message SIRI" placeholder="${view === "monitor" ? "Ask about these readings…" : "Ask SIRI anything…"}">${esc(R.draft)}</textarea>
+ ${workspaceVoice.status("prompt")}
  <div class="row composeBottom">${ib("plus", "plus", "Attach files or add context", 23)}
  ${btn("sensors", `${S() ? S() + ' <span class="smallHide">sensors</span>' : "Sensors"}`, "activity", "selector live")}
- <div class="auto"></div>${btn("models", `<span class="clip">${modelLabel()}</span>${i("chevron-down", 15)}`, "", "selector model", 'aria-label="Choose model"')}${ib("voice", "mic", "Audio and speech options", 20)}
+ <div class="auto"></div>${btn("models", `<span class="clip">${modelLabel()}</span>${i("chevron-down", 15)}`, "", "selector model", 'aria-label="Choose model"')}${workspaceVoice.button("prompt")}
  <button type="submit" class="ico send" aria-label="Send message">${i("send", 19)}</button></div></form>
  <div class="disclaimer">${i("lock", 13)} <span id="localScope">${esc(localScope())}</span> · ${profile ? "Unlocked" : "Guest · Unencrypted"} · ${btn("about", "Details", "", "small")}</div></div>`;
 }
@@ -431,6 +432,8 @@ const tick = (on) =>
   on ? `<span class="mint">${i("circle-check", 19)}</span>` : i("chevron-right", 17);
 
 function show(t, content, ic = "layers", wide = false) {
+  workspaceVoice.cancel();
+  if (!content.includes('id="privateMessages"')) privateMessages.close();
   if($("evidenceReview") && !content.includes('id="evidenceReview"'))review=null;
   modal.className = wide ? "wide" : "";
   modal.innerHTML = `<div class="dialoghead"><span class="mint">${i(ic, 21)}</span><h2 id="dialog-title" class="auto">${esc(t)}</h2>${ib("dismiss", "x", "Close", 20)}</div><div class="dialogbody stack">${content}</div>`;
@@ -529,6 +532,8 @@ const safe =
       .then(() => fn(...args))
       .catch(error);
 function dismiss() {
+  workspaceVoice.cancel();
+  privateMessages.close();
   volatileTask?.abort();
   volatileTask=null;
   review=null;
@@ -847,7 +852,7 @@ function identityAction(op, id) {
             pw("dataKey", "Data backup passphrase", exporting) +
             (exporting ? pw("dataConfirm", "Confirm backup passphrase", true) : "") +
             note(
-              "Keep the encrypted file and passphrase separately. This archive cannot restore keys, balances, node grants or accounts.",
+              "Keep the encrypted file and passphrase separately. Private messages stay on this device. This archive cannot restore keys, balances, node grants or accounts.",
             ),
           exporting ? "Encrypt and download" : "Verify and add chats",
         ),
@@ -975,6 +980,7 @@ function identityAction(op, id) {
               "send",
               grant().scopes.includes("inputs.send"),
             ) +
+            check("Exchange private messages with approved contacts", "messaging", grant().scopes.includes("messages.exchange")) +
             check("View research decisions on this node","research",grant().scopes.includes("research.read"))+
             check("List products and services", "list", grant().scopes.includes("market.list")) +
             check("Make offers and agree to terms", "order", grant().scopes.includes("market.order")) +
@@ -1158,10 +1164,11 @@ async function identityForm(id, d, file) {
     await reauth(d.secret);
     assert(!state().pending);
     const scopes = grant().scopes.filter(
-      (x) => !["inputs.send", "research.read", "market.list", "market.order", "resources.offer"].includes(x),
+      (x) => !["inputs.send", "messages.exchange", "research.read", "market.list", "market.order", "resources.offer"].includes(x),
     );
     if (d.offer) scopes.push("resources.offer");
     if (d.send) scopes.push("inputs.send");
+    if (d.messaging) scopes.push("messages.exchange");
     if (d.research) scopes.push("research.read");
     if (d.list) scopes.push("market.list");
     if (d.order) scopes.push("market.order");
@@ -1358,6 +1365,12 @@ for (const audio of [true, false]) {
     },
   });
 }
+const discovery = createSensorDiscovery([
+  { name: "mic", supported: !!navigator.mediaDevices?.getUserMedia },
+]);
+discovery.watch(workspaceVoice.paint, (name, reason) => {
+  if (name === "mic") workspaceVoice.cancel(reason);
+});
 SiriCapabilities.changed(safe(async () => setReady(await localReady())));
 const textField = (title, id, v = "") => field(title, id, v, "text", 'required maxlength="72"');
 const sampleField = () =>
@@ -2405,6 +2418,7 @@ function terminal() {
   return `<div class="cli"><h2 class="mint">SIRI / ${esc(R.name)}</h2><p class="muted">Local workspace commands · type a question or choose a command</p><div class="row wrap">${shortcuts.map((c) => btn("shortcut:" + c, c, "", "kbd")).join("")}</div><div class="rule"></div>${R.logs.map((l) => '<b class="mint">› ' + esc(l.question) + "</b><pre>" + l.parts.map((x) => esc(x.text)).join("\n") + "</pre>").join("")}</div>`;
 }
 function render(bottom = false) {
+  workspaceVoice.stopFor("prompt");
   const draftFocus = document.activeElement === $("prompt"),
     start = $("prompt")?.selectionStart,
     end = $("prompt")?.selectionEnd,
@@ -2423,6 +2437,7 @@ function render(bottom = false) {
   if (currentTask) q(".send").outerHTML = ib("cancel", "square", "Stop response");
   $("feed").scrollTop = bottom ? $("feed").scrollHeight : scroll;
   resizeInput();
+  workspaceVoice.paint();
   app.ariaBusy = "false";
 }
 function resizeInput() {
@@ -3046,6 +3061,9 @@ const rawDetails = v=>"<details><summary>Technical details</summary>"+dump(v)+"<
 const details = (v) => show("Evidence record",kv(Object.entries(v).filter(([,x])=>typeof x!=="object").slice(0,16).map(([k,x])=>info(k.replaceAll("_"," "),x)).join(""))+rawDetails(v),"file-text",true);
 const liveLink = () => '<a href="./live/">Open Live observations on this device</a>';
 async function act(action) {
+  if (action === "stop-dictation") return workspaceVoice.cancel("Stopped. Draft unchanged.");
+  if (action.startsWith("dictate:")) return workspaceVoice.toggle(action.split(":")[1]);
+  if (action === "messages" || action.startsWith("dm-")) return privateMessages.act(action);
   const [op, id, k] = action.split(":"),
     r = rooms.find((x) => x.id === id),
     s = R.sensors[id],
@@ -3511,16 +3529,6 @@ async function act(action) {
           '<a href="./classic.html">Classic tools</a>',
         "info",
       );
-    case "voice":
-      return show(
-        "Voice & camera",
-        intro(
-          "For speech recognition and camera analysis, open Live observations. This chat can retain sound levels and brightness without recording media.",
-        ) +
-          btn("sensors", "Choose an input", "activity") +
-          liveLink(),
-        "mic",
-      );
     case "pack":
       return show(
         "Import a local model",
@@ -3757,6 +3765,9 @@ function search(text) {
       .join("") || intro("No matching chats.");
 }
 async function submit(f) {
+  if (workspaceVoice.busy(f.id === "dm-send" ? "dmText" : "prompt"))
+    return tell("Finish dictation and review your draft before sending.");
+  if (f.id.startsWith("dm-")) return privateMessages.submit(f);
   const id = f.id,
     d = Object.fromEntries(new FormData(f)),
     s = R.sensors[d.idx];
@@ -3975,6 +3986,7 @@ modal.addEventListener("cancel", (e) => {
   dismiss();
 });
 function hide() {
+  workspaceVoice.cancel();
   stopAll();
   const busy = !!currentTask;
   cancelTask();
@@ -3997,6 +4009,7 @@ async function boot() {
   vault = (await read("secure"))?.value;
   const guest = await read("guest");
   await enter(null, null, guest?.value, guest?.revision);
+  discovery.refresh();
   if (node) {
     try {
       ledger = (await get("v2/status")).ledger;
