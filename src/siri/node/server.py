@@ -1827,6 +1827,8 @@ def workspace_assets(app: FastAPI) -> None:
     def asset(name: str) -> Response:
         if name not in {
             "capture.js",
+            "capabilities.js",
+            "capability-panel.js",
             "audio-worklet.js",
             "device.js",
             "workspace.css",

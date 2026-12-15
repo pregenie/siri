@@ -1,5 +1,7 @@
 # SIRI personal workspace
 
+Open **Monitor → Sensor capabilities** to choose analysis and history limits. Use **Label event** on a retained reading or **Models and storage** to manage optional browser packs. See [Sensor capabilities and human reports](SENSOR_CAPABILITIES.md) for examples, privacy, cleanup and site checks.
+
 See [Local workspace and verified network access](LOCAL_WORKSPACE_AND_NETWORK.md) for the December 14 UI update, operator setup and current verification boundaries.
 
 Ask “What does SIRI stand for?” in a new chat, or open **SIRI guide** to search the offline handbook. See [Teach the installed AI about SIRI](PLATFORM_GUIDE.md) for sources, private status, training, qualification and corrections.

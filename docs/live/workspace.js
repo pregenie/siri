@@ -1358,6 +1358,7 @@ for (const audio of [true, false]) {
     },
   });
 }
+SiriCapabilities.changed(safe(async () => setReady(await localReady())));
 const textField = (title, id, v = "") => field(title, id, v, "text", 'required maxlength="72"');
 const sampleField = () =>
   field("Reading · original unit", "sample", "", "number", 'step="any" required');
@@ -1594,7 +1595,7 @@ const cards = () =>
         ? ""
         : btn(
             "sensor:" + j,
-            `<span class="between"><span class="name clip">${esc(s.name)}</span><small>${esc(statusOf(s))}</small></span><span class="between"><span class="num">${esc(valueOf(s))}</span>${spark(s)}</span><small>${esc(s.system || "Standalone")} · ${esc(latest(s) ? new Date(latest(s).at).toLocaleTimeString() : "Waiting")} · ${transient(s) ? "Preview" : "History"}</small>`,
+            `<span class="between"><span class="name clip">${esc(s.name)}</span><small>${esc(statusOf(s))}</small></span><span class="between"><span class="num">${esc(valueOf(s))}</span>${spark(s)}</span><small>${esc(s.system || "Standalone")} · ${esc(latest(s) ? new Date(latest(s).at).toLocaleTimeString() : "Waiting")} · ${transient(s) ? "Preview" : "History"}</small>${CapabilityPanel.badge(s)}`,
             "",
             "sens",
           ),
@@ -1621,7 +1622,9 @@ function observationList() {
   return (
     list
       .map((x) =>
-        item("sensor:" + x.j, "activity", x.name + " · " + x.value + " " + x.unit, dateText(x.at)),
+        '<div class="between eventRow">' +
+        item("sensor:" + x.j, "activity", x.name + " · " + x.value + " " + x.unit, dateText(x.at)) +
+        CapabilityPanel.labelButton(R.sensors[x.j], x.j, x) + "</div>",
       )
       .join("") || intro("Waiting for a reading.")
   );
@@ -1637,6 +1640,7 @@ function monitor() {
   );
   const inView = (x) => !R.focusSystem || selected.some((s) => s.id === x.binding);
   return `<div class="watch stack"><div class="between wrap"><div><h1>Monitor</h1><small>${selected.length} selected · ${S()} live sources</small></div><div class="row wrap">${S() || R.sensors.some((s) => s.status === "Manual") ? btn("stopall", "Stop all", "square") : ""}${go("sensors", "Add sensor", "plus")}</div></div>${R.lastError ? note(esc(R.lastError)) : ""}${systemBar()}<div id="readings">${readingContent()}</div>
+ <div class="row wrap">${btn("capPanel", "Sensor capabilities", "layers") + btn("packStorage", "Models and storage", "hard-drive") + btn("labelHistory", "Event labels", "tag")}</div>
  ${actions(btn("panel", "Check coverage", "activity") + btn("capabilities", "Device report", "file-text") + (selected.some((s) => !transient(s)) ? btn("forecast", "Record forecast", "clock") : ""))}
  ${(R.forecasts || []).map((x, j) => (!inView(x) ? "" : item("outcome:" + j, "clock", x.name + " · " + x.estimate + " ± " + x.uncertainty + " " + x.unit, dateText(x.due) + " · " + (x.outcome ?? "Pending")))).join("")}
  ${index >= 0 ? answer(R.logs[index], index) : ""}<h2>Observation log</h2><div id="observations">${observationList()}</div></div>`;
@@ -1647,6 +1651,7 @@ function sensorMenu() {
     intro(
       "Start a live preview on this device. No sign-in or system required. Allow device access if asked. Preview readings clear on stop. Choose Configure to keep history or name a system.",
     ) +
+      btn("capPanel", "Sensor capabilities", "layers") +
       (S() || R.sensors.some((s) => s.status === "Manual")
         ? btn("stopall", "Stop all", "square") + runningList()
         : "") +
@@ -1721,7 +1726,7 @@ function define(name, idx) {
           name === "location" ? ["Erase on stop"] : ["Private history", "Erase on stop"],
         ) +
         note(
-          "System assignment is optional. No sharing. Browser clock error unknown. Actual sample rates depend on hardware. Only scalar summaries are retained, up to 600 reports.",
+          "System assignment is optional. No sharing. Browser clock error unknown. Actual sample rates depend on hardware. Only scalar summaries are retained, up to " + SiriCapabilities.settings(R, name).reports + " reports.",
         ),
       manual ? "Save reading" : "Start input",
       "sensors",
@@ -1741,7 +1746,7 @@ function addSample(s, value, at = Date.now(), extra = {}) {
     if (sys) delete sys.mark;
   }
   s.samples.push({ at, value, sequence: s.count++, ...extra });
-  if (s.samples.length > 600) s.samples.shift();
+  if (s.samples.length > (s.reportLimit || 600)) s.samples.shift();
 }
 function stopAll() {
   clearPreview();
@@ -1776,6 +1781,7 @@ function start(d) {
   const { sample, minutes, ...binding } = d;
   const base = {
     ...binding,
+    reportLimit: SiriCapabilities.settings(room, adapter).reports,
     sourceName: d.name,
     ...bindingFor(room, d.system, d.kind),
     validFrom: Date.now(),
@@ -1818,6 +1824,7 @@ function start(d) {
           role: old.role,
           id: random(16),
           prior: old.id,
+          reportLimit: SiriCapabilities.settings(room, adapter).reports,
           closed: null,
           registered: false,
           registeredSystemId: null,
@@ -1984,6 +1991,7 @@ function sensorDetails(j) {
   show(
     s.name,
     `<strong class="mint" id="readingDetail" data-index="${j}">${esc(valueOf(s))} · ${esc(statusOf(s))}</strong>` +
+      CapabilityPanel.labelButton(s, j, x) +
       (!s.closed && s.adapter !== "replay"
         ? actions(
             btn(
@@ -3312,7 +3320,12 @@ async function act(action) {
         at: Date.now(),
         browser: navigator.userAgent,
         context: window.isSecureContext ? "Secure" : "Limited",
-        available: sources.map((s) => ({ name: s.name, api: !!s.available })),
+        available: sources.map((s) => ({
+          name: s.name, api: !!s.available,
+          active: active.has(s.name),
+          capabilities: SiriCapabilities.catalog(s.name),
+          settings: SiriCapabilities.settings(R, s.name),
+        })),
         lastError: R.lastError || null,
         measurements: R.sensors
           .filter((s) => s.adapter !== "replay" && s.retain === "Private history")
@@ -3344,6 +3357,15 @@ async function act(action) {
           btn("saveCapabilities", "Download report", "download"),
       );
     }
+    case "capPanel": return CapabilityPanel.open();
+    case "capPlacement": return CapabilityPanel.placement();
+    case "capInput": return CapabilityPanel.input(id);
+    case "packStorage": return CapabilityPanel.storage();
+    case "removePack": return CapabilityPanel.remove(id);
+    case "importCapability": return CapabilityPanel.files(id);
+    case "annotate": return CapabilityPanel.annotate(s, k);
+    case "revision": return CapabilityPanel.revise(id);
+    case "labelHistory": return CapabilityPanel.labels();
     case "sensors":
       return sensorMenu();
     case "analyze": return reviewAnalysis(id);
@@ -3554,6 +3576,7 @@ async function act(action) {
         ) +
           menu(
             item("owner", "shield-check", "Manage device access") +
+              item("capPanel", "layers", "Sensor capabilities", "Processing location, analysis and storage") +
               item("models", "bot", "Model availability") +
               item("jobs", "activity", "My jobs", "Signed status requests"),
           ) +
@@ -3738,6 +3761,11 @@ async function submit(f) {
     d = Object.fromEntries(new FormData(f)),
     s = R.sensors[d.idx];
   switch (id) {
+    case "eventLabel": return CapabilityPanel.saveLabel(f, d);
+    case "checkPlacement": return CapabilityPanel.checkPlacement(f, d);
+    case "capSettings": return CapabilityPanel.apply(d);
+    case "packBudget": return CapabilityPanel.budget(d);
+    case "importCapability": return CapabilityPanel.load(f, d);
     case "pack":
       assert(!(await packLimit()), "Check available memory and browser storage before importing");
       assert(await languageFiles([...$("modelPack").files]), "Offline cache not ready");
@@ -5134,6 +5162,7 @@ async function localReady() {
 }
 function stopInstall() {
   installing?.terminate();
+  installing?.release?.();
   installing = null;
 }
 async function finishSetup() {
@@ -5304,44 +5333,37 @@ async function installAI() {
         stage + " · " + (received / 1e6).toFixed(1) + " of " + (total / 1e6).toFixed(1) + " MB";
     }
   });
-  worker.postMessage("start");
+  try {
+    await SiriCapabilities.install("language", async () => {
+      assert(installing === worker, "Installation cancelled.");
+      return () => new Promise((resolve) => {
+        if (installing !== worker) return resolve();
+        worker.release = resolve;
+        worker.postMessage("start");
+      });
+    });
+    if (installing === worker) {
+      stopInstall();
+      setReady(await localReady());
+      return act("mode:Device");
+    }
+  } catch (e) {
+    return fail(e.message);
+  }
 }
 // Model files are imported by explicit selection. Only bytes matching the packaged manifest can execute.
 async function languageFiles(selection) {
   if (!navigator.serviceWorker?.controller || !window.caches) return false;
   const base = new URL("./live/assets/", location.href).href;
   if (!selection && !(await caches.has("siri-models-" + base))) return false;
-  const manifest = await (await fetch("./live/assets.json")).json();
-  const cache = await caches.open("siri-models-" + base);
-  const entries = Object.entries(manifest).filter(([, x]) => ["language", "runtime"].includes(x.group));
-  assert(entries.length > 0);
-  const pending = [];
-  for (const [name, m] of entries) {
-    const prior = await cache.match(base + name);
-    if (prior?.headers.get("X-Checksum") === m.sha256) continue;
-    if (!selection) return false;
-    const file = selection.find((f) => f.name === name.split("/").at(-1) && f.size === m.size);
-    assert(file, "Missing or wrong size · " + name);
-    const bytes = await file.arrayBuffer();
-    assert((await signer.digest(bytes)) === m.sha256, "Incorrect file digest · " + name);
-    pending.push([name, bytes, m.sha256]);
-  }
-  for (const [name, bytes, digest] of pending) {
-    const type = name.endsWith("js")
-      ? "text/javascript"
-      : name.endsWith("wasm")
-        ? "application/wasm"
-        : name.endsWith("json")
-          ? "application/json"
-          : "application/octet-stream";
-    await cache.put(
-      base + name,
-      new Response(bytes, { headers: { "X-Checksum": digest, "Content-Type": type } }),
-    );
-  }
-  return true;
+  if (selection) await SiriCapabilities.importFiles("language", selection);
+  const state = await SiriCapabilities.inventory();
+  return !state.groups.language.need;
 }
-function deviceAnswer(l, signal, benchmark = false, history=[], context="", temporary=false) {
+function deviceAnswer(...args) {
+  return SiriCapabilities.use("language", () => runDeviceAnswer(...args));
+}
+function runDeviceAnswer(l, signal, benchmark = false, history=[], context="", temporary=false) {
   return new Promise((resolve, reject) => {
     const worker = new Worker("./live/models.js", { type: "module" }),
       id = random(16);

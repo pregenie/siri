@@ -130,6 +130,28 @@ async function run(engine) {
     await send("What is the capital of Italy?");
     const second = await answer();
     assert.match(second, /Rome/i);
+    // The verified files live only in this disposable profile. Exercise the
+    // real limit, pinned default, busy lease and user-approved cleanup offline.
+    await click("view:monitor");
+    await click("packStorage");
+    await page.waitForSelector("#packBudget");
+    await page.fill("#packLimitMB", "0");
+    await page.click("#packBudget [type=submit]");
+    await page.locator("#error").filter({ hasText: /limit reached/ }).waitFor();
+    assert.equal(await page.evaluate(() => localReady()), true);
+    assert.match(await page.evaluate(async () =>
+      SiriCapabilities.use("language", async () => {
+        try {
+          await SiriCapabilities.configure(0, ["language"]);
+          return "unexpected eviction";
+        } catch (e) { return e.message; }
+      })), /busy/);
+    await page.check("#cache-language");
+    page.once("dialog", (d) => d.accept());
+    await page.click("#packBudget [type=submit]");
+    await page.waitForFunction(() => !deviceReady && document.querySelector("#packBudget"));
+    assert.equal(await page.evaluate(async () => (await SiriCapabilities.inventory()).used), 0);
+    assert(await page.evaluate(() => R.logs.some((l) => l.question.includes("Italy"))));
     assert.deepEqual(downloads, []);
     assert.deepEqual(errors, []);
     console.log(

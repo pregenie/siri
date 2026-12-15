@@ -71,6 +71,16 @@ class Note(Observation):
     reply_to: StrictInt | None = Field(default=None, gt=0, le=2**63 - 1)
 
 
+class EventLabel(Observation):
+    """A human report about one immutable observation. Never a verified outcome."""
+
+    kind: Literal["label"]
+    target: StrictInt = Field(gt=0, le=2**53 - 1)
+    replaces: StrictInt | None = Field(default=None, gt=0, le=2**53 - 1)
+    label: str = Field(min_length=1, max_length=160)
+    certainty: Literal["Observed", "Unsure", "Retracted"]
+
+
 class Event(Observation):
     kind: Literal["event"]
     name: Name
@@ -114,7 +124,7 @@ class MediaEvidence(Observation):
     recognition_requested: bool
 
 
-LiveInput = Annotated[Sensor | Event | Note, Field(discriminator="kind")]
+LiveInput = Annotated[Sensor | Event | Note | EventLabel, Field(discriminator="kind")]
 decode_observation = TypeAdapter(LiveInput)
 
 

@@ -643,6 +643,24 @@
               <h2>Activity</h2>
               <span id="cursor" class="small"></span>
             </div>
+            <p id="storageStatus" class="small" role="status"></p>
+            <details id="savedLabels">
+              <summary>Event labels <span id="labelCount"></span></summary>
+              <p class="small">Human reports stay in this room. They do not train a model or verify a cause.</p>
+              <div id="labelList"></div>
+            </details>
+            <form id="liveLabel" hidden>
+              <p class="small" id="labelTarget"></p>
+              <label>What happened?<input required maxlength="160" id="eventLabelText" /></label>
+              <div class="row">
+                <select id="labelCertainty" aria-label="How certain are you?">
+                  <option>Observed</option><option>Unsure</option><option>Retracted</option>
+                </select>
+                <button class="primary">Save label</button>
+                <button type="button" id="cancelLabel">Cancel</button>
+              </div>
+              <p id="labelError" role="alert"></p>
+            </form>
             <div id="timeline"></div>
           </section>
         </div>
@@ -682,6 +700,7 @@
         </section>
       </div>
     </main>
+    <script src="./capabilities.js"></script>
     <script src="./capture.js"></script>
     <script src="./sensors.js"></script>
     <script src="./device.js"></script>
@@ -724,7 +743,7 @@
       $("roomForm").onsubmit = (e) => {
         e.preventDefault();
         if (
-          ($("message").value || $("value").value || asking) &&
+          ($("message").value || $("value").value || $("eventLabelText").value || asking) &&
           !confirm("Leave this room and its unsent input?")
         )
           return;
@@ -895,6 +914,69 @@
         }
         root.replaceChildren(...cards);
       }
+      const labels = [];
+      let editing = null;
+      function beginLabel(cursor, description, reading) {
+        if (editing) {
+          $("eventLabelText").focus();
+          return;
+        }
+        const head = labels.findLast((r) => r.input.target === cursor);
+        if (standalone) deviceRoom.holdLabel(reading || head?.view.reading);
+        editing = { target: cursor, replaces: head?.cursor ?? null };
+        $("labelTarget").textContent = "Report #" + cursor + " · " + description;
+        $("eventLabelText").value = head?.input.label || "";
+        $("labelCertainty").options[2].disabled = !head;
+        $("labelCertainty").value = head?.input.certainty || "Observed";
+        $("labelError").textContent = "";
+        $("liveLabel").hidden = false;
+        $("eventLabelText").focus();
+      }
+      function closeLabel() {
+        if (standalone) deviceRoom.holdLabel(null);
+        editing = null;
+        $("liveLabel").hidden = true;
+        $("eventLabelText").value = "";
+      }
+      $("cancelLabel").onclick = closeLabel;
+      $("liveLabel").onsubmit = async (e) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        if (!editing || form.dataset.busy) return;
+        const label = $("eventLabelText").value.trim();
+        if (!label) return;
+        const data = payload("label", "operator", {
+          ...editing, label, certainty: $("labelCertainty").value,
+        });
+        form.dataset.busy = "1";
+        for (const input of form.elements) input.disabled = true;
+        try {
+          await post("/events", data);
+          closeLabel();
+        } catch (error) {
+          $("labelError").textContent = error.message;
+        } finally {
+          delete form.dataset.busy;
+          for (const input of form.elements) input.disabled = false;
+        }
+      };
+      function drawLabels() {
+        const seen = new Set();
+        $("labelCount").textContent = "· " + labels.length + " recent reports";
+        $("labelList").replaceChildren(...labels.slice().reverse().map((r) => {
+          const d = r.input, target = d.target;
+          const row = el("p", "#" + target + " · " + d.label + " · " + d.certainty + " ", "small");
+          if (seen.has(target)) row.append(" · Superseded");
+          else {
+            const button = el("button", "Review");
+            button.onclick = () => beginLabel(target, r.view.about_source + " · " +
+              new Date(r.view.target_at).toLocaleString() + " · " + r.view.target_summary);
+            row.append(button);
+            seen.add(target);
+          }
+          return row;
+        }));
+      }
       function drawActivity() {
         const root = $("timeline");
         $("cursor").textContent = cursor ? "Latest record #" + cursor : "";
@@ -917,6 +999,9 @@
           } else if (d.kind === "audio" || d.kind === "video") {
             label += " · " + (d.kind === "audio" ? "Audio" : "Video");
             detail = liveMedia.describe(r);
+          } else if (d.kind === "label") {
+            label = "Human report on #" + d.target + " · " + d.certainty;
+            detail = d.label + " · Unverified";
           } else if (d.kind === "event") {
             label += " · " + d.name;
             detail = JSON.stringify(d.fields);
@@ -930,6 +1015,11 @@
             label += " · Reply to #" + d.reply_to;
           }
           body.append(el("b", label), el("p", detail, "small"));
+          if (["sensor", "audio", "video"].includes(d.kind) && (d.quality || "ok") === "ok") {
+            const button = el("button", "Label event");
+            button.onclick = () => beginLabel(r.cursor, clock(r) + " · " + label + " · " + detail, r);
+            body.append(button);
+          }
           entry.firstChild.append(el("div", "#" + r.cursor));
           entries.push(entry);
         }
@@ -1022,6 +1112,11 @@
       function add(r) {
         if (r.cursor <= cursor) return;
         cursor = r.cursor;
+        if (r.input.kind === "label") {
+          labels.push(r);
+          if (!standalone && labels.length > 100) labels.shift();
+          drawLabels();
+        }
         if (["sensor", "audio", "video"].includes(r.input.kind)) {
           if (r.input.kind === "sensor") sensors.set(r.input.source, r);
           else liveMedia.observe(r);
@@ -1105,6 +1200,13 @@
         }
         modeChange();
         timeline.push(...state.timeline);
+        labels.push(...(state.labels || []));
+        drawLabels();
+        if (state.storage) {
+          const { used, limit, paused } = state.storage;
+          $("storageStatus").textContent = (paused ? "Writes paused · " : "") +
+            "Journal at load · " + SiriCapabilities.mb(used) + " of " + SiriCapabilities.mb(limit);
+        }
         conversation.push(...state.conversation);
         for (const r of state.sensors) sensors.set(r.input.source, r);
         cursor = state.cursor;

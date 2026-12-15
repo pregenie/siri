@@ -17,7 +17,7 @@ from starlette.requests import HTTPConnection
 from siri.live import WEB
 from siri.live.analysis import Record
 from siri.live.generation import StreamFn
-from siri.live.journal import PAGE, Journal, local_path
+from siri.live.journal import PAGE, Journal, StorageFull, local_path
 from siri.live.media import Features, MediaAnalyzer
 from siri.live.schema import LiveInput, MediaPacket, Name, Question, Receipt, decode_observation
 from siri.live.setup_media import capabilities
@@ -168,6 +168,8 @@ class LiveService:
                         item = decode_observation.validate_json(raw)
                         receipt, _ = await self.submit(room, item)
                         await ws.send_json({"type": "receipt", **receipt.model_dump()})
+                    except StorageFull as exc:
+                        await ws.send_json({"type": "error", "detail": str(exc)})
                     except ValueError:
                         await ws.send_json({"type": "error", "detail": "Invalid observation."})
                     reader = asyncio.create_task(ws.receive())
@@ -289,6 +291,10 @@ def install(
         return None
     service = LiveService(database_url, stream, label, simulated)
 
+    @app.exception_handler(StorageFull)
+    async def full(request: Request, exc: StorageFull) -> Response:
+        return JSONResponse({"detail": str(exc)}, status_code=507)
+
     @app.exception_handler(RequestValidationError)
     async def validation_failure(request: Request, exc: RequestValidationError) -> Response:
         if not request.url.path.startswith("/api/live/"):
@@ -302,6 +308,7 @@ def install(
         return HTMLResponse(
             _UI.read_text(encoding="utf-8")
             .replace('<script src="./device.js"></script>', "")
+            .replace('src="./capabilities.js"', 'src="/live/capabilities.js"')
             .replace('src="./capture.js"', 'src="/api/live/capture.js"')
             .replace('src="./sensors.js"', 'src="/api/live/sensors.js"')
             .replace('href="./assets.json"', 'href="/live/assets.json"')

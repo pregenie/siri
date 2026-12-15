@@ -4,13 +4,16 @@
 
 ## Standalone browser
 
+See [Sensor capabilities and human reports](../workspace/SENSOR_CAPABILITIES.md) for pack budgets, label retention and node storage limits.
+
 Open [Live observations](https://pregenie.github.io/siri/live/) in a secure browser. The hosted PWA processes its own inputs without a Python node, a relay, a login or a second device. No pairing is implied by the room name. A compatible client needs JavaScript, IndexedDB and permission for the requested source. Offline models additionally need service workers, Cache Storage, WebAssembly SIMD and enough memory.
 
 - Each user-selected device has a separate start and stop action. Stop all, page hide and navigation stop acquisition and release listeners. Already submitted samples can finish. A page reload never resumes acquisition automatically.
 - Device adapters publish finite scalar values with a source, unit, session and sequence. One source has one unit per room. Missing hardware, denied access and null channels supply no evidence. Unsupported inputs are listed. A browser exposing an API may still lack the corresponding hardware.
 - Browser analysis keeps at most 64 scalar heads, the latest microphone and camera results, 50 activity entries, 32 conversation entries and three transcripts per room. IndexedDB commits a derived observation and its effects atomically. Raw audio, frames and comparison grids are volatile. **Clear room** deletes this room’s saved browser records. Browser storage can be evicted. Use one active tab per room.
 - Exact answers are labeled **Evidence**. Optional AI responses stream locally and are labeled separately. Predictions refer to numeric readings. They never authorize commands. Estimates, text recognition, labels and model interpretation may be wrong.
-- The PWA downloads its application shell from the host. Explicitly requested model packs come from jsDelivr and Hugging Face. Only the fixed public asset requests are sent. Content hashes and lengths are checked before caching. Inputs and prompts stay in the browser. Avoid sensitive room names as they can appear in navigation URLs.
+- The PWA downloads its application shell from the host. Standalone Live imports model packs from selected local files. Content hashes and lengths are checked before caching. Inputs and prompts stay in the browser. Avoid sensitive room names as they can appear in navigation URLs.
+- The room also holds up to 500 human label records, including corrections. A selected derived reading can be held in memory while typing. The label keeps its source and numeric report or media summary beyond the activity window. It confers no instruction or training authority.
 
 The following HTTP and WebSocket contract applies to the Python node. Its durable journal supports producer retries, conflicts and cursor replay. The browser uses its own bounded store and has no public ingestion endpoint.
 
@@ -45,6 +48,12 @@ Send one object per request or socket frame. Each line below is a separate examp
 - The key is (room, kind, source, session, sequence). Retry the identical validated payload. The durable receipt is `{"status":"accepted","cursor":1}`. A duplicate returns `duplicate_idempotent` and the original cursor. A conflicting retry returns `quarantined_conflict`, is retained apart and cannot advance the stream. Late or retired observations are quarantined. Skip a sequence to signal a discontinuity. Never reuse a session.
 - Record cursors increase across rooms and need not be consecutive. A snapshot followed by `/stream?after=<cursor>` closes the subscribe race. Resume from the last **applied record**, never from a receipt. Socket types are `record` with `record`, `receipt` with status and cursor, and `error` with detail. Replayed records have the same cursor and effects as the original.
 - A record contains `cursor`, `received_at`, `input` and `view`. Views are derived and retain their evidence references. A sensor view may contain a follow-up question and next-reading forecast. Answers reference the exact question and evidence used. Treat model language as unverified interpretation.
+
+### Human labels and storage
+
+Send `kind="label"` through the normal events endpoint with the observation envelope, `target` (a sensor, audio or video cursor in the room), `label` (1–160 characters) and `certainty` (`Observed`, `Unsure` or `Retracted`). A correction or retraction requires `replaces` equal to the latest label cursor for that target. Each revision is a separate observation. Stale revisions fail. Reports stay outside the prompt, verified evidence and training pipelines. State returns the latest 100 label records in `labels`.
+
+Node state includes `storage` with `used`, `limit` and `reserve` in bytes and a `paused` flag. A full journal rejects new HTTP submissions with 507 and WebSocket submissions with an error. Streaming answers can be interrupted if persistence fails. History remains available.
 
 ### Audio and video
 

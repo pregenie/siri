@@ -344,6 +344,10 @@ class Commands:
             from siri.identity.local_status import status
 
             return status(db, p, args)
+        if op == "capability-plan":
+            from siri.identity.capability_plan import plan
+
+            return plan(db, p, args)
         if op in {"resources", "limits", "withdraw-device"}:
             from siri.identity.contributions import resources
 

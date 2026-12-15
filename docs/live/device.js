@@ -15,6 +15,11 @@ const deviceRoom = (() => {
     ocr,
     clearing = false;
   const stamp = () => new Date().toISOString();
+  let heldLabel = null;
+  function holdLabel(reading) {
+    // Keep the original derived report during editing even after timeline rollover.
+    heldLabel = reading ? structuredClone(reading) : null;
+  }
   function empty() {
     return { cursor: 0, timeline: [], conversation: [], sensors: [], media: [], transcripts: [] };
   }
@@ -45,6 +50,10 @@ const deviceRoom = (() => {
   }
 
   function infer(task, data, append) {
+    return SiriCapabilities.use(task, () => runModel(task, data, append));
+  }
+  function runModel(task, data, append) {
+    if (!ready[task]) throw Error("Model unavailable.");
     if (!workers.has(task)) workers.set(task, new Worker("./models.js", { type: "module" }));
     const worker = workers.get(task);
     return new Promise((resolve, reject) => {
@@ -183,7 +192,7 @@ const deviceRoom = (() => {
       view.recognition = "skipped";
       if (max - min >= 8) {
         const [text, scene] = await Promise.allSettled([
-          readText(bytes, width, height),
+          SiriCapabilities.use("vision", () => readText(bytes, width, height)),
           infer("vision", { pixels: new Uint8ClampedArray(bytes.buffer), width, height }),
         ]);
         view.visible_text = text.value || "";
@@ -319,10 +328,32 @@ const deviceRoom = (() => {
     const result = await transaction(room, (state) => {
       const kind = input.kind;
       const reading = ["sensor", "audio", "video"].includes(kind);
+      if (kind === "label") {
+        // Labels survive timeline rollover. Never silently evict a saved correction.
+        const labels = state.labels ??= [];
+        if (labels.length >= 500) throw Error("Label history full. Use a new room.");
+        const head = labels.findLast((r) => r.input.target === input.target);
+        if ((head?.cursor ?? null) !== input.replaces) throw Error("Label changed. Review it again.");
+        const target = state.timeline.find((r) => r.cursor === input.target) || head?.view.reading ||
+          (heldLabel?.cursor === input.target && state.cursor >= input.target ? heldLabel : null);
+        if (!target || !["sensor", "audio", "video"].includes(target.input.kind) ||
+            (target.input.quality || "ok") !== "ok")
+          throw Error("This report is no longer available. Choose a retained reading.");
+        if (!input.label.trim() || input.label.length > 160 ||
+            !["Observed", "Unsure", "Retracted"].includes(input.certainty) ||
+            (!head && input.certainty === "Retracted")) throw Error("Invalid human report.");
+        const summary = target.input.kind === "sensor" ? target.input.value + " " + target.input.unit
+          : target.view.summary;
+        view = { summary: "Human report · Unverified", about_source: target.input.source,
+          target_at: target.input.at || target.received_at, target_summary: summary,
+          reading: { cursor: target.cursor, received_at: target.received_at,
+            input: target.input, view: { summary: target.view.summary } } };
+      }
       if (reading) interpret(state, input, view, cells);
       const evidence = kind === "question" ? facts(state) : [];
       if (kind === "question") view.evidence = evidence.map((f) => f.id);
       const row = { input, view, cursor: ++state.cursor, received_at: stamp() };
+      if (kind === "label") state.labels.push(row);
       if (reading) {
         const key = kind === "sensor" ? "sensors" : "media";
         state[key] = state[key]
@@ -448,72 +479,38 @@ const deviceRoom = (() => {
       await new Promise((resolve) =>
         navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true }),
       );
-    const response = await fetch("./assets.json");
-    if (!response.ok) throw Error("Model list unavailable.");
-    const manifest = Object.entries(await response.json());
-    const cache = await caches.open("siri-models-" + assetBase);
-    async function missing(task) {
-      const list = [];
-      for (const [name, file] of manifest) {
-        if (file.group !== task && file.group !== "runtime") continue;
-        const response = await cache.match(assetBase + name);
-        if (response?.headers.get("X-Checksum") !== file.sha256) list.push([name, file]);
-      }
-      return list;
-    }
     async function update() {
-      for (const feature of features) {
-        const list = await missing(feature);
-        const size = list.reduce((total, [_, file]) => total + file.size, 0);
-        ready[feature] = !size;
-        const button = el("get-" + feature);
-        button.textContent = (size?"Import ":"")+labels[feature] + (size ? " · " + Math.ceil(size / 1e6) + " MB" : " · Ready");
+      const { groups } = await SiriCapabilities.inventory();
+      for (const task of features) {
+        const size = groups[task].need;
+        ready[task] = !size;
+        const button = el("get-" + task);
+        button.textContent = (size ? "Import " : "") + labels[task] +
+          (size ? " · " + Math.ceil(size / 1e6) + " MB" : " · Ready");
         button.disabled = !size;
+        if (size && workers.has(task)) {
+          workers.get(task).terminate();
+          workers.delete(task);
+        }
+        if (size && task === "vision" && ocr) {
+          ocr.then((worker) => worker.terminate()).catch(() => {});
+          ocr = null;
+        }
       }
-      liveMedia.configure(ready, true);
       el("model").textContent = ready.language
         ? "SmolLM2 135M · On device · Direct readings when matched"
         : "Direct evidence · Install AI answers for interpretation";
+      liveMedia.configure(ready, true);
     }
+    SiriCapabilities.changed(() => update().catch((e) => { progress.textContent = e.message; }));
     async function importPack(task, files) {
       for (const f of features) el("get-" + f).disabled = true;
+      progress.textContent = "Checking " + labels[task] + "…";
       try {
-        const list = await missing(task);
-        for (const [i, [name, file]] of list.entries()) {
-          const label = labels[task] + " · file " + (i + 1) + " of " + list.length;
-          progress.textContent = label;
-          const entry=files.find(f=>f.name===name.split("/").at(-1) && f.size===file.size);
-          if(!entry) throw Error("Select the file "+name+" with the expected size.");
-          const bytes=new Uint8Array(await entry.arrayBuffer());
-          const offset=bytes.length;
-          const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-          if (
-            offset !== file.size ||
-            Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("") !== file.sha256
-          )
-            throw Error("Integrity check failed for " + name + ".");
-          const type = name.endsWith("js")
-            ? "text/javascript"
-            : name.endsWith(".wasm")
-              ? "application/wasm"
-              : name.endsWith(".json")
-                ? "application/json"
-                : "application/octet-stream";
-          await cache.put(
-            assetBase + name,
-            new Response(bytes, {
-              headers: {
-                "Content-Type": type,
-                "Content-Length": String(file.size),
-                "X-Checksum": file.sha256,
-              },
-            }),
-          );
-        }
-        progress.textContent =
-          labels[task] + " installed. Restart the relevant input to enable recognition.";
+        await SiriCapabilities.importFiles(task, files);
+        progress.textContent = labels[task] + " installed. Restart the relevant input to enable recognition.";
       } catch (e) {
-        progress.textContent = e.message + " Completed files are saved.";
+        progress.textContent = e.message;
       } finally {
         await update();
       }
@@ -544,7 +541,7 @@ const deviceRoom = (() => {
         el("notice").textContent = "Wait for the answer before clearing.";
         return;
       }
-      if (el("message").value || el("value").value) {
+      if (el("message").value || el("value").value || el("eventLabelText").value) {
         el("notice").textContent = "Save your draft before clearing the room.";
         return;
       }
@@ -581,5 +578,5 @@ const deviceRoom = (() => {
       recognizers: ready,
     };
   }
-  return { start, submit };
+  return { start, submit, holdLabel };
 })();

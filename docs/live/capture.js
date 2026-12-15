@@ -127,6 +127,7 @@ const liveMedia = (() => {
   function stop(device, reason = "Stopped") {
     if (!active(device)) return;
     devices.delete(device.kind);
+    device.releasePack?.();
     clearTimeout(device.timer);
     device.stream?.getTracks().forEach((track) => track.stop());
     if (device.kind === "audio") {
@@ -311,6 +312,13 @@ const liveMedia = (() => {
     updateControls(kind);
     status(device, "Waiting for device access…");
     try {
+      if (device.recognize && typeof deviceRoom !== "undefined") {
+        // Protect the pack between recognition windows as well as during inference.
+        SiriCapabilities.use(options[kind], () => new Promise((resolve) => {
+          if (!active(device)) return resolve();
+          device.releasePack = resolve;
+        })).catch((error) => fail(device, error));
+      }
       if (!navigator.mediaDevices?.getUserMedia)
         throw Error("Open this page on localhost in a browser that supports device capture.");
       if (kind === "audio") {
@@ -371,6 +379,7 @@ const liveMedia = (() => {
         if (!devices.has(kind)) get(kind + "Status").textContent = "Ready";
       } else {
         delete option.dataset.available;
+        option.checked = false;
         get(kind + "Status").textContent =
           kind === "audio"
             ? "Sound levels only · Whisper unavailable"

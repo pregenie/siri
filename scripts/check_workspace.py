@@ -130,7 +130,15 @@ if __name__ == "__main__":
     parser.add_argument("--mode", choices=["node", "offline", "both"], default="both")
     parser.add_argument(
         "--script",
-        choices=["browser", "lifecycle", "pairing", "ai", "guide", "local"],
+        choices=[
+            "browser",
+            "lifecycle",
+            "pairing",
+            "ai",
+            "guide",
+            "local",
+            "capabilities",
+        ],
         default="browser",
     )
     options = parser.parse_args()

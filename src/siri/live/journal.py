@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import sqlite3
 import threading
 from datetime import datetime
@@ -12,12 +14,25 @@ from sqlalchemy.engine import make_url
 
 from siri.live.analysis import Record, describe, fresh, timestamp
 from siri.live.media import MAX_SOURCES, MEDIA_FRESH_SECONDS, Comparisons, Features
-from siri.live.schema import LiveInput, MediaEvidence, Note, Question, Receipt, Sensor
+from siri.live.schema import EventLabel, LiveInput, MediaEvidence, Note, Question, Receipt, Sensor
 from siri.observations.streams import canonical_digest
 from siri.provenance import utc_now
 
 PAGE = 64
 MAX_SENSORS = 24
+MIB = 1024 * 1024
+
+
+class StorageFull(Exception):
+    """Pause the producer without deleting journal history."""
+
+
+def _limit(name: str, default: int) -> int:
+    value = int(os.environ.get(name, str(default)))
+    if not 1 <= value <= 1_000_000:
+        raise ValueError(f"{name} must be between 1 and 1000000 MiB")
+    return value * MIB
+
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS records (
@@ -29,6 +44,8 @@ CREATE TABLE IF NOT EXISTS records (
 );
 CREATE INDEX IF NOT EXISTS timeline ON records(room,cursor);
 CREATE INDEX IF NOT EXISTS by_kind ON records(room,kind,cursor);
+CREATE INDEX IF NOT EXISTS label_target ON records(room,json_extract(body,'$.input.target'),cursor)
+  WHERE kind='label';
 CREATE INDEX IF NOT EXISTS conversation ON records(room,cursor)
   WHERE kind IN ('question','answer','text') OR json_extract(body,'$.view.follow_up') IS NOT NULL;
 CREATE TABLE IF NOT EXISTS heads (
@@ -66,11 +83,38 @@ class Journal:
     def __init__(self, path: Path | None) -> None:
         self.lock = threading.RLock()
         self.comparisons = Comparisons()
+        self.path = path
+        self.limit = _limit("SIRI_LIVE_MAX_MIB", 512)
+        self.reserve = _limit("SIRI_LIVE_RESERVE_MIB", 256)
         if path is not None:
             path.touch(mode=0o600, exist_ok=True)
         self.db = sqlite3.connect(path or ":memory:", check_same_thread=False)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(_SCHEMA)
+        self.page_size = int(self.db.execute("PRAGMA page_size").fetchone()[0])
+        self.db.execute(f"PRAGMA max_page_count={self.limit // self.page_size}")
+        self.db.execute("PRAGMA wal_autocheckpoint=256")
+        self.db.execute("PRAGMA journal_size_limit=1048576")
+
+    def storage(self) -> dict[str, int | bool]:
+        with self.lock:
+            size = int(self.db.execute("PRAGMA page_count").fetchone()[0]) * self.page_size
+            low = False
+            if self.path:
+                wal = Path(str(self.path) + "-wal")
+                low = shutil.disk_usage(self.path.parent).free <= self.reserve
+                # A long-running reader can prevent checkpointing the write-ahead log.
+                low |= wal.exists() and wal.stat().st_size >= 16 * MIB
+            return {
+                "used": size,
+                "limit": self.limit,
+                "reserve": self.reserve,
+                "paused": low or size >= self.limit,
+            }
+
+    def _check_storage(self) -> None:
+        if self.storage()["paused"]:
+            raise StorageFull("Live storage limit reached. Pause capture and archive the journal.")
 
     def close(self) -> None:
         with self.lock:
@@ -154,6 +198,15 @@ class Journal:
                 "transcripts": self._transcripts(room)[::-1],
                 "timeline": recent[::-1],
                 "conversation": conversation[::-1],
+                "storage": self.storage(),
+                "labels": [
+                    _record(row)
+                    for row in self.db.execute(
+                        "SELECT cursor,body FROM records WHERE room=? AND kind='label' "
+                        "ORDER BY cursor DESC LIMIT 100",
+                        (room,),
+                    )
+                ][::-1],
             }
 
     def _context(self, room: str, now: datetime) -> list[Record]:
@@ -199,6 +252,16 @@ class Journal:
     def accept(
         self, room: str, incoming: LiveInput | Question | Features
     ) -> tuple[Receipt, list[Record]]:
+        try:
+            return self._accept(room, incoming)
+        except sqlite3.OperationalError as exc:
+            if getattr(exc, "sqlite_errorcode", None) != sqlite3.SQLITE_FULL:
+                raise
+            raise StorageFull("Live storage full. The report was not saved.") from exc
+
+    def _accept(
+        self, room: str, incoming: LiveInput | Question | Features
+    ) -> tuple[Receipt, list[Record]]:
         features = incoming if isinstance(incoming, Features) else None
         item = incoming.evidence if isinstance(incoming, Features) else incoming
         with self.lock, self.db:
@@ -214,6 +277,7 @@ class Journal:
             ).fetchone()
 
             def quarantine(cursor: int, *, late: bool = False) -> Receipt:
+                self._check_storage()
                 receipt = Receipt(
                     status="quarantined_late" if late else "quarantined_conflict", cursor=cursor
                 )
@@ -227,6 +291,7 @@ class Journal:
                 if found[1] == digest:
                     return Receipt(status="duplicate_idempotent", cursor=found[0]), []
                 return quarantine(found[0]), []
+            self._check_storage()
             if not isinstance(item, Question) and item.at and item.at > now:
                 raise ValueError("Event time is in the future.")
             latest = self.db.execute(
@@ -283,6 +348,38 @@ class Journal:
                 view = describe(item, now, previous, self._recent(room, 32))
                 if view["usable"]:
                     view["issued_at"] = utc_now().isoformat()
+            elif isinstance(item, EventLabel):
+                reading = self.db.execute(
+                    "SELECT body,digest FROM records WHERE room=? AND cursor=? "
+                    "AND kind IN ('sensor','audio','video')",
+                    (room, item.target),
+                ).fetchone()
+                if not reading:
+                    raise ValueError("Select a reading from this room.")
+                target_record = json.loads(reading[0])
+                original = target_record["input"]
+                if original.get("quality", "ok") != "ok":
+                    raise ValueError("Select a usable reading.")
+                head = self.db.execute(
+                    "SELECT cursor FROM records WHERE room=? AND kind='label' "
+                    "AND json_extract(body,'$.input.target')=? ORDER BY cursor DESC LIMIT 1",
+                    (room, item.target),
+                ).fetchone()
+                if item.replaces != (head[0] if head else None):
+                    raise ValueError("This label changed. Review the latest report first.")
+                if not head and item.certainty == "Retracted":
+                    raise ValueError("There is no label to retract.")
+                view = {
+                    "summary": "Human report · Unverified",
+                    "about_source": original["source"],
+                    "target_at": original.get("at") or target_record["received_at"],
+                    "target_digest": reading[1],
+                    "target_summary": (
+                        f"{original['value']} {original['unit']}"
+                        if original["kind"] == "sensor"
+                        else target_record["view"].get("summary", "")[:240]
+                    ),
+                }
             elif isinstance(item, Note) and item.reply_to:
                 target = self.db.execute(
                     "SELECT body FROM records WHERE room=? AND cursor=? "
@@ -320,6 +417,7 @@ class Journal:
         simulated: bool,
     ) -> int:
         with self.lock, self.db:
+            self._check_storage()
             row = self.db.execute(
                 "SELECT body FROM records WHERE room=? AND kind='question' AND cursor=?",
                 (room, cursor),

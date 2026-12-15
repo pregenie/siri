@@ -2403,3 +2403,8 @@ code,
   .watch #readings > .grid2 { order: -1; margin-top: 0; }
   .watch .condition { gap: 8px; }
 }
+
+.eventRow > .item { min-width: 0; flex: 1; }
+.eventRow > .action { flex-shrink: 0; }
+#packBudget .box, #eventLabel .infoStrip { overflow-wrap: anywhere; }
+#eventLabel details, #importCapability input { min-width: 0; max-width: 100%; }
