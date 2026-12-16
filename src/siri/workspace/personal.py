@@ -96,9 +96,14 @@ def _current(db: Session, p: Principal, d: Data, now: int) -> bool:
 
 
 def withdraw(db: Session, p: Principal) -> None:
-    """Invalidate offers and undelivered work on lock, including requests in flight."""
+    """Stop offering and cancel unfinished work. A sealed result belongs to its requester."""
     for item in items(db, OFFER, p.owner) + items(db, JOB, p.owner):
-        if p.device in (item.data["device"], item.data.get("sender")):
+        data = item.data
+        # A one-shot worker signs out immediately after depositing its answer. Keep
+        # that reply until collection or expiry. Retrieval rechecks both grants.
+        if data.get("sender") == p.device or (
+            data["device"] == p.device and not data.get("result")
+        ):
             db.delete(item)
     db.flush()
 

@@ -124,9 +124,19 @@ def test_household(tmp_path: Path) -> None:
     caller.call("personal-cancel", id=token)
     with pytest.raises(Denied):
         server.call("personal-finish", packet=reply)
+    # The CLI's --once worker exits before the sender's next poll.
+    done, opening_key = submit(caller, server)
+    assert server.poll()
     token, _ = submit(caller, server)
     server.stop()
     assert caller.call("personal-check", id=token)["state"] == "unavailable"
+    finished = caller.call("personal-check", id=done)
+    assert finished["state"] == "complete"
+    sealed = verify(finished["packet"], server.device, "siri.personal.result.v1")
+    assert decrypt(opening_key, sealed)["value"]["on"] == "Server"
+    assert other.call("personal-check", id=done)["state"] == "unavailable"
+    caller.call("personal-cancel", id=done)
+    assert caller.call("personal-check", id=done)["state"] == "unavailable"
     grants = dict(root["chain"][-1]["body"]["devices"])
     del grants[desk.device]
     changed = vault.advance(root, grants, revoke=[desk.device])
