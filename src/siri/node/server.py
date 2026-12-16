@@ -1842,6 +1842,7 @@ def workspace_assets(app: FastAPI) -> None:
             "attachments.js",
             "reasoning.js",
             "followup.js",
+            "personal.js",
             "workspace.js",
             "guide.js",
             "analysis.js",

@@ -32,6 +32,7 @@ SCOPES = set(
         "inputs.send",
         "messages.exchange",
         "resources.offer",
+        "personal.compute",
         "research.read",
     ]
 )

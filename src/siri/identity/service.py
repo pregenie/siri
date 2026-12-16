@@ -92,7 +92,7 @@ def monitor_device(
     db: Session, public: str, now: int, op: str, previous: WorkspaceItem | None, proof: Data
 ) -> None:
     """Only count authenticated requests. Allow safe withdrawal and locking."""
-    if op in {"lock", "withdraw-device"}:
+    if op in {"lock", "withdraw-device", "personal-stop"}:
         return
     risk = db.get(DeviceRisk, public)
     if risk is None:
@@ -151,7 +151,7 @@ class Commands:
                 )
             self.ledger = str(setting.data["ledger"])
 
-    def execute(self, request: Data, *, via_node: bool = False) -> Data:
+    def execute(self, request: Data, *, via_node: bool = False, private_only: bool = False) -> Data:
         fields(request, "chain", "proof")
         chain = request["chain"]
         state = authority(chain)
@@ -191,6 +191,13 @@ class Commands:
         )
         with self.factory.begin() as db:
             serialize(db)
+            if private_only and op == "unlock":
+                from siri.node.network import verify as verify_connection
+
+                try:
+                    verify_connection(db, "workspace", self.ledger, device)
+                except PermissionError as exc:
+                    raise Denied("Device verification is required for this node.") from exc
             head = row(db, "head", owner)
             # A restored kit can only extend the exact, previously observed ledger history.
             # Never adopt an older branch or freeze a current account on a stale recovery.
@@ -268,7 +275,9 @@ class Commands:
                     "unauthenticated",
                 )
                 assert active
-                if (via_node or op == "investigate" or op.startswith("message-")) and op != "lock":
+                if (
+                    via_node or op == "investigate" or op.startswith(("message-", "personal-"))
+                ) and op not in {"lock", "personal-stop"}:
                     from siri.node.network import verify as verify_connection
 
                     try:
@@ -285,6 +294,9 @@ class Commands:
                     return dict(prev.data["result"])
                 if op == "lock":
                     fields(args)
+                    from siri.workspace.personal import withdraw
+
+                    withdraw(db, p)
                     db.delete(active)
                     result = {"locked": True}
                 else:
@@ -312,7 +324,11 @@ class Commands:
 
     def dispatch(self, db: Session, p: Principal, op: str, args: Data) -> Data:
         from siri.exchange.workspace import OPS, trade
+        from siri.workspace.personal import OPS as PRIVATE_OPS
+        from siri.workspace.personal import route as route_private
 
+        if op in PRIVATE_OPS:
+            return route_private(db, p, op, args)
         if op in {"message-connect", "message-block", "message-send", "message-poll"}:
             from siri.identity.messages import dispatch
 
@@ -432,12 +448,24 @@ class Commands:
         raise Denied("Unsupported operation", "invalid")
 
 
-def install(app: FastAPI, commands: Commands) -> None:
+def install(app: FastAPI, commands: Commands, *, private_origin: str = "") -> None:
     from siri.live.api import local_only
+    from siri.workspace import personal
+
+    def permitted(request: Request) -> bool:
+        if not private_origin:
+            return local_only(request)
+        h = request.headers
+        return (
+            request.url.scheme == "https"
+            and private_origin == "https://" + h.get("host", "")
+            and h.get("origin", private_origin) == private_origin
+            and h.get("sec-fetch-site", "same-origin") in {"same-origin", "none"}
+        )
 
     @app.get("/api/v2/status")
     async def status(request: Request) -> JSONResponse:
-        if not local_only(request):
+        if not permitted(request):
             return JSONResponse({"error": "unauthorized"}, 403)
         return JSONResponse(
             {"ledger": commands.ledger, "checkout": commands.checkout},
@@ -457,7 +485,7 @@ def install(app: FastAPI, commands: Commands) -> None:
 
         h = request.headers
         if (
-            not local_only(request)
+            not permitted(request)
             or h.get("x-siri-workspace") != "1"
             or h.get("content-type") != "application/json"
         ):
@@ -472,7 +500,14 @@ def install(app: FastAPI, commands: Commands) -> None:
             return JSONResponse({"error": "invalid"}, 413)
         try:
             parsed = strict(await request.body())
-            result = await run_in_threadpool(commands.execute, parsed, via_node=True)
+            if private_origin:
+                require(
+                    parsed["proof"]["body"]["op"] in personal.OPS | {"unlock", "lock", "me"},
+                    "Only personal device operations are enabled on this origin.",
+                )
+            result = await run_in_threadpool(
+                commands.execute, parsed, via_node=True, private_only=bool(private_origin)
+            )
             return JSONResponse(result, headers={"Cache-Control": "no-store"})
         except Denied as e:
             return JSONResponse(

@@ -93,3 +93,10 @@ assert.equal(
   "2,1,0",
 );
 console.log("Arithmetic, provenance, conflict, review and ranking checks passed", score);
+
+const foods = i.compare([
+  {kind:"food",url:"https://fdc.nal.usda.gov/food-details/1",text:"Protein 6 G"},
+  {kind:"food",url:"https://fdc.nal.usda.gov/food-details/2",text:"Protein 12 G"},
+]).join("\n");
+assert.match(foods,/different records/);
+assert.doesNotMatch(foods,/disagree/);

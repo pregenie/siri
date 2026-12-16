@@ -124,6 +124,8 @@ from siri.specialization.dataset_builder import LeakageError, build_sft_dataset
 from siri.specialization.protocols import load_protocol
 from siri.specialization.trainer import load_training_config, run_training
 from siri.storage.repository import SiriRepository
+from siri.workspace.coordinator import serve_personal
+from siri.workspace.worker import run_worker
 
 app = typer.Typer(
     name="siri",
@@ -183,6 +185,8 @@ app.add_typer(exchange_app, name="exchange")
 app.add_typer(crypto_app, name="crypto")
 app.add_typer(participation_app, name="participation")
 app.add_typer(node_app, name="node")
+app.command("personal-node")(serve_personal)
+app.command("personal-worker")(run_worker)
 app.add_typer(relay_app, name="relay")
 
 console = Console()

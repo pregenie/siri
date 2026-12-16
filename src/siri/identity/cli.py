@@ -131,10 +131,15 @@ def run(
         require(kit != secret, "Use a separate kit passphrase")
         vault.write(out, vault.backup(profile, kit))
         return {"owner": state["owner"], "backup": "encrypted"}
-    if op == "invite":
+    if op in {"invite", "invite-private"}:
         require(profile.get("root") and out, "Owner and --out required")
         assert out
-        vault.write(out, pairing.invite(profile, state["devices"][device]["audience"]))
+        vault.write(
+            out,
+            pairing.invite(
+                profile, state["devices"][device]["audience"], personal=op == "invite-private"
+            ),
+        )
         return {"invitation": "created", "expires_in": 300}
     commands = Commands(get_settings().resolved_database_url())
     ledger = commands.ledger
@@ -170,7 +175,14 @@ def run(
                 from siri.identity.records import READ
 
                 scopes = list(READ)
-                for scope in ("inputs.send", "market.list", "market.order", "resources.offer"):
+                for scope in (
+                    "inputs.send",
+                    "market.list",
+                    "market.order",
+                    "resources.offer",
+                    "research.read",
+                    "personal.compute",
+                ):
                     if typer.confirm("Grant " + scope + "?", default=False):
                         scopes.append(scope)
                 devices[device] = vault.grant(profile["label"], scopes, ledger)
@@ -335,7 +347,10 @@ def install(app: typer.Typer) -> None:
     groups = {
         "identity": "create show unlock lock backup verify restore "
         "authorize reconcile rotate link audit optional-link optional-check optional-unlink",
-        "device": "list invite respond approve finish revoke jobs resources limits withdraw-device",
+        "device": (
+            "list invite invite-private respond approve finish revoke jobs resources "
+            "limits withdraw-device"
+        ),
         "credits": "statement",
         "market": "draft publish withdraw orders offer counter accept "
         "decline review confirm receipt delivery sync origin-init feed-export",

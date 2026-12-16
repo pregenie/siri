@@ -366,6 +366,7 @@ const FollowUp = (() => {
           box(
             line("Source " + (i + 1), s.title) +
               msg(s.url) +
+              (s.kind === "wiby" ? '<p>Search by <a href="https://wiby.me/" target="_blank" rel="noreferrer noopener">wiby.me</a></p>' : "") +
               line("Published", s.published || "Unknown") +
               line("Retrieved", s.retrieved) +
               (s.original ? line("Original", s.original) : "") +
@@ -377,7 +378,7 @@ const FollowUp = (() => {
   }
   function research(inPlan) {
     if (!inPlan) context = null;
-    const eligible = !!session && allowed("inputs.send") && allowed("research.read");
+    const eligible = node && !!session && allowed("inputs.send") && allowed("research.read");
     formPage(
       "Research a question",
       "search",
@@ -390,10 +391,14 @@ const FollowUp = (() => {
             )
           : "") +
         select("Source", "kind", [
+          "Web · Wiby",
           "Web · DuckDuckGo",
           "Website · HTTPS address",
           "Studies · Europe PMC",
           "Food · USDA FoodData Central",
+          "Journals · Crossref",
+          "Encyclopedia · Wikipedia",
+          "Web · Brave Search",
         ]) +
         field("Public search terms or HTTPS URL", "query", "", "text", 'required maxlength="1800"') +
         check("I authorize sending this query to the selected service", "consent"),
@@ -993,10 +998,10 @@ const FollowUp = (() => {
       at = Date.now();
     if (f.id === "follow-search") {
       assert(
-        d.consent && session && allowed("research.read") && allowed("inputs.send"),
+        node && d.consent && session && allowed("research.read") && allowed("inputs.send"),
         "Authorize the query with an unlocked verified node and both permissions.",
       );
-      const kind = ["web", "url", "papers", "food"][f.elements.kind.selectedIndex];
+      const kind = ["wiby", "web", "url", "papers", "food", "crossref","wiki","brave"][f.elements.kind.selectedIndex];
       const reply = await call("investigate", { kind, query: d.query });
       if (room !== R || !f.isConnected) return;
       const rows = reply.results.map((r) => ({ ...r, retrieved: reply.retrieved, kind, query: d.query }));
@@ -1013,6 +1018,7 @@ const FollowUp = (() => {
             "Source " + (n + 1),
             s.title,
             s.url,
+            ...(s.kind === "wiby" ? ["Search by [wiby.me](https://wiby.me/)"] : []),
             s.original,
             "Published · " + (s.published || "unknown"),
             "Retrieved · " + s.retrieved,

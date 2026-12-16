@@ -370,9 +370,11 @@ function computerRequest(model, question) {
   return { model: R.mode === "Auto" ? "auto" : model.model, question };
 }
 function localScope() {
+  if (Personal.enabled() && R.mode === "Auto") return "My private devices";
   return computerModel() ? "This computer" : R.scope;
 }
 function modelLabel() {
+  if (R.mode === "Auto" && Personal.enabled()) return "My devices";
   if (R.mode === "Node") return "Node";
   if (R.mode === "Evidence")
     return '<span class="modeFull">Evidence</span><span class="modeShort">Data</span>';
@@ -445,7 +447,8 @@ function show(t, content, ic = "layers", wide = false) {
 }
 
 const { random, assert, now } = signer,
-  node = onThisDevice && !!document.body.dataset.node;
+  node = onThisDevice && !!document.body.dataset.node,
+  personalNode = node || (location.protocol==="https:" && document.body.dataset.personal==="1");
 let profile = null,
   keys = null,
   session = "",
@@ -649,6 +652,7 @@ async function enter(account = null, unlockKeys = null, data = null, version = 0
   ownerKey = account ? await signer.pub(account.device) : "";
   activeKey = account ? "secure" : "guest";
   revision = version;
+  Personal.clear();
   FollowUp.clear();
   rooms = data?.rooms?.length ? data.rooms : [seedRoom()];
   R = rooms.find((x) => x.id === data?.current) || rooms[0];
@@ -675,10 +679,11 @@ async function enter(account = null, unlockKeys = null, data = null, version = 0
   resetLock();
 }
 async function connect(recovery = false) {
+  Personal.clear();
   session = "";
   me = null;
   if (state()?.pending && !recovery) return;
-  if (!node || !profile || grant().audience !== ledger) return;
+  if (!personalNode || !profile || grant().audience !== ledger) return;
   const who = profile;
   try {
     const result = await signer.command(who, ledger, "", "unlock", {});
@@ -709,6 +714,7 @@ async function call(op, args = {}) {
   return res;
 }
 async function lock() {
+  Personal.clear();
   if (!profile) return;
   stopAll();
   cancelTask();
@@ -788,7 +794,7 @@ function identityPanel() {
             info("Membership", !me ? "Unavailable" : me.linked ? "Proven" : "Unlinked"),
         ),
     ) +
-      (session && !me ? note("Network locked. Your operator needs the ledger and device public key for independent verification. Local tools remain available.") +
+      ((session || (personalNode && ledger !== "offline")) && !me ? note("Network locked. Your operator needs the ledger and device public key for independent verification. Local tools remain available.") +
         rawDetails({ledger, device:ownerKey}) + btn("trustCheck","Check verification","shield-check") : "") +
       (state().pending
         ? note(
@@ -943,7 +949,7 @@ function identityAction(op, id) {
         revoke: note("Revoke " + esc(id) + " at the next authority update."),
         invite: note(
           "Valid for 5 minutes. Grants this device job status and profile access for one day.",
-        ),
+        ) + check("Also allow this device to send and receive my private tasks", "personal"),
         approve:
           inputFile() +
           field(
@@ -984,6 +990,7 @@ function identityAction(op, id) {
               grant().scopes.includes("inputs.send"),
             ) +
             check("Exchange private messages with approved contacts", "messaging", grant().scopes.includes("messages.exchange")) +
+            check("Use my own devices for private tasks", "personal", grant().scopes.includes("personal.compute")) +
             check("View research decisions on this node","research",grant().scopes.includes("research.read"))+
             check("List products and services", "list", grant().scopes.includes("market.list")) +
             check("Make offers and agree to terms", "order", grant().scopes.includes("market.order")) +
@@ -1059,6 +1066,7 @@ function identityAction(op, id) {
     case "lock":
       return lock();
     case "trustCheck":
+      if (!session && personalNode) return connect().then(() => {render();return act("owner");});
       return call("me").then(result=>{me=result;render();return act("owner");});
     case "audit":
       return call("audit").then((a) =>
@@ -1167,9 +1175,10 @@ async function identityForm(id, d, file) {
     await reauth(d.secret);
     assert(!state().pending);
     const scopes = grant().scopes.filter(
-      (x) => !["inputs.send", "messages.exchange", "research.read", "market.list", "market.order", "resources.offer"].includes(x),
+      (x) => !["inputs.send", "messages.exchange", "research.read", "market.list", "market.order", "resources.offer", "personal.compute"].includes(x),
     );
     if (d.offer) scopes.push("resources.offer");
+    if (d.personal) scopes.push("personal.compute");
     if (d.send) scopes.push("inputs.send");
     if (d.messaging) scopes.push("messages.exchange");
     if (d.research) scopes.push("research.read");
@@ -1217,7 +1226,7 @@ async function identityForm(id, d, file) {
           ledger: grant().audience,
           expires: now() + 300,
           challenge: random(),
-          scopes: ["jobs.read", "profile.read"],
+          scopes: ["jobs.read", "profile.read", ...(d.personal?["personal.compute"]:[])],
         }),
       );
       return identityPanel();
@@ -1243,7 +1252,7 @@ async function identityForm(id, d, file) {
       devices[response.public] = signer.grant(
         "Paired device",
         inv.ledger,
-        ["jobs.read", "profile.read"],
+        ["jobs.read", "profile.read", ...(inv.scopes.includes("personal.compute")?["personal.compute"]:[])],
         1,
       );
     } else assert(op === "rotate");
@@ -2834,7 +2843,7 @@ async function ask(prompt) {
   }
   if (!prompt && !R.pending.length) return;
   const room = R;
-  if (R.mode !== "Node" && R.mode !== "Evidence") {
+  if (R.mode !== "Node" && R.mode !== "Evidence" && !(Personal.enabled() && R.mode === "Auto")) {
     const currentDraft = R.draft;
     // The server validates the displayed model against live inventory and RAM on each answer.
     const ready = computerModel() ? deviceReady : await checkEngines();
@@ -2865,7 +2874,8 @@ async function ask(prompt) {
   const refs=snapshot(room, question);
   if (R.mode!=="Node") refs.push(...FollowUp.recall(question,refs));
   const engine=localEngine(question);
-  const useDevice=!!engine && !(R.mode==="Auto" && refs.some(r=>r.kind==="Example replay"));
+  const usePersonal=Personal.enabled() && R.mode==="Auto";
+  const useDevice=usePersonal || !!engine && !(R.mode==="Auto" && refs.some(r=>r.kind==="Example replay"));
   const history=SiriAnalysis.recent(room,refs);
   const context=useDevice ? SiriAnalysis.contextFor(refs) : "";
   if(R.mode==="Node" && (refs.length || room.pending.length))
@@ -2899,7 +2909,8 @@ async function ask(prompt) {
     currentTask=controller;
     render(true);
     try {
-      await generateLocal(engine,l,controller.signal,history,context);
+      if(usePersonal)await Personal.answer(l,controller.signal,history,context);
+      else await generateLocal(engine,l,controller.signal,history,context);
     } catch(e){
       if(!controller.signal.aborted)l.parts.push({kind:"Device",text:e.message});
     } finally {
@@ -3070,7 +3081,7 @@ function pump() {
 const dump = (v) =>
   '<pre class="dump">' + esc(typeof v === "string" ? v : JSON.stringify(v, null, 2)) + "</pre>";
 const get = async (path) => {
-  assert(node, "Open your installed node to continue");
+  assert(node || (personalNode && path === "v2/status"), "Open your installed node to continue");
   const r = await fetch("/api/" + path, { cache: "no-store", redirect: "error" });
   assert(r.ok, "Node unavailable");
   return r.json();
@@ -3206,6 +3217,7 @@ async function act(action) {
     case "cancel":
       cancelTask();
       return update();
+    case "personal": return Personal.act(id);
     case "media": return ChatMedia.act(id);
     case "follow": return FollowUp.act(id,k);
     case "plus":
@@ -3214,6 +3226,7 @@ async function act(action) {
         menu(
           item("attach", "paperclip", "Attach files", (desktop||node?"Documents, tables, images, video or audio":"Text, Markdown, CSV or JSON") + " · 8 files, 2 MiB each") +
             ((desktop||node)?item("media:photo","camera","Take photo")+item("media:video","activity","Live video and sound")+item("media:sound","mic","Live microphone"):"") +
+            (personalNode?item("personal:home","smartphone","My private devices","Use only computers and phones on my account"):"") +
             item("follow:research","book-open","Research a question","Choose a source and approve the query") +
             item("follow:all","layers","Follow-ups and learning","Review ongoing questions and saved findings") +
             item("sensors", "activity", "Add sensor") +
@@ -3604,7 +3617,7 @@ async function act(action) {
           info("Device", displayName()) +
             info("Background capture", "Off") +
             info("Contribution controls", access ? "Authorized" : "Off"),
-        ) +
+        ) + (personalNode?btn("personal:home","My private devices","smartphone"):"") +
           menu(
             item("owner", "shield-check", "Manage device access") +
               item("capPanel", "layers", "Sensor capabilities", "Processing location, analysis and storage") +
@@ -3790,6 +3803,7 @@ function search(text) {
 async function submit(f) {
   if (workspaceVoice.busy(f.id === "dm-send" ? "dmText" : "prompt"))
     return tell("Finish dictation and review your draft before sending.");
+  if (f.id.startsWith("personal-")) return Personal.submit(f);
   if (f.id.startsWith("follow-")) return FollowUp.submit(f);
   if (f.id.startsWith("dm-")) return privateMessages.submit(f);
   const id = f.id,
@@ -3975,7 +3989,7 @@ document.addEventListener("input", (e) => {
     schedule();
   }
   if (e.target.id === "marketQuery") $("results").innerHTML = marketItems(e.target.value);
-  if (e.target.id === "query") search(e.target.value);
+  if (e.target.id === "query" && $("matches")) search(e.target.value);
 });
 document.addEventListener("change", e=>{
   if(e.target.id==="systemChoice"){
@@ -4034,7 +4048,7 @@ async function boot() {
   const guest = await read("guest");
   await enter(null, null, guest?.value, guest?.revision);
   discovery.refresh();
-  if (node) {
+  if (personalNode) {
     try {
       ledger = (await get("v2/status")).ledger;
     } catch {

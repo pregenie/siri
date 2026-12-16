@@ -7,7 +7,7 @@ from siri.identity.records import Data, authority, fields, require, sha, sign, v
 from siri.identity.vault import advance, grant, key, seed
 
 
-def invite(profile: Data, ledger: str) -> Data:
+def invite(profile: Data, ledger: str, *, personal: bool = False) -> Data:
     state = authority(profile["chain"])
     require(not state["pending"], "Reconcile first")
     return sign(
@@ -19,7 +19,7 @@ def invite(profile: Data, ledger: str) -> Data:
             "ledger": ledger,
             "expires": int(time.time()) + 300,
             "challenge": secrets.token_hex(32),
-            "scopes": ["jobs.read", "profile.read"],
+            "scopes": ["jobs.read", "profile.read"] + (["personal.compute"] if personal else []),
         },
     )
 

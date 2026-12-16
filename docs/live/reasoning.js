@@ -177,6 +177,10 @@ const Inquiry = (() => {
                 ? " share a publisher. Verify independent origins."
                 : " have distinct hosts. Verify underlying samples and methods before assuming independence."),
         );
+        if ((source.kind === "food" || sources[j].kind === "food") && source.url !== sources[j].url) {
+          out.push(label + " describe different records. Match food, preparation and nutrient basis before comparing values.");
+          continue;
+        }
         for (const [key, v] of a.claims) {
           if (b.claims.has(key) && b.claims.get(key) !== v)
             out.push(

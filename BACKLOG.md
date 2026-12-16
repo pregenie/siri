@@ -2,7 +2,7 @@
 
 ## Local implementation review · December 16, 2026
 
-All 49 requirements have implementation work in this checkout. A check records that the specific local case in the [verification table](docs/workspace/IMPLEMENTATION_REVIEW_2026-12-16.md) passed. Five items remain unchecked pending live, authorized research. Camera and microphone checks used simulated devices. Arithmetic, source comparison and learning checks cover bounded cases. General truth determination, physical device acceptance and successor-model improvement require further evidence.
+All 49 requirements have a working implementation and a passing case in the [verification table](docs/workspace/IMPLEMENTATION_REVIEW_2026-12-16.md). A check means that case passed. The live research checks used public queries and disposable test identities. The camera, microphone and four device profiles ran in a test environment. Acceptance on the owner's physical devices, production service permissions and broader validation of learning remain open.
 
 Follow the [questions and devices walkthrough](docs/workspace/QUESTIONS_AND_DEVICES.md) to exercise the workflow.
 
@@ -67,10 +67,10 @@ Let users attach recordings directly and ask questions about what happened over 
 
 Use authorized network access to gather evidence for a question and show how the sources support or challenge the answer.
 
-- [ ] Search the internet for information relevant to the question.
-- [ ] Retrieve and analyze a website from a URL the user supplies.
-- [ ] Search scientific publications for relevant studies and findings.
-- [ ] Consult a nutritional database for food and nutrient data.
+- [x] Search the internet for information relevant to the question.
+- [x] Retrieve and analyze a website from a URL the user supplies.
+- [x] Search scientific publications for relevant studies and findings.
+- [x] Consult a nutritional database for food and nutrient data.
 - [x] Check when each external source was published and flag missing dates.
 - [x] Compare independent external sources and identify when several rely on the same original evidence.
 - [x] Identify conflicting findings and explain where the sources disagree and what remains uncertain.
@@ -90,7 +90,7 @@ When the user wants help carrying out a solution, keep the original question, ob
 
 ### Evaluate possible solutions
 
-- [ ] Research possible solutions using permitted sources and record the evidence for each.
+- [x] Research possible solutions using permitted sources and record the evidence for each.
 - [x] Develop alternatives and explain how each would work, what it requires and its trade-offs.
 - [x] Independently validate each option against separate evidence, reproducible calculations or a suitable test. Flag unverified claims.
 - [x] Rank options against the agreed requirements, explain the ranking and let the user select a solution.

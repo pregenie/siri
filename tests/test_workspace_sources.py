@@ -234,3 +234,49 @@ def test_local_node_keeps_files_local(tmp_path: Path) -> None:
         )
         for script in ["reasoning", "attachments", "followup"]:
             assert node.get(f"/live/{script}.js").status_code == 200
+
+
+def test_public_provider_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+
+    url = "https://example.org/proof"
+    data = b'<script type="application/ld+json">{"@graph":[{"datePublished":"2024-01"}]}</script>'
+    assert research.parse("url", url, data)[0]["published"] == "2024-01"
+    article = {
+        "DOI": "10.0001/example",
+        "title": ["A test"],
+        "published": {"date-parts": [[2023, 1, 9]]},
+    }
+    row = research.parse("crossref", url, json.dumps({"message": {"items": [article]}}).encode())[0]
+    assert row["published"] == "2023-01-09"
+    assert row["url"] == row["original"] == "https://doi.org/10.0001/example"
+    assert "Metadata only" in row["text"]
+    records = [
+        ("wiby", [{"URL": url, "Title": "Web", "Snippet": "<b>Report</b>"}]),
+        ("wiki", {"query": {"search": [{"pageid": 123, "title": "Page", "snippet": "Report"}]}}),
+        ("brave", {"web": {"results": [{"url": url, "title": "Result", "description": "Report"}]}}),
+    ]
+    for name, record in records:
+        row = research.parse(name, url, json.dumps(record).encode())[0]
+        assert row["text"] == "Report" and not row["published"]
+    food = {
+        "description": "OATS",
+        "fdcId": 101,
+        "brandName": "Sample",
+        "servingSize": 40,
+        "servingSizeUnit": "g",
+    }
+    row = research.parse("food", url, json.dumps({"foods": [food]}).encode())[0]
+    assert "Sample" in row["title"] and "Label portion 40 g" in row["text"]
+    calls = []
+
+    def unavailable(target: str, kind: str) -> bytes:
+        calls.append(kind)
+        r = httpx.Request("GET", target)
+        httpx.Response(503, request=r).raise_for_status()
+        raise AssertionError
+
+    monkeypatch.setattr(research, "_fetch", unavailable)
+    with pytest.raises(Denied, match="503"):
+        research.investigate("papers", "scheduling")
+    assert calls == ["papers"]

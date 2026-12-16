@@ -225,7 +225,7 @@ A shared job must survive a worker leaving. Save progress, release resources and
 
 ## Where the platform stands today
 
-*Evidence as of 16 december 2026*
+*Evidence as of 16 December 2026*
 
 The local workspace and research tools provide a starting point. The full journey from a member’s question to a verified outcome and a better successor model remains to be demonstrated.
 
@@ -233,13 +233,13 @@ The local workspace and research tools provide a starting point. The full journe
 
 **Local questions and files.** In a desktop trial, “What is nutrition?” returned a model interpretation with zero cited sources. A supplied CSV produced a reproducible protein total of 15 g with two supporting rows. Both rows and the subtotal came from one file. Chat does not yet perform live web research.
 
-**Memory and observation.** A saved chat survived reload. With memory enabled, up to four eligible exchanges can inform a related local answer. The workspace also has sensor controls, dictation and private messages on a verified node. Chat learning is off. Follow-up research and outcome checks still require a separate process.
+**Memory and observation.** A saved chat survived reload. With memory enabled, up to four eligible exchanges can inform a related local answer. The workspace also has sensor controls, dictation and private messages on a verified node. A member can now opt into reuse of a checked lesson, save refuted claims with their evidence and track reviews in the original question. Training requires a separate decision.
 
 **A useful negative result.** In the 14 December local training trial, a candidate corrected one error and lost two correct answers across 288 presentations of 48 records. The project retained the original model. These repeated presentations cannot establish performance across the community.
 
-### What the current backlog covers
+### What the 49 requirements cover
 
-| Requirement group | Items | Completion still needed |
+| Requirement group | Items | Intended behavior |
 | --- | --- | --- |
 | **Life of a question** | 1 | Connect the eleven steps across sessions. |
 | **Document inputs** | 5 | Read and cite the original files directly. |
@@ -249,7 +249,7 @@ The local workspace and research tools provide a starting point. The full journe
 | **Solutions and follow-up** | 13 | Carry an objective through action and review. |
 | **Learning and outcomes** | 7 | Verify corrections and measure improvement. |
 
-**49 open requirements.** Some have partial implementations. The count describes scope and gives no measure of percentage complete.
+**Implementation review.** All 49 original items have been exercised in defined cases. The [evidence table](docs/workspace/IMPLEMENTATION_REVIEW_2026-12-16.md) records each check and its limits. The [personal device guide](docs/workspace/QUESTIONS_AND_DEVICES.md) explains how to opt into work across devices under one owner.
 
 The count excludes the full set of creation tools, the community production system and independent field trials. All three belong in the delivery plan.
 

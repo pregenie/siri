@@ -20,13 +20,19 @@ from siri.node.network import service_access
 from siri.workspace.documents import html_text
 
 ENGINES = {
+    "wiby": "https://wiby.me/json/",
+    "wiki": "https://en.wikipedia.org/w/api.php",
+    "brave": "https://api.search.brave.com/res/v1/web/search",
     "web": "https://html.duckduckgo.com/html/",
+    "crossref": "https://api.crossref.org/works",
     "papers": "https://www.ebi.ac.uk/europepmc/webservices/rest/search",
     "food": "https://api.nal.usda.gov/fdc/v1/foods/search",
 }
 
 
-def _fetch(url: str, food: bool) -> bytes:
+def _fetch(url: str, kind: str) -> bytes:
+    if kind != "url" and not url.startswith(ENGINES[kind] + "?"):
+        raise Denied("Destination differs from selected provider.")
     parts = urlsplit(url)
     host = parts.hostname or ""
     if (
@@ -54,7 +60,12 @@ def _fetch(url: str, food: bool) -> bytes:
     if target.host != host:
         raise Denied("Ambiguous host.")
     headers = {"Host": host, "Accept-Encoding": "identity", "User-Agent": "SIRI-research/1"}
-    if food:
+    if kind == "brave":
+        token = os.environ.get("SIRI_BRAVE_KEY")
+        if not token:
+            raise Denied("Brave Search needs a configured subscription key.")
+        headers["X-Subscription-Token"] = token
+    if kind == "food":
         headers["X-Api-Key"] = os.environ.get("SIRI_FDC_KEY", "DEMO_KEY")
     data = bytearray()
     deadline = time.monotonic() + 20
@@ -98,7 +109,33 @@ def _entry(title: Any, url: str, body: Any, date: Any = None, origin: Any = "") 
 
 def parse(kind: str, url: str, data: bytes) -> list[Data]:
     rows = []
-    if kind == "food":
+    if kind == "wiby":
+        for result in json.loads(data)[:20]:
+            if result.get("URL", "").startswith("https://"):
+                wiby_text = html_text(result.get("Snippet", "").encode())
+                rows.append(_entry(result["Title"], result["URL"], wiby_text))
+                if len(rows) == 5:
+                    break
+    elif kind == "wiki":
+        for article in json.loads(data)["query"]["search"][:5]:
+            rows.append(
+                _entry(
+                    article["title"],
+                    "https://en.wikipedia.org/?curid=" + str(int(article["pageid"])),
+                    html_text(article.get("snippet", "").encode()),
+                )
+            )
+    elif kind == "brave":
+        for result in json.loads(data).get("web", {}).get("results", [])[:5]:
+            if result.get("url", "").startswith("https://"):
+                rows.append(
+                    _entry(
+                        result["title"],
+                        result["url"],
+                        html_text(result.get("description", "").encode()),
+                    )
+                )
+    elif kind == "food":
         for food in json.loads(data)["foods"][:5]:
             items = [
                 f"{v['nutrientName']} {v['value']} {v['unitName']}"
@@ -106,13 +143,39 @@ def parse(kind: str, url: str, data: bytes) -> list[Data]:
                 if v.get("value") is not None
             ]
             link = "https://fdc.nal.usda.gov/food-details/" + str(int(food["fdcId"])) + "/nutrients"
+            brand = food.get("brandName") or food.get("brandOwner")
+            title = food["description"] + (" · " + str(brand) if brand else "")
+            serving = "Label portion unknown."
+            if food.get("servingSize") and food.get("servingSizeUnit"):
+                serving = f"Label portion {food['servingSize']} {food['servingSizeUnit']}."
             rows.append(
                 _entry(
-                    food["description"],
+                    title,
                     link,
-                    f"{food.get('dataType', '')} · Verify serving basis before comparing.\n"
+                    f"FDC {food['fdcId']} · {food.get('dataType', '')} · {serving} "
+                    "Confirm nutrient basis in the original before using a portion.\n"
                     + "\n".join(items),
                     food.get("publishedDate"),
+                )
+            )
+    elif kind == "crossref":
+        for paper in json.loads(data)["message"]["items"][:5]:
+            doi = str(paper["DOI"])
+            title = (paper.get("title") or [doi])[0]
+            published = paper.get("published") or paper.get("published-online") or {}
+            parts = (published.get("date-parts") or [[]])[0]
+            date = "-".join(str(v).zfill(2) for v in parts if v)
+            abstract = paper.get("abstract")
+            link = "https://doi.org/" + doi
+            rows.append(
+                _entry(
+                    title,
+                    link,
+                    html_text(abstract.encode())
+                    if abstract
+                    else "Metadata only. Review the original paper for results.",
+                    date,
+                    link,
                 )
             )
     elif kind == "papers":
@@ -150,6 +213,25 @@ def parse(kind: str, url: str, data: bytes) -> list[Data]:
         stamp = soup.select_one(
             'meta[property="article:published_time"],meta[name="citation_publication_date"],meta[itemprop=datePublished],time[itemprop=datePublished]'
         )
+        date_from_json = ""
+        for script in soup.select('script[type="application/ld+json"]')[:15]:
+            try:
+                metadata = json.loads(script.get_text())
+            except (ValueError, RecursionError):
+                continue
+            records = metadata if isinstance(metadata, list) else [metadata]
+            for obj in records:
+                if not isinstance(obj, dict):
+                    continue
+                graph = obj.get("@graph", [])
+                for entry in [obj] + (graph if isinstance(graph, list) else []):
+                    if isinstance(entry, dict) and isinstance(entry.get("datePublished"), str):
+                        date_from_json = entry["datePublished"]
+                        break
+                if date_from_json:
+                    break
+            if date_from_json:
+                break
         canonical = soup.select_one("link[rel=canonical]")
         doi_tag = soup.select_one('meta[name="citation_doi"]')
         source = urljoin(url, str(canonical.get("href", ""))) if canonical else ""
@@ -160,7 +242,7 @@ def parse(kind: str, url: str, data: bytes) -> list[Data]:
                 soup.title.get_text() if soup.title else url,
                 url,
                 html_text(data),
-                (stamp.get("content") or stamp.get("datetime")) if stamp else "",
+                (stamp.get("content") or stamp.get("datetime")) if stamp else date_from_json,
                 source,
             )
         )
@@ -174,14 +256,29 @@ def investigate(kind: str, query: str) -> Data:
         raise Denied("Enter a shorter, nonempty public query.")
     params: Data = {
         "web": {"q": query},
+        "wiby": {"q": query},
+        "wiki": {
+            "action": "query",
+            "list": "search",
+            "srsearch": query,
+            "srlimit": 5,
+            "format": "json",
+        },
+        "brave": {"q": query, "count": 5},
+        "crossref": {"query": query, "rows": 5, "filter": "type:journal-article"},
         "papers": {"query": query, "format": "json", "resultType": "core", "pageSize": 5},
         "food": {"query": query, "pageSize": 5},
     }
     url = query if kind == "url" else ENGINES[kind] + "?" + urlencode(params[kind])
     try:
-        results = parse(kind, url, _fetch(url, kind == "food"))
+        results = parse(kind, url, _fetch(url, kind))
     except Denied:
         raise
+    except httpx.HTTPStatusError as exc:
+        raise Denied(
+            f"Provider returned HTTP {exc.response.status_code}. "
+            "Try another source or retry later. No second provider was contacted."
+        ) from exc
     except (
         httpx.HTTPError,
         OSError,
@@ -193,6 +290,8 @@ def investigate(kind: str, query: str) -> Data:
         RecursionError,
     ) as exc:
         raise Denied("Research failed. Check the source, service availability or query.") from exc
+    if not results and kind == "web":
+        raise Denied("No usable web results. Choose an alternate search provider or a website.")
     if not results:
         raise Denied("No usable results. Try another query or source.")
     return {"results": results, "retrieved": datetime.now(UTC).isoformat()}
