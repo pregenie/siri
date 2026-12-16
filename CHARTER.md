@@ -26,6 +26,21 @@ SIRI uses AI-assisted self-improvement to create an intelligent network that max
 
 The intelligence and infrastructure must remain accessible to ordinary individuals, respect voluntary participation and preserve individual ownership and control.
 
+## Permanent commitments to participants
+
+1. SIRI Local remains free to operate on participants' own equipment.
+2. Access never requires contributing resources.
+3. Each owner controls whether, when and how their equipment participates. Permission can be withdrawn.
+4. Private information is never routed automatically to community computers. Sharing, processing and training require separate decisions.
+5. Public users can see destinations, prices, receipts and enforce spending limits before a charge.
+6. Reward contributors for independently verified value under agreed terms.
+7. People retain ownership and can take their work between local and hosted environments.
+8. Preserve knowledge and evaluation methods independently of individual models and suppliers.
+9. Make verified public improvements available for local use wherever technically feasible and permitted by the applicable rights.
+10. Require measurable gains, preservation of protected capabilities, independent review and a reversible release for each shared improvement.
+
+Public service revenue can support contributors, infrastructure and continued development of independently operated intelligence.
+
 ## Foundational Directives
 
 1. **Sovereignty:** Advance individual autonomy and reduce involuntary dependency.

@@ -139,18 +139,45 @@ const SiriCapabilities = (() => {
       localStorage.setItem(key + ":changed", crypto.randomUUID());
     });
   }
-  function importFiles(task, selection) {
+  // The starter files travel with SIRI. Only the same origin can serve these
+  // immutable chunks. The existing capacity, user limits and digest checks apply.
+  async function starterFile(file, signal, progress) {
+    const chunk = 8 * 1024 * 1024;
+    const data = new Uint8Array(file.size);
+    for (let offset = 0; offset < data.length; offset += chunk) {
+      const name = file.sha256 + "." + offset / chunk + ".bin";
+      const response = await fetch(new URL("../../downloads/core/" + name, base), {
+        mode:"same-origin", credentials:"omit", redirect:"error", cache:"no-store", signal
+      });
+      const size = Math.min(chunk, data.length - offset);
+      require(response.ok && Number(response.headers.get("Content-Length")) === size,
+        "The starter download is unavailable or incomplete. Try again or use the guide.");
+      const part = new Uint8Array(await response.arrayBuffer());
+      require(part.length === size, "The starter file is incomplete.");
+      data.set(part, offset);
+      progress(size);
+    }
+    return data.buffer;
+  }
+  function importFiles(task, selection, starter) {
     return install(task, async (missing, cache) => {
       const pending = [];
       for (const file of missing) {
-        const source = selection.find(
-          (f) => f.name === file.name.split("/").at(-1) && f.size === file.size,
-        );
-        require(source, "Missing or wrong size · " + file.name);
-        const bytes = await source.arrayBuffer();
+        let bytes;
+        if (starter) {
+          require(task === "language" && file.size <= 160000000, "Unexpected starter file.");
+          bytes = await starterFile(file, starter.signal, starter.progress);
+        } else {
+          const source = selection.find(
+            (f) => f.name === file.name.split("/").at(-1) && f.size === file.size,
+          );
+          require(source, "Missing or wrong size · " + file.name);
+          bytes = await source.arrayBuffer();
+        }
         const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
         require(Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("") ===
           file.sha256, "Incorrect file digest · " + file.name);
+        if (starter?.signal.aborted) throw Error("Setup stopped.");
         pending.push([file, bytes]);
       }
       return async () => {

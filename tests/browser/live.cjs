@@ -74,6 +74,33 @@ async function run(engine) {
       );
     });
     await page.goto(root);
+    await page.getByRole("heading", { level: 1 }).waitFor();
+    assert.match(await page.title(), /^AI We Own/);
+    assert.equal(await page.locator("header .brand").innerText(), "AI We Own");
+    assert.equal(await page.locator("footer .brand").innerText(), "AI We Own");
+    assert.match(await page.locator(".hero").innerText(), /Powered by SIRI/i);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.locator("#menu").click();
+    await page.locator("nav a[href='#learn']").click();
+    assert.equal(await page.locator("#menu").getAttribute("aria-expanded"), "false");
+    await page.locator(".scope a[href='#my-devices']").click();
+    await page.waitForSelector("#my-devices[open]");
+    await page.locator(".scope a[href='#earn']").click();
+    await page.waitForURL(/#earn$/);
+    assert.equal(await page.locator(".actions a[href='./public.html']").count(), 1);
+    await page.locator(".actions a[href='#install']").click();
+    await page.getByRole("dialog", { name: "Install SIRI" }).waitFor();
+    assert.equal(await page.locator("dialog code").count(),0);
+    for (const [os, expected] of Object.entries({ios:"Home Screen",mac:"Dock",windows:"Chrome",android:"home screen",linux:"Chrome",chromeos:"Chrome"})) {
+      await page.selectOption("#device",os);
+      assert.match(await page.innerText("#installSteps"),new RegExp(expected,"i"));
+    }
+    await page.keyboard.press("Escape");
+    await page.locator("dialog").waitFor({ state: "hidden" });
+    assert.deepEqual(await page.evaluate(() => calls), []);
+    assert.deepEqual(external, []);
+    await page.locator(".return a[href='./app.html']").click();
+    await page.waitForURL(root + "app.html");
     const button = (action) => page.locator('[data-do="' + action + '"]:visible').first();
     await button("sensors").click();
     await button("checkSensor:mic").waitFor();
@@ -210,6 +237,12 @@ async function run(engine) {
     page.once("dialog", (d) => d.accept());
     await page.locator("#clearRoom").click();
     await page.waitForSelector("#example");
+    // Chromium is still offline. Both the public page and its shortcut must reopen.
+    if (engine === chromium) {
+      await page.goto(root);
+      await page.locator(".return a[href='./app.html']").click();
+      await page.waitForSelector("#prompt");
+    }
     assert.deepEqual(failures, []);
     assert.deepEqual(external, []);
     console.log(engine.name(), "passed");
@@ -242,7 +275,7 @@ async function verifyMedia() {
         .locator('[data-do="' + action + '"]:visible')
         .first()
         .click();
-    await page.goto(root);
+    await page.goto(root + "app.html");
     for (const name of ["mic", "camera"]) {
       await click("sensors");
       await click("checkSensor:" + name);

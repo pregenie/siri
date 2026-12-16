@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, HTMLResponse, Response
 
 from siri.identity.service import Commands, install
 from siri.live import WEB
+from siri.node.export_pwa import workspace_manifest
 from siri.node.network import secure_origin
 from siri.node.server import get_pwa_html, workspace_assets
 
@@ -32,9 +33,13 @@ def private_app(database_url: str, origin: str) -> FastAPI:
         html = get_pwa_html().replace("<body>", '<body data-personal="1">')
         return HTMLResponse(html, headers={"Cache-Control": "no-store", "X-Frame-Options": "DENY"})
 
+    @app.get("/manifest.json")
+    def manifest() -> dict[str, object]:
+        return workspace_manifest()
+
     @app.get("/{asset}")
     def static(asset: str) -> Response:
-        if asset not in {"sw.js", "manifest.json", "logo.jpeg"}:
+        if asset not in {"sw.js", "logo.jpeg"}:
             return Response(status_code=404)
         return FileResponse(WEB.parent / asset, headers={"X-Content-Type-Options": "nosniff"})
 

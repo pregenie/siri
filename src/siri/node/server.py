@@ -1813,7 +1813,7 @@ if ('serviceWorker' in navigator) {
 def get_pwa_html() -> str:
     from siri.live import WEB
 
-    return (WEB.parent / "index.html").read_text(encoding="utf8")
+    return (WEB.parent / "app.html").read_text(encoding="utf8")
 
 
 def workspace_assets(app: FastAPI) -> None:

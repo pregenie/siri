@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import tempfile
 import threading
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -108,6 +110,12 @@ class LocalChat:
         decision: dict[str, Any] | None = None,
         history: list[dict[str, str]] | None = None,
         context: str = "",
+        *,
+        hosted_revision: str = "",
+        release_track: str = "",
+        release_version: str = "",
+        release_store: Any = None,
+        output_tokens: int = 256,
     ) -> str:
         if not self.lock.acquire(blocking=False):
             raise BlockingIOError
@@ -127,6 +135,29 @@ class LocalChat:
                 )
             if not engine or (self.preferred and self.preferred != engine.ref):
                 raise LookupError("Model unavailable")
+            if hosted_revision:
+                if (engine.path.name if engine.path else engine.revision) != hosted_revision:
+                    raise LookupError("Hosted revision changed")
+                # Never inherit adapters installed by a personal workspace.
+                engine = replace(engine, adapter=None)
+            elif os.getenv("SIRI_ACCEPTED_LIBRARY"):
+                release_track = os.getenv("SIRI_ACCEPTED_ADAPTER_TRACK", "")
+                if release_track:
+                    from siri.hosted.store import Settings, Store
+
+                    path = Path(os.environ["SIRI_ACCEPTED_LIBRARY"])
+                    release_store = Store(Settings.model_validate_json(path.read_bytes()))
+            if release_track:
+                from siri.hosted.library import signed_adapter
+
+                if not engine.path or engine.runtime != "mlx" or not release_store:
+                    raise LookupError("A pinned MLX snapshot is required")
+                adapter = signed_adapter(
+                    release_store, release_track, engine.ref, engine.path.name, release_version
+                )
+                engine = replace(engine, adapter=adapter)
+            if hosted_revision and intent(question) == "engine":
+                return "You are using SIRI Public with " + engine.ref + "."
             if intent(question) == "engine":
                 hw = choice.hardware
                 upgrade = choice.upgrade
@@ -160,7 +191,8 @@ class LocalChat:
                 str(engine.path) if engine.path else engine.ref,
                 threading.Lock(),
                 workspace_chat=True,
-                platform_ref=engine.ref,
+                platform_ref=None if hosted_revision or release_track else engine.ref,
+                chat_tokens=output_tokens,
                 provenance=provenance,
                 history=history,
                 context=context,
@@ -179,14 +211,15 @@ class LocalChat:
             self.lock.release()
 
 
-def desktop_app(chat: LocalChat) -> FastAPI:
+def desktop_app(chat: LocalChat, *, starter: Path | None = None) -> FastAPI:
     directory = tempfile.TemporaryDirectory(prefix="siri-desktop-")
     root = Path(directory.name)
     export_github_pages_pwa(root)
     inventory = SensorInventory()
+    tag = '<body data-desktop="1"' + (' data-bundled="1"' if starter else "") + ">"
     for index in (root / "index.html", root / "live" / "index.html"):
         index.write_text(
-            index.read_text(encoding="utf-8").replace("<body>", '<body data-desktop="1">'),
+            index.read_text(encoding="utf-8").replace("<body>", tag),
             encoding="utf-8",
         )
 
@@ -344,6 +377,13 @@ def desktop_app(chat: LocalChat) -> FastAPI:
         try:
             details: dict[str, Any] = {}
             decision: dict[str, Any] = {}
+            from siri.hosted.library import desktop_sources
+
+            sources = await asyncio.to_thread(desktop_sources, body["question"])
+            context = body.get("context", "")
+            if sources:
+                decision["sources"] = sources
+                context += "\nReviewed evidence. Refuted claims are false.\n" + json.dumps(sources)
             reply = await asyncio.to_thread(
                 chat.answer,
                 body["model"],
@@ -351,7 +391,7 @@ def desktop_app(chat: LocalChat) -> FastAPI:
                 details,
                 decision,
                 body.get("history"),
-                body.get("context", ""),
+                context,
             )
         except BlockingIOError:
             return JSONResponse({"detail": "The local engine is busy."}, 429)
@@ -365,6 +405,23 @@ def desktop_app(chat: LocalChat) -> FastAPI:
                 503,
             )
         return JSONResponse({**decision, "answer": reply, "guide": details or None})
+
+    if starter:
+        sw = root / "sw.js"
+        sw.write_text(
+            sw.read_text(encoding="utf8").replace(
+                'const shell = prefix + "', 'const shell = prefix + "packaged-'
+            ),
+            encoding="utf8",
+        )
+        app.mount("/downloads/core", StaticFiles(directory=starter))
+
+        @app.post("/api/desktop/quit")
+        async def stop_workspace(request: Request) -> JSONResponse:
+            if request.headers.get("x-siri-workspace") != "1":
+                return JSONResponse({"detail": "Use the installed app."}, 403)
+            app.state.quit_desktop()
+            return JSONResponse({"stopped": True})
 
     app.mount("/", StaticFiles(directory=root, html=True), name="workspace")
     return app

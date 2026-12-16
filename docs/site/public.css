@@ -1,0 +1,128 @@
+body[data-hosted] .publicLogin {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  height: 100%;
+  overflow: auto;
+  padding: 32px 20px;
+  background: radial-gradient(ellipse at 90% 20%, #e4eeff, transparent 75%), #fafcff;
+  color: #162344;
+}
+.publicLogin section {
+  width: min(100%, 425px);
+  margin: auto;
+}
+.publicLogin a,
+.publicLogin button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #244cc5;
+  font-weight: 550;
+  font-size: 15px;
+  text-decoration: none;
+  margin: 12px auto;
+}
+.publicLogin a.publicBrand {
+  justify-content: start;
+  color: #162344;
+  font-size: 24px;
+  font-weight: 720;
+  letter-spacing: -0.05em;
+}
+.publicLogin .publicBrand strong { color: #2853e6; font-weight: inherit; }
+.publicLogin h1 {
+  font-size: clamp(32px, 6vw, 44px);
+  font-weight: 590;
+  letter-spacing: -0.055em;
+  margin: 34px 0 10px;
+}
+.publicLogin p {
+  color: #495876;
+  font-size: 16px;
+  line-height: 1.6;
+}
+.publicLogin form {
+  display: grid;
+  gap: 16px;
+  margin-top: 26px;
+}
+.publicLogin label {
+  color: #172c50;
+  font-size: 15px;
+  font-weight: 560;
+  display: grid;
+  gap: 6px;
+}
+.publicLogin input {
+  border: 1px solid #bdcce4;
+  background: white;
+  color: #101e39;
+  height: 48px;
+  border-radius: 10px;
+  padding: 0 14px;
+  width: 100%;
+}
+.publicLogin button[type="submit"] {
+  background: #2554ec;
+  color: white;
+  border-radius: 10px;
+  width: 100%;
+  padding: 16px;
+  margin: 0;
+}
+.publicLogin #loginError {
+  color: #993930;
+}
+.publicLogin #loginError:empty {
+  display: none;
+}
+.publicBalance {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+}
+.publicPreview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  max-height: 36vh;
+  font-size: 15px;
+}
+.publicSection {
+  border-top: 1px solid #8295b244;
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+.publicSection summary {
+  cursor: pointer;
+  font-weight: 560;
+}
+.publicSection[open] > :not(summary) {
+  margin: 10px 4px 0 0;
+}
+.publicSection small,
+.publicSection code {
+  display: block;
+  font-size: 12px;
+  word-break: break-all;
+}
+[data-hosted] #modal label:not(.check) {
+  display: grid;
+  gap: 6px;
+}
+[data-hosted] #modal select {
+  max-width: 100%;
+}
+[data-hosted] #modal a {
+  color: inherit;
+  text-decoration: underline;
+}
+[data-hosted] #app:has(.publicLogin) {
+  display: block;
+  overflow: auto;
+}

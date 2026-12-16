@@ -43,46 +43,52 @@ def routes(app: FastAPI) -> None:
         h = request.headers
         if not local_only(request) or h.get("x-siri-workspace") != "1":
             return JSONResponse({"detail": "Import on this computer only."}, 403)
-        if h.get("content-type") != "application/octet-stream":
-            return JSONResponse({"detail": "Expected a file."}, 415)
-        size = h.get("content-length", "")
-        if (
-            len(size) > 8
-            or not size.isdigit()
-            or not 0 < int(size) <= LIMIT
-            or "transfer-encoding" in h
-        ):
-            return JSONResponse({"detail": "Choose a nonempty file up to 2 MiB."}, 413)
-        ext = request.query_params.get("format", "").lower()
-        if not ext.isascii() or not ext.isalnum() or len(ext) > 8:
-            return JSONResponse({"detail": "Missing file type."}, 400)
-        async with lock:
-            data = await request.body()
-            if len(data) != int(size):
-                return JSONResponse({"detail": "Incomplete upload."}, 400)
-            proc = await asyncio.create_subprocess_exec(
-                sys.executable,
-                "-m",
-                "siri.workspace.imports",
-                ext,
-                stdin=asyncio.subprocess.PIPE,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.DEVNULL,
-            )
-            try:
-                raw, _ = await asyncio.wait_for(proc.communicate(data), timeout=120)
-                if not proc.returncode:
-                    return JSONResponse(json.loads(raw), headers={"Cache-Control": "no-store"})
-            except (ValueError, TimeoutError, BrokenPipeError):
-                pass
-            finally:
-                if proc.returncode is None:
-                    proc.kill()
-                    await proc.wait()
-        return JSONResponse(
-            {"detail": "Cannot read this file. Check its format, protection, size or duration."},
-            422,
+        return await decode_request(request, lock)
+
+
+async def decode_request(request: Request, lock: asyncio.Lock) -> Response:
+    """Shared decoder. Each transport performs its own admission checks first."""
+    h = request.headers
+    if h.get("content-type") != "application/octet-stream":
+        return JSONResponse({"detail": "Expected a file."}, 415)
+    size = h.get("content-length", "")
+    if (
+        len(size) > 8
+        or not size.isdigit()
+        or not 0 < int(size) <= LIMIT
+        or "transfer-encoding" in h
+    ):
+        return JSONResponse({"detail": "Choose a nonempty file up to 2 MiB."}, 413)
+    ext = request.query_params.get("format", "").lower()
+    if not ext.isascii() or not ext.isalnum() or len(ext) > 8:
+        return JSONResponse({"detail": "Missing file type."}, 400)
+    async with lock:
+        data = await request.body()
+        if len(data) != int(size):
+            return JSONResponse({"detail": "Incomplete upload."}, 400)
+        proc = await asyncio.create_subprocess_exec(
+            sys.executable,
+            "-m",
+            "siri.workspace.imports",
+            ext,
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
         )
+        try:
+            raw, _ = await asyncio.wait_for(proc.communicate(data), timeout=120)
+            if not proc.returncode:
+                return JSONResponse(json.loads(raw), headers={"Cache-Control": "no-store"})
+        except (ValueError, TimeoutError, BrokenPipeError):
+            pass
+        finally:
+            if proc.returncode is None:
+                proc.kill()
+                await proc.wait()
+    return JSONResponse(
+        {"detail": "Cannot read this file. Check its format, protection, size or duration."},
+        422,
+    )
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 // after the user requests them and their pinned SHA-256 has been checked.
 const root = self.registration.scope;
 const prefix = "siri-shell-" + new URL(root).pathname + "-";
-const shell = prefix + "workspace-v15-workspace";
+const shell = prefix + "workspace-v20-ai-we-own";
 const files = [
   "./",
   "live/analysis.js",
@@ -28,11 +28,18 @@ const files = [
 ];
 const assets = root + "live/assets/";
 const urls = files.map((file) => new URL(file, root).href);
+const publicUrls = ["app.html", "site/home.css", "site/home.js", "site/inter.woff2", "site/mark.svg", "site/siri-192.png", "site/siri-512.png"]
+  .map((file) => new URL(file, root).href);
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(shell);
       await cache.addAll(urls.map((url) => new Request(url, { cache: "reload" })));
+      // Only the public site has an introduction. Desktop and standalone exports start at ./.
+      const manifest = await cache.match(new URL("manifest.json", root));
+      if ((await manifest.json()).start_url === "./app.html") {
+        await cache.addAll(publicUrls.map((url) => new Request(url, { cache: "reload" })));
+      }
       await self.skipWaiting();
     })(),
   );
@@ -61,7 +68,8 @@ self.addEventListener("fetch", (event) => {
   }
   const url = new URL(request.url);
   url.search = "";
-  if (urls.includes(url.href))
+  url.hash = "";
+  if (urls.includes(url.href) || publicUrls.includes(url.href))
     event.respondWith(
       (async () => {
         const cache = await caches.open(shell);

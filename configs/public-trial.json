@@ -1,0 +1,29 @@
+{
+  "origin": "http://127.0.0.1:18724",
+  "directory": "artifacts/public-trial",
+  "trial": true,
+  "files": true,
+  "max_parallel": 1,
+  "models": [
+    {
+      "name": "qwen-small",
+      "label": "Qwen 2.5 · 1.5B",
+      "engine": "installed",
+      "kind": "hosted",
+      "model": "mlx-community/Qwen2.5-1.5B-Instruct-4bit",
+      "revision": "8b403126fc14f14cfc99bb4cfa72ecbc129ea677",
+      "license": "Apache-2.0",
+      "price": 1
+    },
+    {
+      "name": "qwen-large",
+      "label": "Qwen 2.5 · 3B",
+      "engine": "installed",
+      "kind": "hosted",
+      "model": "mlx-community/Qwen2.5-3B-Instruct-4bit",
+      "revision": "4f83f8f146fdf28b512a06562b671d7af4fab457",
+      "license": "Qwen Research · local evaluation only",
+      "price": 3
+    }
+  ]
+}

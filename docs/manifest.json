@@ -1,20 +1,22 @@
 {
-  "name": "SIRI Sovereign Node",
+  "name": "SIRI Local",
   "short_name": "SIRI",
-  "start_url": "./",
+  "start_url": "./app.html",
   "display": "standalone",
-  "background_color": "#18191c",
-  "theme_color": "#18191c",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
   "icons": [
     {
-      "src": "./favicon.png",
-      "sizes": "64x64",
+      "src": "./site/siri-192.png",
+      "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "./logo.jpeg",
+      "src": "./site/siri-512.png",
       "sizes": "512x512",
-      "type": "image/jpeg"
+      "type": "image/png"
     }
-  ]
+  ],
+  "id": "./",
+  "scope": "./"
 }

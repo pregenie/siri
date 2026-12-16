@@ -7,12 +7,13 @@ const ChatMedia = (() => {
   let current = null;
   function check() {
     assert(
-      desktop || node,
+      desktop || node || hosted?.files(),
       "Open SIRI on this computer with siri workspace or your local node for media and Office files.",
     );
   }
   async function decode(bytes, ext, signal) {
     check();
+    if (hosted) return hosted.extract(bytes,ext,signal);
     const response = await fetch("/api/workspace/extract?format=" + encodeURIComponent(ext), {
       method: "POST",
       headers: { "Content-Type": "application/octet-stream", "X-SIRI-Workspace": "1" },
@@ -36,6 +37,7 @@ const ChatMedia = (() => {
   }
   async function start(kind) {
     check();
+    assert(!hosted, "Use Monitor for local previews or attach a recording after review.");
     assert(navigator.mediaDevices?.getUserMedia, "No capture device available.");
     const sound = kind === "sound",
       photo = kind === "photo";

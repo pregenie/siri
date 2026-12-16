@@ -1,5 +1,7 @@
 # SIRI personal workspace
 
+See [SIRI Local and SIRI Public](PUBLIC_SERVICE.md) to try hosted models on this computer, set spending limits, transfer work, review contributions and exchange approved releases.
+
 See [Questions, evidence and personal devices](QUESTIONS_AND_DEVICES.md) for attachments, research permissions, follow-ups and working across several machines. The [implementation review](IMPLEMENTATION_REVIEW_2026-12-16.md) maps all 49 requirements to the checks and remaining limits.
 
 Use **Messages** on a verified node for private one-to-one conversations. The microphone in Messages and Chat turns speech into an editable draft on this device. See [Private messages and dictation](MESSAGES.md) for contact approval, speech files, offline delivery and operator setup.
@@ -29,7 +31,7 @@ The planner uses the smaller of 75% of physical memory and available memory minu
 
 **Optional upgrades.** The personal workspace displays local inventory and capacity. Import a verified browser pack from local files or install approved weights on the host. The CLI command `siri workspace --install TAG` requires a verified system session for the registry. The signed-out desktop page cannot request a download.
 
-**Hosted or browser-only use.** The public page cannot read desktop model folders. **Use AI installed on this computer** opens the local workspace in a separate tab from the model picker, with no question or account data in the link. Hosted chat can reuse an already available browser AI or a verified offline pack. When neither is present it offers an optional compact pack and checks reported browser memory and storage before installation. Browsers can withhold those estimates. For a purely static preview use `python3 -m http.server 8422 --bind 127.0.0.1 --directory docs`.
+**Browser-only use.** The public page cannot read desktop model folders. **Use AI installed on this computer** opens the local workspace in a separate tab from the model picker, with no question or account data in the link. Browser chat can reuse an already available browser AI or a verified offline pack. When neither is present it offers an optional compact pack and checks reported browser memory and storage before installation. Browsers can withhold those estimates. For a purely static preview use `python3 -m http.server 8422 --bind 127.0.0.1 --directory docs`.
 
 ## Try the workspace
 
@@ -49,7 +51,9 @@ See the [desktop and phone walkthrough](WORKSPACE_USABILITY.md) for a short firs
 
 ## Backend integration
 
-The installed node, relay and standalone export share `docs/index.html`, `docs/live/workspace.js`, `workspace-auth.js` and `workspace.css`. The old shell remains at `/classic.html`. The signed workspace API is loopback-only. Paired device access requires independent verification and the right scopes. The standalone version provides local tools. It cannot read a node wallet or perform a checkout.
+The [public site](https://pregenie.github.io/siri/) starts at `docs/index.html`. Its [browser workspace](https://pregenie.github.io/siri/app.html) stays on the same origin to keep existing browser history and model storage available. Browser and desktop workspaces retain separate histories. The public page never probes the computer or reads chats. Its local link opens the running desktop service on request. Installed browser shortcuts open the workspace directly.
+
+The installed node, relay and standalone export share `docs/app.html`, `docs/live/workspace.js`, `workspace-auth.js` and `workspace.css`. The old shell remains at `/classic.html`. The signed workspace API is loopback-only. Paired device access requires independent verification and the right scopes. The standalone version provides local tools. It cannot read a node wallet or perform a checkout.
 
 | Surface | Contract |
 |---|---|

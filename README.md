@@ -5,6 +5,8 @@
 - **Public GitHub Release:** [`v0.1.0-alpha1-replay`](https://github.com/pregenie/siri/releases/tag/v0.1.0-alpha1-replay) (5 SHA-256-verified downloadable artifacts)
 - **License:** [`LICENSE`](LICENSE) (Apache-2.0) · **Model Provenance:** [`configs/models.yaml`](configs/models.yaml)
 - **Governing Charter:** [`CHARTER.md`](CHARTER.md)
+- [Download and install SIRI](docs/workspace/INSTALLATION.md) explains how to start on a computer, tablet or phone, ask a first question and find verified work.
+- [SIRI Local and SIRI Public](docs/workspace/PUBLIC_SERVICE.md) covers the private trial, prepaid model choices, verified contributions and sharing approved improvements. The trial runs locally with simulated units.
 - **[Open Live observations](https://pregenie.github.io/siri/live/)** on a phone, tablet or computer. Use the microphone, camera, available device sensors or external instruments directly in the browser. No pairing is needed. [Device controls, offline models and desktop setup](docs/specs/SIRI_REAL_TIME_DESIGN.md) · [Capability contract](docs/specs/SIRI_REAL_TIME_CONTRACT.md).
 - **Methodology & Epistemic Ledger:** [`docs/methodology.md`](docs/methodology.md)
 - **Self-Improvement Protocol 001:** [`docs/specs/SIRI_SELF_IMPROVEMENT_PROTOCOL_001.md`](docs/specs/SIRI_SELF_IMPROVEMENT_PROTOCOL_001.md)
@@ -12,7 +14,7 @@
 - **Plain-Language Field Guide:** [`docs/guides/TOWN_ECONOMY_FIELD_GUIDE.md`](docs/guides/TOWN_ECONOMY_FIELD_GUIDE.md)
 - **[CI workflow](.github/workflows/ci.yml)** covers Linux and macOS, focused Windows media tests and Chromium, Firefox and WebKit browser checks.
 - **Use installed AI on this computer.** Run `.venv/bin/siri workspace` from a configured checkout, or double-click [Open_SIRI.command](scripts/Open_SIRI.command) on macOS. [Open local SIRI](http://127.0.0.1:8421/) to chat. Run `.venv/bin/siri workspace --inspect` to check available memory, storage and installed models without downloading weights.
-- [Open the SIRI workspace](https://pregenie.github.io/siri/) for Chat, Monitor and CLI view. [Workspace setup and validation](docs/workspace/README.md) · [Classic interface](https://pregenie.github.io/siri/classic.html)
+- [Visit SIRI](https://pregenie.github.io/siri/) or [open the SIRI workspace](https://pregenie.github.io/siri/app.html) for Chat, Monitor and CLI view. [Workspace setup and validation](docs/workspace/README.md) · [Classic interface](https://pregenie.github.io/siri/classic.html)
 - **Live Zero-Trust Stateless Relay:** `https://siri-relay-production.up.railway.app/relay/health`
 - **Public Research Overview:** [sovereignforlife.com/research/siri](https://sovereignforlife.com/research/siri/)
 
@@ -27,7 +29,7 @@
 - **14 typed Python 3.12 subsystems** · **133 source modules** (148 Python files) · **8 benchmark suites**
 - **200/200 pytest tests passing (100%)** across **54 test suites**
 - **`ruff check src tests` clean** · **`mypy --strict` clean across 202/202 files** on both **Portable Linux (`ubuntu-latest`)** and **Apple Silicon (`macos-15`)** GitHub Actions CI
-- [Hosted workspace](https://pregenie.github.io/siri/) and [relay health](https://siri-relay-production.up.railway.app/relay/health). The hosted workspace keeps guest data in the browser. Private account operations require a local node. Real checkout is disabled.
+- [Browser workspace](https://pregenie.github.io/siri/app.html) and [relay health](https://siri-relay-production.up.railway.app/relay/health). The static workspace keeps guest data in the browser. SIRI Public requires a separately configured service. GitHub Pages has no checkout.
 
 | Track | Status | Completion |
 |---|---|---:|
@@ -88,7 +90,7 @@ uv run siri eval verify-replay-package siri_qwen25_15b_multi_suite_n156
 
 | Subsystem | Responsibility |
 |---|---|
-| `src/siri/node/` | Zero-setup local node & **6-tab plain-language PWA** (`server.py`, `docs/index.html`), real OS probes & native OS daemons (`daemon.py`), Ollama provisioning (`installer.py`), QR/6-char phone pairing (`pairing.py`), stateless HTTPS relay (`relay.py`), **DNS-free mesh & Three-Household Shutdown Drill** (`mesh.py`, `shutdown_drill.py`), **content-addressed P2P weight/LoRA distribution** (`artifacts.py`), **live Dual-Gate Mesh Guard** (`security_guard.py`), **Layer-0 Repeat-Attack Damper** (`rate_guard.py`), and `scrypt`+`AES-256-GCM` & Dual-Gate Shamir recovery (`recovery.py`). |
+| `src/siri/node/` | Zero-setup local node & **6-tab plain-language PWA** (`server.py`, `docs/app.html`), real OS probes & native OS daemons (`daemon.py`), Ollama provisioning (`installer.py`), QR/6-char phone pairing (`pairing.py`), stateless HTTPS relay (`relay.py`), **DNS-free mesh & Three-Household Shutdown Drill** (`mesh.py`, `shutdown_drill.py`), **content-addressed P2P weight/LoRA distribution** (`artifacts.py`), **live Dual-Gate Mesh Guard** (`security_guard.py`), **Layer-0 Repeat-Attack Damper** (`rate_guard.py`), and `scrypt`+`AES-256-GCM` & Dual-Gate Shamir recovery (`recovery.py`). |
 | `src/siri/crypto_gate/` | Mandatory coexistence **Truth AND Trust** engagement (`ENGAGED ⇒ TRUTH ∧ TRUST`), **3-family multi-hash agility**, pure-Python **Hybrid Ed25519 + Post-Quantum Merkle-WOTS+** signatures (`post_quantum.py`), Shamir `GF(2¹²⁷ − 1)` threshold vault, adaptive capability duration, and proof-gated defense evolution. |
 | `src/siri/pool/` | Durable SQLite job queue, bounded FSM model checking, **mathematically gated capability/site router + `site_private` boundaries** (`capability_router.py`), **`2^k−1` exhaustive-oracle AI policy self-evolution** (`routing_evolution.py`), live HTTP `PoolWorker` (`worker.py`), **real open-weight LLM worker + `PoolAccuracyBreakdown`** (`llm_executor.py`), **hardware watt-meter probes** (`energy.py`), **signed WAN pilot runner** (`wan_pilot.py`), 100-claim two-owner HTTP pilot (`pilot.py`, `pilot_runner.py`), and `QuarterEndDecisionSummary` (`telemetry.py`). |
 | `src/siri/release/` | Independent model-release state machine (`Evaluated → Reproduced → Promoted`), Hybrid-PQ + 3-family multi-hash signed cross-owner bundles (`bundle.py`), strict identical-setting one-command Owner B P2P reproduction & Cycle 2 promotion (`reproduce.py`), replay, and 1-step rollback. |

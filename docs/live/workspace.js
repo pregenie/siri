@@ -311,13 +311,13 @@ function sidebar() {
       )
       .join("");
   return `<aside class="left col" aria-label="Chats and tools"><div class="bar between"><div class="row brand">${brand(31)}SIRI</div>${ib("left", "panel-left", "Close sidebar", 19)}</div><div class="scroll"><div class="col">
- ${btn("new", "New chat", "square-pen", "nav create")}${nav("search", "search", "Conversations", '<span class="shortcut">⌘ K</span>')}${nav("follow:all","layers",'My work<span class="workDue"></span>')}${nav("files", "folder", "Library")}${nav("messages", "messages-square", "Messages")}
+ ${btn("new", "New chat", "square-pen", "nav create")}${nav("search", "search", "Conversations", '<span class="shortcut">⌘ K</span>')}${nav("follow:all","layers",'My work<span class="workDue"></span>')}${nav("files", "folder", "Library")}${hosted ? nav("public-propose", "book-open", "Contribute evidence") : nav("messages", "messages-square", "Messages")}
  <div id="nextWork">${FollowUp.upcoming()}</div>
  ${list(true) ? '<div class="group">Pinned</div>' + list(true) : ""}
  <div class="group">Recent chats</div>${list(false)}
  </div></div>
- <div class="utilities">${nav("myDevices","network","My devices")}${nav("admin","settings-2","Settings")}</div>
- <div class="row account">${btn("owner", `<span class="avatar">${esc(displayName().slice(0, 2).toUpperCase())}</span><span class="col min"><span class="clip sub medium">${esc(displayName())}</span><small>${session && sessionUntil>now() ? (me ? "Signed in · checked on use" : "Signed in · network locked") : "Local only · network locked"}</small></span>`, "", "who")}${profile ? ib("lock", "lock", "Lock now") : ""}${ib("theme", document.body.classList.contains("light") ? "moon" : "sun", "Switch appearance")}</div></aside>`;
+ <div class="utilities">${hosted ? nav("public-earn","award","Earn with SIRI") : nav("myDevices","network","My devices")}${hosted ? nav("public-panel","settings-2","Account and spending") : nav("admin","settings-2","Settings")}</div>
+ <div class="row account">${btn("owner", `<span class="avatar">${esc(displayName().slice(0, 2).toUpperCase())}</span><span class="col min"><span class="clip sub medium">${esc(displayName())}</span><small>${hosted ? "Public · Account and spending" : session && sessionUntil>now() ? (me ? "Signed in · checked on use" : "Signed in · network locked") : "Local only · network locked"}</small></span>`, "", "who")}${profile ? ib("lock", "lock", "Lock now") : ""}${ib("theme", document.body.classList.contains("light") ? "moon" : "sun", "Switch appearance")}</div></aside>`;
 }
 const tabs = () =>
   `<div class="tabs" role="group" aria-label="Interface layout">${[
@@ -353,7 +353,10 @@ function message(t) {
   return `<div class="ask">${esc(t)}</div>`;
 }
 const onThisDevice = ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
+const hosted = document.body.dataset.hosted === "1" ? window.SiriPublic : null;
 const desktop = onThisDevice && document.body.dataset.desktop === "1";
+const bundled = desktop && document.body.dataset.bundled === "1";
+const starterAvailable = bundled || (!hosted && document.body.dataset.starter === "1");
 let enginePlan = null,
   nativeReady = false,
   browserLimit = "",
@@ -373,10 +376,12 @@ function computerRequest(model, question) {
   return { model: R.mode === "Auto" ? "auto" : model.model, question };
 }
 function localScope() {
+  if (hosted) return hosted.scope();
   if (Personal.enabled() && R.mode === "Auto") return "My private devices";
   return computerModel() ? "This computer" : R.scope;
 }
 function modelLabel() {
+  if (hosted) return esc(hosted.label());
   if (R.mode === "Auto" && Personal.enabled()) return "My devices";
   if (R.mode === "Node") return "Node";
   if (R.mode === "Evidence")
@@ -390,7 +395,7 @@ function modelLabel() {
     return `<span class="modeFull">${esc(name)}</span><span class="modeShort">${esc(short)}</span>`;
   }
   if (useNative()) return "Browser AI";
-  if (R.mode === "Computer" || R.mode === "Native" || (desktop && R.mode === "Auto"))
+  if (R.mode === "Computer" || R.mode === "Native" || (desktop && R.mode === "Auto" && !(bundled && deviceReady && enginePlan && !enginePlan.pinned)))
     return "Check AI";
   return (
     '<span class="modeFull">' +
@@ -415,7 +420,7 @@ function dock() {
  ${btn("sensors", '<span>' + (S() ? S()+" live" : "Sensors") + '</span>', "activity", "selector live",'aria-label="Connect sensors and streams"')}
  <div class="auto"></div>${btn("models", `<span class="clip">${modelLabel()}</span>${i("chevron-down", 15)}`, "", "selector model", 'aria-label="Choose model"')}${workspaceVoice.button("prompt")}
  <button type="submit" class="ico send" aria-label="Send message">${i("send", 19)}</button></div></form>
- <div class="disclaimer">${i("lock", 13)} <span id="localScope">${esc(localScope())}</span> · ${profile ? "Unlocked" : "Guest · Unencrypted"} · ${btn("about", "Details", "", "small")}</div></div>`;
+ <div class="disclaimer">${i("lock", 13)} <span id="localScope">${esc(localScope())}</span> · ${hosted ? "Public · Signed in" : profile ? "Unlocked" : "Guest · Unencrypted"} · ${btn("about", "Details", "", "small")}</div></div>`;
 }
 const modal = $("modal"),
   menu = (s) => `<div class="menu">${s}</div>`,
@@ -478,7 +483,7 @@ let saving = Promise.resolve(),
   currentTask = null;
 const active = new Map(),
   S = () => active.size;
-const displayName = () => profile?.label || (vault ? "Guest · ID locked" : "Guest");
+const displayName = () => hosted?.name() || profile?.label || (vault ? "Guest · ID locked" : "Guest");
 const state = () => profile?.chain.at(-1).body;
 const grant = () => state()?.devices[ownerKey];
 const allowed = (scope) => !!profile && grant()?.expires > now() && grant().scopes.includes(scope);
@@ -611,6 +616,10 @@ function save() {
     account = profile;
   const job = saving.then(async () => {
     if (slot !== activeKey || ctx !== keys) return;
+    if (hosted) {
+      revision = await write(slot, await hosted.seal(data), revision);
+      return;
+    }
     const value = ctx ? await signer.seal({ account, data }, ctx, "workspace") : data;
     revision = await write(slot, value, revision);
     if (ctx) vault = value;
@@ -655,7 +664,7 @@ async function enter(account = null, unlockKeys = null, data = null, version = 0
   me = null;
   session = "";
   ownerKey = account ? await signer.pub(account.device) : "";
-  activeKey = account ? "secure" : "guest";
+  activeKey = hosted ? hosted.slot() : account ? "secure" : "guest";
   revision = version;
   Personal.clear();
   FollowUp.clear();
@@ -2259,7 +2268,7 @@ function memorySettings() {
   show(
     "Chat memory",
     intro(
-      "Local AI can use the last four completed answers with the same sources in this chat. Guide, account, canceled and preview responses are excluded. Node chat receives only your current question.",
+      hosted ? "Review up to three previous replies for the current model choice. Only text you confirm is included." : "Local AI can use the last four completed answers with the same sources in this chat. Guide, account, canceled and preview responses are excluded. Node chat receives only your current question.",
     ) +
       form(
         "memoryForm",
@@ -2291,7 +2300,8 @@ async function reviewAnalysis(group, prompt = "") {
   const context = SiriAnalysis.contextFor(refs);
   const history = temporary ? [] : SiriAnalysis.recent(room, refs);
   const engine = localEngine(question);
-  const label = engine?.label || "Evidence only";
+  const publicReview=hosted && !temporary && R.mode!=="Evidence";
+  const label = publicReview ? hosted.label() : engine?.label || "Evidence only";
   review = { room, group, refs, temporary, engine, history, context };
   show(
     "Analyze " + (sys?.name || "standalone readings"),
@@ -2301,8 +2311,8 @@ async function reviewAnalysis(group, prompt = "") {
           ? "Preview only · Readings and answers disappear on stop, hide or close. No history will be used."
           : "This snapshot and answer will be saved in this chat. Your draft is unchanged.",
       ) +
-      kv(info("Local engine", label) + info("Previous turns", history.length)) +
-      (engine
+      kv(info(publicReview ? "Processing" : "Local engine", label) + info("Previous turns", history.length)) +
+      (engine || publicReview
         ? ""
         : intro("No local AI selected. You can review the evidence here or choose a local model.") +
           btn("models", "Choose AI", "bot")) +
@@ -2317,7 +2327,7 @@ async function reviewAnalysis(group, prompt = "") {
           (history.length
             ? "<details><summary>Previous turns</summary>" + dump(history) + "</details>"
             : ""),
-        engine ? "Analyze locally" : "Show evidence",
+        publicReview ? "Review for SIRI Public" : engine ? "Analyze locally" : "Show evidence",
       ) +
       "</div>",
     "activity",
@@ -2328,7 +2338,7 @@ function localEngine(question) {
   const computer = computerModel();
   if (computer) return { computer, label: computer.label };
   if (useNative(question)) return { native: true, label: "Browser AI" };
-  if (deviceReady && (R.mode === "Device" || (R.mode === "Auto" && !desktop)))
+  if (deviceReady && (R.mode === "Device" || (R.mode === "Auto" && (!desktop || (bundled && enginePlan && !enginePlan.pinned)))))
     return { label: "SmolLM2 135M" };
   return null;
 }
@@ -2341,6 +2351,9 @@ async function generateLocal(engine, l, signal, history, context, temporary = fa
     if (context) request.context = context;
     const response = await desktopRequest("answer", request, signal);
     text = response.answer;
+    for (const s of response.sources || []) {
+      l.parts.push({kind:s.refuted ? "Refuted" : "Checked", text:s.finding+" · "+s.source});
+    }
     model = response.label;
     l.scope = model + " · This computer";
   } else if (engine.native) {
@@ -2366,6 +2379,7 @@ async function analyze(question) {
     "Refresh the snapshot",
   );
   const { room, refs, engine, history, context, temporary } = plan;
+  if(hosted && !temporary && R.mode!=="Evidence") return hosted.ask(question,refs);
   const l = { question, refs, at: Date.now(), scope: "This browser", parts: evidence(refs) };
   const controller = new AbortController();
   dismiss();
@@ -2506,6 +2520,7 @@ function verifyAnswer(l, j) {
 function answerTools(l, j) {
   return (
     ib("copy:" + j, "copy", "Copy answer") +
+    (hosted ? btn("public-propose", "Contribute", "", "sourceBtn") : "") +
     btn("output:" + j, l.outputId ? "Saved" : "Save", "file-down", "sourceBtn") +
     ib("exportAnswer:" + j, "download", "Download Markdown") +
     ib("again:" + j, "refresh-cw", "Reevaluate with current sources") +
@@ -2539,11 +2554,14 @@ function answer(l, j) {
   );
 }
 function engineHint() {
+  if (hosted) return hosted.hint();
   const model = computerModel();
   if (model) {
     const prefix = R.mode === "Auto" && !enginePlan?.pinned ? "Auto · General chat · " : "";
     return prefix + model.label + " · " + model.runtime.toUpperCase() + " on this computer";
   }
+  if (deviceReady && localEngine()) return "Local AI ready · SmolLM2 135M";
+  if (starterAvailable && !nativeReady && !browserLimit) return bundled ? "Set up the included AI" : "Get the free starter AI · 162 MB";
   return desktop ? "Check installed AI and capacity" : "Use AI installed on this computer";
 }
 function chat() {
@@ -2994,6 +3012,7 @@ async function ask(prompt) {
   }
   if (!prompt && !R.pending.length) return;
   const room = R;
+  if (hosted && R.mode !== "Evidence") return hosted.ask(prompt);
   if (!R.pending.length && /^(?:what(?:'s| is) (?:the )?(?:current )?(?:time|date)(?: today)?|what time is it(?: now)?)\s*[?.!]*$/i.test(prompt)) {
     const at = Date.now();
     room.logs.push({question:prompt, at, scope:"This device", refs:[],
@@ -3121,7 +3140,7 @@ async function ask(prompt) {
 }
 async function attach(files) {
   const room = R;
-  if (!desktop && !node && files.some(f => ChatMedia.formats.test(f.name))) return act("workspaceHelp");
+  if (!desktop && !node && !hosted && files.some(f => ChatMedia.formats.test(f.name))) return act("workspaceHelp");
   assert(files.length + room.pending.length <= 8, "Attach up to eight files at once");
   const added = [];
   for (const f of files) {
@@ -3132,7 +3151,7 @@ async function attach(files) {
     const binary = f.name.match(ChatMedia.formats);
     if (binary) {
       assert(binary[1].toLowerCase()!=="pdf" || new TextDecoder().decode(bytes.slice(0,1024)).includes("%PDF-"), f.name+" · Invalid PDF header.");
-      tell("Processing " + f.name + " locally…");
+      tell(hosted ? "Review upload to SIRI Public" : "Processing " + f.name + " locally…");
       const result = await ChatMedia.decode(bytes, binary[1].toLowerCase());
       assert(room === R, "Chat changed");
       added.push({name:f.name, ...result, digest, at:Date.now()});
@@ -3266,7 +3285,47 @@ const get = async (path) => {
 const rawDetails = v=>"<details><summary>Technical details</summary>"+dump(v)+"</details>";
 const details = (v) => show("Evidence record",kv(Object.entries(v).filter(([,x])=>typeof x!=="object").slice(0,16).map(([k,x])=>info(k.replaceAll("_"," "),x)).join(""))+rawDetails(v),"file-text",true);
 const liveLink = () => '<a href="./live/">Open Live observations on this device</a>';
+// A portable copy contains readable work only. Never restore code, device authority,
+ // connection settings, account records or active sensor assignments from a file.
+async function transferChat(f) {
+  const values = new FormData(f), secret = values.get("secret");
+  const origin = R;
+  if(f.id==="transfer-out"){
+    const room = durableData().rooms.find(r=>r.id===R.id);
+    const work = {
+      name:room.name,draft:room.draft,
+      turns:room.logs.filter(l=>!privateReply(l)&&!l.pending)
+        .map(l=>({question:l.question,answer:l.parts.map(p=>p.kind+" · "+p.text).join("\\n"),plan:l.plan})),
+      documents:[...room.files,...room.outputs].map(x=>({name:x.name,text:x.text}))
+    };
+    const sealed=await signer.seal(work,await signer.derive(secret),"siri-transfer");
+    assert(JSON.stringify(sealed).length<32000000,"This chat is too large for transfer.");
+    download("SIRI-conversation.json",sealed);
+    dismiss();
+    return;
+  }
+  const file=values.get("copy");
+  assert(file && file.size<32000000,"Choose your own encrypted conversation file under 32 MB.");
+  const [work]=await signer.open(JSON.parse(await file.text()),secret,"siri-transfer");
+  assert(R===origin && !currentTask && !S(),"Finish current work before importing.");
+  const room=seedRoom();
+  room.name=String(work.name).slice(0,80);
+  room.draft=String(work.draft||"");
+  room.memory=false;
+  for(const [j,turn] of work.turns.entries()){
+    room.logs.push({question:String(turn.question),scope:"Imported copy",at:Date.now(),refs:[],
+      parts:[{kind:"Previous answer",text:String(turn.answer)}]});
+    if(turn.plan)room.outputs.push({id:random(12),name:"Plan-"+(j+1)+".json",text:JSON.stringify(turn.plan,null,2)});
+  }
+  for(const doc of work.documents)room.outputs.push({id:random(12),
+    name:String(doc.name).replace(/[^a-z0-9._ -]/gi,"_").slice(0,120)+".md",text:String(doc.text)});
+  rooms.unshift(room);
+  switchRoom(room);
+  tell("Imported a separate copy. Check Library for documents and plan records.");
+}
+
 async function act(action) {
+  if (hosted && hosted.handles(action)) return hosted.act(action);
   if (action === "stop-dictation") return workspaceVoice.cancel("Stopped. Draft unchanged.");
   if (action.startsWith("dictate:")) return workspaceVoice.toggle(action.split(":")[1]);
   if (action === "messages" || action.startsWith("dm-")) return privateMessages.act(action);
@@ -3459,16 +3518,21 @@ async function act(action) {
     case "attach":
       dismiss();
       if (drawer) { drawer = ""; render(); }
-      $("upload").accept = ".txt,.md,.markdown,.csv,.tsv,.json,.log" + (desktop || node ? ","+ChatMedia.extensions.join(",") : "");
+      $("upload").accept = ".txt,.md,.markdown,.csv,.tsv,.json,.log" + (desktop || node || hosted?.files() ? ","+ChatMedia.extensions.join(",") : "");
       $("upload").click();
       return;
     case "remove":
       R.pending.splice(Number(id), 1);
       return update();
+    case "transfer":
+      return show("Move a conversation",intro("Transfer this chat between Local and Public. The encrypted copy includes the draft, completed answers, document text and plan records. Live sensors, account data, credentials and model choices stay here. Use a separate transfer passphrase.")+
+        form("transfer-out",field("New transfer passphrase","secret","","password",'minlength="12" required autocomplete="new-password"'),"Export encrypted copy")+
+        form("transfer-in",'<label>Your exported copy<input type="file" name="copy" required accept=".json"></label>'+
+          field("Transfer passphrase","secret","","password",'minlength="12" required autocomplete="off"'),"Import as a new chat"),"folder");
     case "files":
       return show(
         "Library",
-        rooms
+        go("transfer","Move a conversation","download") + (rooms
           .map((r) =>
             r.files.length || r.outputs.length
               ? box(
@@ -3481,7 +3545,7 @@ async function act(action) {
                 )
               : "",
           )
-          .join("") || intro("Attach files in a chat and save answers here."),
+          .join("") || intro("Attach files in a chat and save answers here.")),
         "folder",
       );
     case "libraryFile":
@@ -3861,7 +3925,18 @@ async function act(action) {
             "Check files & install",
           ),
       );
+    case "starter":
+      return startLocalAI();
+    case "quitDesktop":
+      assert(bundled && !currentTask && !S(), "Stop active work before quitting SIRI.");
+      if (!confirm("Save your work and close SIRI Local for all tabs on this computer?")) return;
+      await save();
+      await desktopRequest("quit", {});
+      dismiss();
+      $("app").innerHTML = '<main class="empty stack"><h1>SIRI Local has closed</h1><p>You can close this tab. Open SIRI from your applications to return.</p></main>';
+      return;
     case "installed":
+      if (starterAvailable && !localEngine() && !browserLimit) return startLocalAI();
     case "models":
       return setupAI();
     case "comparison":
@@ -4045,7 +4120,8 @@ async function act(action) {
           item("owner", "shield-check", "My SIRI ID") +
             item("devices", "network", "Devices & compute") +
             item("theme", "sun", "Switch appearance") +
-            item("about", "info", "Storage, privacy & keyboard shortcuts"),
+            item("about", "info", "Storage, privacy & keyboard shortcuts") +
+            (bundled ? item("quitDesktop","square","Quit SIRI Local") : ""),
         ),
         "settings-2",
       );
@@ -4099,6 +4175,8 @@ function search(text) {
       .join("") || intro("No matching chats.");
 }
 async function submit(f) {
+  if (["transfer-out","transfer-in"].includes(f.id)) return transferChat(f);
+  if (hosted && f.id.startsWith("public-")) return hosted.submit(f);
   if (workspaceVoice.busy(f.id === "dm-send" ? "dmText" : "prompt"))
     return tell("Finish dictation and review your draft before sending.");
   if (f.id.startsWith("personal-")) return Personal.submit(f);
@@ -4313,7 +4391,7 @@ document.addEventListener("keydown", (e) => {
     return q("#follow-search button[type=submit]").focus();
   }
   if (e.key === "Escape" && !modal.open && drawer) act("closeDrawer");
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !modal.open) {
+  if (R && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !modal.open) {
     e.preventDefault();
     act("search");
   }
@@ -4352,6 +4430,8 @@ window.addEventListener("resize", () => {
 async function boot() {
   document.body.classList.toggle("light", localStorage.getItem("siri-theme") === "light");
   db = await openDB();
+  if (hosted) return hosted.login();
+  assert(!document.body.dataset.hosted, "Public sign-in failed to load.");
   vault = (await read("secure"))?.value;
   const guest = await read("guest");
   await enter(null, null, guest?.value, guest?.revision);
@@ -4390,6 +4470,17 @@ async function boot() {
     }).catch(() => tell("Offline caching unavailable"));
   }
   checkEngines().then(setReady);
+  // Landing links open a tool. No message, file or sensor is submitted on arrival.
+  if (!desktop && !node && location.hash.startsWith("#try=")) {
+    const action = location.hash.slice(5);
+    history.replaceState(null,"",location.pathname + location.search);
+    if (action === "guide") return act("guide");
+    if (action === "monitor") return act("sensors");
+    if (action === "files") return show("Check a spreadsheet",
+      intro("Choose a CSV file, then ask for the total of a column. The rows stay on this device.") +
+      btn("attach","Choose a file","file-text","action primary"),"file-text");
+    if (action === "write") return act("begin:create");
+  }
 }
 
 // Exact rational prices and inventory. Convert to strings before signing.
@@ -5554,6 +5645,7 @@ async function finishSetup() {
   $("prompt")?.focus();
 }
 async function setupAI(message = "") {
+  if (hosted) return hosted.panel();
   const room = R,
     owner = profile,
     pending = resumeQuestion;
@@ -5608,7 +5700,11 @@ async function setupAI(message = "") {
   const hasEngine = ready || nativeReady || enginePlan?.active ||
     (onNode && profile && session && allowed("inputs.send"));
   const setup =
-    hasEngine || (desktop && !enginePlan)
+    !hasEngine && starterAvailable && canRun && !browserLimit && (!desktop || enginePlan && !enginePlan.pinned)
+      ? intro("SmolLM2 135M runs on this device. It can draft short answers and may make mistakes. The starter AI uses about 162 MB of browser storage.") +
+        actions(btn("starter", bundled ? "Use included AI" : "Download starter AI · 162 MB", "download", "action primary")) +
+        btn("pack","Import your own copy","file-text","sub muted")
+      : hasEngine || (desktop && !enginePlan)
       ? ""
       : browserLimit
         ? note(esc(browserLimit))
@@ -5634,10 +5730,11 @@ async function setupAI(message = "") {
         ? intro("Your question is saved. For a general answer, choose a local AI engine. You can already check files, live readings or the SIRI guide.") +
           actions(btn("attach","Attach a file","paperclip")+btn("sensors","Connect sensor","activity")+btn("guide","SIRI guide","book-open"))
         : "") +
+      (starterAvailable && !hasEngine ? setup : "") +
       computerChoices() +
       menu(nodeChoice + builtIn + already) +
       browserComparison() +
-      setup +
+      (starterAvailable && !hasEngine ? "" : setup) +
       (pending
         ? ""
         : menu(
@@ -5653,6 +5750,52 @@ async function setupAI(message = "") {
       (pending ? btn("dismiss", "Keep editing") : liveLink()),
     "bot",
   );
+}
+async function startLocalAI() {
+  if (installing || !starterAvailable) return;
+  const room = R, account = profile;
+  const controller = new AbortController();
+  const task = { terminate: () => controller.abort() };
+  show("Preparing local AI",
+    '<p id="installStatus" role="status">Checking available space…</p><progress id="installProgress" aria-label="AI setup"></progress>' +
+    intro("Your questions stay on this device. Keep this tab open until setup finishes.") +
+    btn("stopInstall","Stop setup","square"), "download");
+  installing = task;
+  try {
+    if (!window.isSecureContext || !navigator.serviceWorker || !window.caches ||
+        !navigator.locks || !window.WebAssembly) throw Error("Use a browser with offline app storage enabled.");
+    const ready = await checkEngines();
+    if (installing !== task || R !== room || account !== profile) return;
+    if (enginePlan?.pinned) throw Error("Your preferred model is pinned. Check your model choices.");
+    if (!ready) {
+      if (browserLimit) throw Error(browserLimit);
+      await Promise.race([navigator.serviceWorker.ready, new Promise((_, reject) =>
+        setTimeout(() => reject(Error("Offline storage is unavailable. Check your browser settings.")),12000))]);
+      if (!navigator.serviceWorker.controller) throw Error("Reload SIRI once to finish enabling offline storage.");
+      let downloaded = 0;
+      await SiriCapabilities.importFiles("language", [], {
+        signal: controller.signal,
+        progress: n => {
+          if (installing !== task) return;
+          downloaded += n;
+          $("installStatus").textContent = "Preparing and verifying · " + SiriCapabilities.mb(downloaded);
+          $("installProgress").value = downloaded / 161714588;
+        }
+      });
+    }
+    if (installing !== task || R !== room || account !== profile) return;
+    assert(await localReady(), "Setup is incomplete. Try again.");
+    if (installing !== task) return;
+    installing = null;
+    setReady(true);
+    return act("mode:Device");
+  } catch (e) {
+    if (installing !== task) return;
+    installing = null;
+    return setupAI(e.message);
+  } finally {
+    if (installing === task) installing = null;
+  }
 }
 async function installAI() {
   if (installing) return;

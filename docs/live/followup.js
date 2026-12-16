@@ -320,7 +320,7 @@ const FollowUp = (() => {
             (p.suggestion ? line("Proposed alternatives · unverified", p.suggestion) : "") +
             (running
               ? row(
-                  (localEngine(p.goal) && R.mode !== "Node"
+                  ((localEngine(p.goal) || (hosted && R.mode !== "Evidence")) && R.mode !== "Node"
                     ? action("suggest", "Generate alternatives", "bot")
                     : btn("models", "Choose local AI for suggestions", "bot")) +
                     (number(p.start) && number(p.target) && p.unit
@@ -424,7 +424,7 @@ const FollowUp = (() => {
     );
   }
   const canResearch = () =>
-    node && !!session && sessionUntil > now() && !!me && allowed("inputs.send") && allowed("research.read");
+    hosted ? hosted.research() : node && !!session && sessionUntil > now() && !!me && allowed("inputs.send") && allowed("research.read");
   function research(inPlan, index) {
     if (!inPlan) context = null;
     const log = inPlan ? active().log : R.logs[index];
@@ -433,7 +433,7 @@ const FollowUp = (() => {
       return panel(
         "Research a question",
         note(
-          !node
+          hosted ? "This public service has not enabled external research." : !node
             ? "Web research is available on your local node. You can work with saved sources here."
             : !session || sessionUntil <= now() || !me
               ? "Unlock your SIRI ID on this node to approve a search."
@@ -942,6 +942,14 @@ const FollowUp = (() => {
       " Missing " +
       p.missing
     ).slice(0, 2900);
+    if (hosted && R.mode!=="Evidence") {
+      return hosted.ask(question,p.evidence.slice(-8),answer=>{
+        if(context?.p!==p || room!==R) return;
+        p.suggestion=answer;
+        history(p,"Generated alternatives. Check the predictions independently.");
+        home();
+      });
+    }
     const engine = localEngine(question);
     assert(
       engine && R.mode !== "Node",
@@ -1116,7 +1124,7 @@ const FollowUp = (() => {
       const kind = ["wiby", "web", "url", "papers", "food", "crossref", "wiki", "brave"][
         f.elements.kind.selectedIndex
       ];
-      const reply = await call("investigate", { kind, query: d.query });
+      const reply = hosted ? await hosted.search(kind,d.query) : await call("investigate", { kind, query: d.query });
       if (room !== R || !f.isConnected) return;
       const rows = reply.results.map((r) => ({ ...r, retrieved: reply.retrieved, kind, query: d.query }));
       compareSources(rows);

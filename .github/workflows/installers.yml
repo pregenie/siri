@@ -1,0 +1,58 @@
+name: SIRI download candidates
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Prepare an isolated wheel installation
+        shell: bash
+        run: |
+          uv build --wheel
+          uv venv --python 3.12
+          uv export --locked --no-dev --no-emit-project --no-header -o requirements.txt
+          uv pip install --require-hashes -r requirements.txt
+          uv pip install --no-deps dist/*.whl
+          uv pip install pyinstaller==6.22.3
+          uv run --no-sync python scripts/desktop/prepare.py artifacts/distribution --fetch
+      - name: Locate the Windows installer compiler
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6"
+          if (!(Test-Path "$compiler\ISCC.exe")) { choco install innosetup -y }
+          Add-Content -Path $env:GITHUB_PATH -Value $compiler
+      - run: uv run --no-sync python scripts/desktop/build.py
+      - run: npm install --no-save --ignore-scripts playwright@1.64.0
+      - run: npx playwright install --with-deps chromium
+      - run: uv run --no-sync python scripts/desktop/check.py --browser
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SIRI-test-${{ matrix.os }}
+          if-no-files-found: error
+          path: |
+            artifacts/desktop/*.dmg
+            artifacts/desktop/*.exe
+            artifacts/desktop/*.deb
+      - if: runner.os == 'Linux'
+        run: uv run --no-sync python scripts/desktop/website.py artifacts/site
+      - if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SIRI-web-app
+          path: artifacts/site
+          include-hidden-files: true

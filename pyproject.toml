@@ -68,7 +68,9 @@ siri = "siri.cli:app"
 packages = ["src/siri"]
 
 [tool.hatch.build.targets.wheel.force-include]
+"docs/app.html" = "siri/live/app.html"
 "docs/index.html" = "siri/live/index.html"
+"docs/site" = "siri/live/site"
 "docs/live" = "siri/live/web"
 "docs/sw.js" = "siri/live/sw.js"
 
