@@ -1839,6 +1839,9 @@ def workspace_assets(app: FastAPI) -> None:
             "messages.css",
             "siri_olm.js",
             "siri_olm_bg.wasm",
+            "attachments.js",
+            "reasoning.js",
+            "followup.js",
             "workspace.js",
             "guide.js",
             "analysis.js",
@@ -2044,6 +2047,8 @@ def create_node_app(
             in {"/api/live/capture.js", "/api/live/sensors.js", "/api/live/audio-worklet.js"}
             or path
             in {
+                # This route has its own loopback, origin, header and size checks.
+                "/api/workspace/extract",
                 "/api/v2/status",
                 "/api/v2/command",
                 "/api/v2/ask",
@@ -2140,6 +2145,9 @@ def create_node_app(
             html = html.replace("<body>", '<body data-node="1">')
         return HTMLResponse(html, headers={"Cache-Control": "no-store", "X-Frame-Options": "DENY"})
 
+    from siri.workspace import imports
+
+    imports.routes(app)
     workspace_assets(app)
 
     @app.get("/classic.html", response_class=HTMLResponse)
@@ -2993,21 +3001,24 @@ def create_node_app(
     @app.post("/api/pool/devices/enroll")
     def api_pool_enroll_device(req: PoolDeviceEnrollRequest, request: Request) -> dict[str, Any]:
         _require_control_auth(request, "node:control")
-        rec = pool_scheduler.enroll_device(
-            admission=(
-                None
-                if _is_loopback(request) and req.authorization is None
-                else lambda db: pool_authorization(req, db)
-            ),
-            device_id=req.device_id,
-            owner_id=req.owner_id,
-            hardware_class=req.hardware_class,
-            policy=req.policy,
-            available=req.available,
-            offered_memory_gb=req.offered_memory_gb,
-            max_concurrent_units=req.max_concurrent_units,
-            can_verify=req.can_verify,
-        )
+        try:
+            rec = pool_scheduler.enroll_device(
+                admission=(
+                    None
+                    if _is_loopback(request) and req.authorization is None
+                    else lambda db: pool_authorization(req, db)
+                ),
+                device_id=req.device_id,
+                owner_id=req.owner_id,
+                hardware_class=req.hardware_class,
+                policy=req.policy,
+                available=req.available,
+                offered_memory_gb=req.offered_memory_gb,
+                max_concurrent_units=req.max_concurrent_units,
+                can_verify=req.can_verify,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail="Check device ID and ownership.") from exc
         return pool_scheduler._device_to_view(rec).model_dump()
 
     @app.post("/api/pool/devices/{device_id}/offer")

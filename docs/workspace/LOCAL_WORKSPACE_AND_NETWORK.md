@@ -1,6 +1,6 @@
 # Local workspace and verified network access
 
-Updated December 14, 2026. This continues the workspace checkpoint on main at `d5417b3`. The [original acceptance cases](../../tests/workspace/acceptance.json) remain intact for historical comparison. The current requirement allows every user to operate the sensors on their own device, including a paired user with read-only grants.
+Updated December 16, 2026. This continues the workspace checkpoint on main at `d5417b3`. The [original acceptance cases](../../tests/workspace/acceptance.json) remain intact for historical comparison. The current requirement allows every user to operate the sensors on their own device, including a paired user with read-only grants.
 
 ## What works locally
 
@@ -14,7 +14,8 @@ Launch `.venv/bin/siri workspace` and open the displayed loopback address. A gue
 | Context and parking | Choose **Vehicle**, supply speed and supporting signals, and check the displayed explanation. **Confirm or correct** is a temporary report. Tests exercise motion, gaps, conflicts, stale signals, correction, stop and expiry. |
 | System analysis | Choose one system, then **Analyze**. Review the local model, evidence, question and eligible history. Temporary analyses disappear on close or stop. Retained analyses preserve the draft. A question can explicitly compare named systems. |
 | Conversation | **Chat memory** includes up to four completed local model exchanges from this chat with the same source scope. Turn it off or choose **Start fresh**. The latter preserves the transcript. Node questions, guide responses and temporary previews are excluded. |
-| Documents | Attach up to eight UTF-8 text, Markdown, CSV, TSV, JSON or log files, each up to 2 MiB. Search scans the entire text and returns bounded excerpts with line references. Simple matching labels with consistent units support subtotals. Scans, PDFs and office formats require text conversion. |
+| Documents | Attach up to eight UTF-8 text, Markdown, CSV, TSV, JSON or log files, each up to 2 MiB. Search scans the entire text and returns bounded excerpts with line references. Simple matching labels with consistent units support subtotals. A local workspace or loopback node also extracts PDF, Office, HTML, images and recordings. See [Questions and devices](QUESTIONS_AND_DEVICES.md) for limits and recognition requirements. |
+| Follow-ups | Save an objective against the original answer. Link evidence, compare options, schedule a review and measure changes. Cross-chat reuse of a saved lesson requires permission. |
 | UI and UX | Monitor shows the selected system, readings, estimates, evidence review and correction actions. A compact phone selector keeps readings visible. My SIRI ID distinguishes local use, pending verification and a signed session. Private history, sending, recovery, jobs and marketplace controls stay separate. |
 
 The parking estimate needs speed at or below 0.3 m/s over 30 seconds of continuous reports, at most five seconds apart, plus gear in park or ignition off with parking brake set. Motion or conflicting information prevents an inferred parking result. Long stops alone remain uncertain. Unknown calibration is disclosed. These thresholds are provisional. No physical vehicle or safety qualification has been performed.

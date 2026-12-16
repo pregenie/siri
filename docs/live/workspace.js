@@ -410,7 +410,7 @@ function dock() {
  ${btn("sensors", `${S() ? S() + ' <span class="smallHide">sensors</span>' : "Sensors"}`, "activity", "selector live")}
  <div class="auto"></div>${btn("models", `<span class="clip">${modelLabel()}</span>${i("chevron-down", 15)}`, "", "selector model", 'aria-label="Choose model"')}${workspaceVoice.button("prompt")}
  <button type="submit" class="ico send" aria-label="Send message">${i("send", 19)}</button></div></form>
- <div class="disclaimer">${i("lock", 13)} <span id="localScope">${esc(localScope())}</span> · ${profile ? "Unlocked" : "Guest · Unencrypted"} · ${btn("about", "Details", "", "small")}</div></div>`;
+ <div class="disclaimer">${i("lock", 13)} <span id="localScope">${esc(localScope())}</span> · ${profile ? "Unlocked" : "Guest · Unencrypted"} · ${btn("about", "Details", "", "small")} · ${btn("follow:all", FollowUp.badge(), "", "small")}</div></div>`;
 }
 const modal = $("modal"),
   menu = (s) => `<div class="menu">${s}</div>`,
@@ -432,6 +432,7 @@ const tick = (on) =>
   on ? `<span class="mint">${i("circle-check", 19)}</span>` : i("chevron-right", 17);
 
 function show(t, content, ic = "layers", wide = false) {
+  ChatMedia.cancel();
   workspaceVoice.cancel();
   if (!content.includes('id="privateMessages"')) privateMessages.close();
   if($("evidenceReview") && !content.includes('id="evidenceReview"'))review=null;
@@ -532,6 +533,7 @@ const safe =
       .then(() => fn(...args))
       .catch(error);
 function dismiss() {
+  ChatMedia.cancel();
   workspaceVoice.cancel();
   privateMessages.close();
   volatileTask?.abort();
@@ -647,6 +649,7 @@ async function enter(account = null, unlockKeys = null, data = null, version = 0
   ownerKey = account ? await signer.pub(account.device) : "";
   activeKey = account ? "secure" : "guest";
   revision = version;
+  FollowUp.clear();
   rooms = data?.rooms?.length ? data.rooms : [seedRoom()];
   R = rooms.find((x) => x.id === data?.current) || rooms[0];
   for (const r of rooms) {
@@ -2285,6 +2288,7 @@ async function generateLocal(engine, l, signal, history, context, temporary = fa
   } else text = await deviceAnswer(l, signal, false, history, context, temporary);
   if (!signal.aborted) {
     l.parts.push({ kind: "Interpretation", text, model });
+    if (!temporary) FollowUp.audit(l, text);
     l.localAnswer = true;
   }
 }
@@ -2370,14 +2374,14 @@ function answer(l, j) {
   ) {
     return (
       message(l.question) +
-      `<article class="reply">${assistant(l.scope)}<p>This question has no AI answer yet.</p>${btn("again:" + j, "Ask AI", "bot", "action primary")}</article>`
+      `<article class="reply">${assistant(l.scope)}<p>This question has no AI answer yet.</p>${btn("again:" + j, "Ask AI", "bot", "action primary") + btn("follow:open:"+j,"Follow up")}</article>`
     );
   }
   return (
     message(l.question) +
     `<article class="reply">${assistant(l.scope)}${l.refs.find((x) => x.trend?.length > 2) ? plot(l.refs.find((x) => x.trend?.length > 2)) : ""}${l.parts.map((x) => "<p><b>" + esc(x.kind) + "</b> · " + esc(privateStatus.get(l) ?? x.text) + (x.index != null ? btn("ref:" + j + ":" + x.index, x.index + 1, "", "ref", 'aria-label="Source ' + (x.index + 1) + '"') : "") + "</p>").join("")}
  ${l.pending ? '<p class="muted" id="generating" role="status">Thinking…</p>' : ""}
- <div class="row answerActions wrap" ${l.pending ? "hidden" : ""}>${ib("copy:" + j, "copy", "Copy answer") + ib("output:" + j, "file-down", "Save as output") + ib("again:" + j, "refresh-cw", "Reevaluate with current sources") + btn("refs:" + j, "Sources · " + l.refs.length, "book-open", "sourceBtn") + (privateReply(l) ? "" : btn("flag:" + j, l.correction ? "Review correction" : "Flag answer", "message-square", "sourceBtn"))}</div></article>`
+ <div class="row answerActions wrap" ${l.pending ? "hidden" : ""}>${ib("copy:" + j, "copy", "Copy answer") + ib("output:" + j, "file-down", "Save as output") + ib("again:" + j, "refresh-cw", "Reevaluate with current sources") + btn("refs:" + j, "Sources · " + l.refs.length, "book-open", "sourceBtn") + (privateReply(l) ? "" : btn("follow:open:" + j, "Follow up", "layers", "sourceBtn") + btn("flag:" + j, l.correction ? "Review correction" : "Flag answer", "message-square", "sourceBtn"))}</div></article>`
   );
 }
 function engineHint() {
@@ -2439,6 +2443,7 @@ function render(bottom = false) {
   resizeInput();
   workspaceVoice.paint();
   app.ariaBusy = "false";
+  FollowUp.refresh();
 }
 function resizeInput() {
   const el = $("prompt");
@@ -2858,6 +2863,7 @@ async function ask(prompt) {
     );
   const question=prompt || "Review the attached files";
   const refs=snapshot(room, question);
+  if (R.mode!=="Node") refs.push(...FollowUp.recall(question,refs));
   const engine=localEngine(question);
   const useDevice=!!engine && !(R.mode==="Auto" && refs.some(r=>r.kind==="Example replay"));
   const history=SiriAnalysis.recent(room,refs);
@@ -2882,6 +2888,7 @@ async function ask(prompt) {
   }
   R.pending=[];
   const l={question,refs,scope:localScope(),at:Date.now(),parts:evidence(refs)};
+  if (refs.some(r=>r.lesson))l.usedLesson=true;
   if (R.name === "New chat") R.name = question.slice(0, 44);
   R.logs.push(l);
   R.draft = "";
@@ -2950,6 +2957,15 @@ async function attach(files) {
     const bytes = await f.arrayBuffer(),
       digest = await signer.digest(bytes);
     if ([...room.pending, ...added].some((x) => x.digest === digest)) continue;
+    const binary = f.name.match(ChatMedia.formats);
+    if (binary) {
+      assert(binary[1].toLowerCase()!=="pdf" || new TextDecoder().decode(bytes.slice(0,1024)).includes("%PDF-"), f.name+" · Invalid PDF header.");
+      tell("Processing " + f.name + " locally…");
+      const result = await ChatMedia.decode(bytes, binary[1].toLowerCase());
+      assert(room === R, "Chat changed");
+      added.push({name:f.name, ...result, digest, at:Date.now()});
+      continue;
+    }
     assert(
       /\.(txt|csv|md|json|log|tsv|markdown)$/i.test(f.name),
       f.name + " · Choose UTF-8 text, CSV, TSV, Markdown, JSON or a log file.",
@@ -2966,7 +2982,8 @@ async function attach(files) {
     added.push({ name: f.name, text, status, digest, at: Date.now() });
   }
   assert(room === R, "Chat changed");
-  room.pending.push(...added);
+  assert(room.pending.length + added.length <= 8, "Attach up to eight files at once");
+  room.pending.push(...added.filter(a=>!room.pending.some(x=>x.digest===a.digest)));
   update();
   tell(added.map((x) => x.status).join(" · "));
 }
@@ -3006,6 +3023,7 @@ function runAgent(task) {
   }, 450);
 }
 function switchRoom(room) {
+  FollowUp.clear();
   clearTimeout(timer);
   $("notice").textContent = "";
   stopAll();
@@ -3188,11 +3206,16 @@ async function act(action) {
     case "cancel":
       cancelTask();
       return update();
+    case "media": return ChatMedia.act(id);
+    case "follow": return FollowUp.act(id,k);
     case "plus":
       return show(
         "Add to this chat",
         menu(
-          item("attach", "paperclip", "Attach files", "Text, Markdown, CSV, JSON · up to eight") +
+          item("attach", "paperclip", "Attach files", (desktop||node?"Documents, tables, images, video or audio":"Text, Markdown, CSV or JSON") + " · 8 files, 2 MiB each") +
+            ((desktop||node)?item("media:photo","camera","Take photo")+item("media:video","activity","Live video and sound")+item("media:sound","mic","Live microphone"):"") +
+            item("follow:research","book-open","Research a question","Choose a source and approve the query") +
+            item("follow:all","layers","Follow-ups and learning","Review ongoing questions and saved findings") +
             item("sensors", "activity", "Add sensor") +
             item("agents", "bot", "Run a check"),
         ),
@@ -3767,6 +3790,7 @@ function search(text) {
 async function submit(f) {
   if (workspaceVoice.busy(f.id === "dm-send" ? "dmText" : "prompt"))
     return tell("Finish dictation and review your draft before sending.");
+  if (f.id.startsWith("follow-")) return FollowUp.submit(f);
   if (f.id.startsWith("dm-")) return privateMessages.submit(f);
   const id = f.id,
     d = Object.fromEntries(new FormData(f)),

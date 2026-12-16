@@ -2408,3 +2408,24 @@ code,
 .eventRow > .action { flex-shrink: 0; }
 #packBudget .box, #eventLabel .infoStrip { overflow-wrap: anywhere; }
 #eventLabel details, #importCapability input { min-width: 0; max-width: 100%; }
+
+.inquiry {
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.inquiry .pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  gap: 12px;
+}
+.inquiry .field,
+.inquiry .field select,
+.inquiry .field input {
+  min-width: 0;
+  max-width: 100%;
+}
+#samples {
+  white-space: pre-wrap;
+  max-height: 30vh;
+  overflow: auto;
+}

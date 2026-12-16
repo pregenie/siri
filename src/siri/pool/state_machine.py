@@ -141,7 +141,8 @@ class PoolScheduler:
                 )
                 session.add(device)
             else:
-                existing.owner_id = owner_id
+                if existing.owner_id != owner_id:
+                    raise ValueError("Device already belongs to another owner")
                 existing.hardware_class = hardware_class
                 existing.status = "enrolled"
                 existing.policy_version = pol.policy_version

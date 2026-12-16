@@ -141,10 +141,13 @@ class MediaAnalyzer:
             recognition_requested=requested,
         )
         if isinstance(packet, Audio):
-            return Features(evidence, self._audio(raw, packet.transcribe))
+            return Features(evidence, self.audio_window(raw, packet.transcribe))
         return self._video(evidence, raw, packet)
 
-    def _audio(self, raw: bytes, transcribe: bool) -> Record:
+    def audio_window(self, raw: bytes, transcribe: bool) -> Record:
+        """Analyze at most six seconds of 16 kHz PCM, including a short file tail."""
+        if not raw or len(raw) % 2 or len(raw) > 192000:
+            raise ValueError("Invalid PCM window.")
         samples = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
         rms = _level(float(np.sqrt(np.mean(samples * samples))))
         peak = _level(float(np.max(np.abs(samples))))

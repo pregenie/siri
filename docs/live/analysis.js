@@ -212,6 +212,11 @@ const SiriAnalysis = (() => {
       }
     }
     const refs = rows.map((row) => ({ kind: "Reported", name: file.name, digest: file.digest, ...row }));
+    const subtotal = typeof Inquiry !== "undefined" && Inquiry.column(file,question);
+    if (subtotal) {
+      refs.unshift(subtotal);
+      return {refs,count};
+    }
     const selected = aggregate.filter((a) => tokens(a.name).some((t) => terms.includes(t)));
     const data = selected.length
       ? selected
@@ -243,9 +248,10 @@ const SiriAnalysis = (() => {
         digest: file.digest,
         line: data[0].line,
         lines: data.map((a) => a.line),
+        total, unit, subject:data[0].name, period:"period unknown",
         quote:
           `Subtotal of ${data.length} matching rows · ${display(total)}` +
-          (data.length <= 8 ? " (" + data.map((a) => display(a.value)).join(" + ") + ")" : ""),
+          (data.length <= 8 ? " (" + data.map((a) => display(a.value)).join(" + ") + ")" : "")+" · period unknown",
       });
     }
     return { refs, count };
@@ -348,7 +354,7 @@ const SiriAnalysis = (() => {
       .slice(room.memoryStart || 0)
       .filter(
         (l) =>
-          l.localAnswer &&
+          l.localAnswer && !l.usedLesson && !l.disagreement &&
           !l.pending &&
           scopeOf(l.refs) === key &&
           l.parts.some((p) => p.kind === "Interpretation" && p.model),

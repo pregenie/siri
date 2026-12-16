@@ -1,5 +1,7 @@
 # SIRI personal workspace
 
+See [Questions, evidence and personal devices](QUESTIONS_AND_DEVICES.md) for attachments, research permissions, follow-ups and working across several machines. The [implementation review](IMPLEMENTATION_REVIEW_2026-12-16.md) maps all 49 requirements to the checks and remaining limits.
+
 Use **Messages** on a verified node for private one-to-one conversations. The microphone in Messages and Chat turns speech into an editable draft on this device. See [Private messages and dictation](MESSAGES.md) for contact approval, speech files, offline delivery and operator setup.
 
 Open **Monitor → Sensor capabilities** to choose analysis and history limits. Use **Label event** on a retained reading or **Models and storage** to manage optional browser packs. See [Sensor capabilities and human reports](SENSOR_CAPABILITIES.md) for examples, privacy, cleanup and site checks.

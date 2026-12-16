@@ -198,9 +198,13 @@ def desktop_app(chat: LocalChat) -> FastAPI:
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifetime)
 
+    from siri.workspace import imports
+
+    imports.routes(app)
+
     @app.middleware("http")
     async def local(request: Request, call_next: Any) -> Response:
-        denied = gate(request)
+        denied = None if request.url.path == imports.PATH else gate(request)
         if denied is not None:
             return denied
         response: Response = await call_next(request)

@@ -268,7 +268,7 @@ class Commands:
                     "unauthenticated",
                 )
                 assert active
-                if (via_node or op.startswith("message-")) and op != "lock":
+                if (via_node or op == "investigate" or op.startswith("message-")) and op != "lock":
                     from siri.node.network import verify as verify_connection
 
                     try:
@@ -300,6 +300,10 @@ class Commands:
                     "result": result if op in {"settle", "round", "delivery", "publish"} else None,
                 },
             )
+        if op == "investigate":
+            from siri.workspace.research import investigate
+
+            return investigate(args["kind"], args["query"])
         if op in {"message-send", "message-poll"} and result.pop("_forward", False):
             from siri.identity.messages import forward
 
@@ -315,6 +319,11 @@ class Commands:
             return dispatch(db, p, op, args)
         if op in OPS:
             return trade(db, p, op, args, self)
+        if op == "investigate":
+            fields(args, "kind", "query")
+            p.scope("research.read")
+            p.scope("inputs.send")
+            return {}
         if op == "verify-provider":
             import httpx
 

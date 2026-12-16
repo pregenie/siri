@@ -2599,7 +2599,9 @@ def pool_worker(
     coordinator_url: Annotated[
         str, typer.Option(help="Live coordinator base URL (e.g. https://192.168.1.42:8420).")
     ] = "http://127.0.0.1:8420",
-    owner_id: Annotated[str, typer.Option(help="Distinct owner ID for this device.")] = "owner-b",
+    owner_id: Annotated[
+        str, typer.Option(help="Use the same owner ID on all your devices.")
+    ] = "owner-b",
     device_id: Annotated[str, typer.Option(help="Unique device ID.")] = "worker-device-1",
     role: Annotated[
         str, typer.Option(help="Worker role: compute | verifier | both.")
