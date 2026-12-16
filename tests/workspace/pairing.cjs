@@ -69,10 +69,15 @@ async function run() {
     await owner.click("owner");
     await owner.click("archive");
     const archive = await owner.receive({ secret: pass, dataKey, dataConfirm: dataKey });
-    await owner.click("grants");
-    await owner.click("invite");
+    await owner.click("dismiss");
+    await owner.click("myDevices");
+    await owner.click("personal:add");
+    await owner.click("invite:personal");
+    assert(await owner.page.isChecked("#personal"));
+    await owner.page.uncheck("#personal");
     const invitation = await owner.receive({ secret: pass });
-    await phone.click("owner");
+    await phone.click("myDevices");
+    await phone.click("personal:add");
     await phone.click("respond");
     const response = await phone.receive({ secret: pass, confirm: pass }, invitation);
     const code = await phone.code();
@@ -110,6 +115,7 @@ async function run() {
       }
     });
     assert.match(denied, /inputs.send/);
+    await phone.click("admin");
     await phone.click("devices");
     await phone.click("jobs");
     await phone.page.getByText(/No jobs for this account/).waitFor();
@@ -124,6 +130,7 @@ async function run() {
     await owner.page.click('[data-do^="revoke:"]');
     await owner.submit({ secret: pass });
     await owner.wait("grants");
+    await phone.click("admin");
     await phone.click("devices");
     await phone.click("jobs");
     await phone.page.waitForSelector("#error");

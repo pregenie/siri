@@ -2,7 +2,7 @@
   "stop": "a an the i me mine my are is was does do can may am in of to on here this for and or how why where it if when would could about be what which that from with you your we us our as there any have has should please explain tell project platform siri will did",
   "topics": {
     "identity": "\\b(?:siri (?:mean|short for|acronym|full name)|(?:meaning|purpose|mission|name) of siri|siri.{0,48}\\b(?:stand[s]? for|acronym|initials|full name|mission|purpose)|initials siri)\\b|\\b(?:point of siri|what (?:exactly )?does (?:siri|this platform) do|about (?:the )?siri platform)\\b|^(?:can you )?(?:teach me|tell me more) about siri[?!. ]*$",
-    "welcome": "\\b(?:improve my life|what can you do for me|new to siri)\\b|\\b(?:why (?:would|should) i (?:join|use) siri|(?:become|more) self[- ]sufficient with siri|how (?:can|do) i get started(?: with siri)?)\\b",
+    "welcome": "^what can siri do[?!. ]*$|\\b(?:improve my life|what can you do for me|new to siri)\\b|\\b(?:why (?:would|should) i (?:join|use) siri|(?:become|more) self[- ]sufficient with siri|how (?:can|do) i get started(?: with siri)?)\\b",
     "control": "\\b(?:force|compel|mandatory|voluntary)\\b.*\\b(?:install|siri|participat\\w*)\\b|\\bsiri\\b.*\\b(?:force|compel|mandatory)\\b|\\b(?:do i (?:have|need) to|must i|required to)\\b.*\\b(?:share|participate|contribute)\\b",
     "knowledge": "\\b(?:learning|teaching|lesson|knowledge|educational)\\b.*\\b(?:qualify|outcome|credit\\w*|contribution|earn|verif\\w*)\\b|\\b(?:earn|paid|credits?|qualif\\w*)\\b.*\\b(?:teaching|teach someone|sharing knowledge|lessons?)\\b",
     "health": "\\b(?:earn|paid|credits?|qualif\\w*)\\b.*\\b(?:health|access (?:to )?care|healthcare)\\b",
@@ -81,7 +81,7 @@
     ]
   ],
   "help": {
-    "feedback": "Choose Flag answer under a response. Remove private details, enter a proposed correction and save it locally. Open SIRI guide and choose My corrections to review, remove or export it. A separate reviewer checks the source before the change can enter a new guide.",
-    "guideInfo": "Open SIRI guide to search the offline topics and their sources. To teach a correction, choose Flag answer. For a model update in a development checkout, run siri knowledge check and siri knowledge prepare, train a matching adapter, then use siri knowledge qualify to compare it with the original. A saved conversation never trains an adapter automatically."
+    "feedback": "Choose Correct under a response. Remove private details, enter a proposed correction and save it locally. Open Settings and select SIRI guide and choose My corrections to review, remove or export it. A separate reviewer checks the source before the change can enter a new guide.",
+    "guideInfo": "Open Settings and select SIRI guide to search the offline topics and their sources. To teach a correction, choose Correct. For a model update in a development checkout, run siri knowledge check and siri knowledge prepare, train a matching adapter, then use siri knowledge qualify to compare it with the original. A saved conversation never trains an adapter automatically."
   }
 }

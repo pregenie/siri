@@ -1,6 +1,6 @@
 # Sensor capabilities and human reports
 
-Open **Monitor → Sensor capabilities** in the workspace. Selecting a capability never starts a sensor, grants permission or enrolls a device. Processing stays on this device. Numeric analysis works without model files.
+Open **Monitor → Sensor settings, checks and forecasts → Sensor capabilities** in the workspace. Selecting a capability never starts a sensor, grants permission or enrolls a device. Processing stays on this device. Numeric analysis works without model files.
 
 ## Choose what to run
 

@@ -213,7 +213,7 @@ const Inquiry = (() => {
     if (p.next <= now) return "Check-in due";
     if (
       p.selected != null &&
-      p.horizon <= now &&
+      p.horizon != null && p.horizon <= now &&
       !p.reviews?.some((r) => r.observed >= p.horizon && r.verified)
     )
       return "Prediction due";
@@ -250,7 +250,7 @@ const Inquiry = (() => {
           p.target === p.start
             ? Math.abs(o.expected - p.target)
             : Math.max(0, margin * (p.target - o.expected));
-        const fits = o.cost <= p.budget && o.meets && o.test?.verdict !== "Refuted";
+        const fits = (p.budget == null || p.budget === "" || o.cost <= p.budget) && o.meets && o.test?.verdict !== "Refuted";
         const verified = o.test?.verdict === "Supported";
         return { ...o, index, fits, verified, gap: round(gap) };
       })

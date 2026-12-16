@@ -311,26 +311,29 @@ function sidebar() {
       )
       .join("");
   return `<aside class="left col" aria-label="Chats and tools"><div class="bar between"><div class="row brand">${brand(31)}SIRI</div>${ib("left", "panel-left", "Close sidebar", 19)}</div><div class="scroll"><div class="col">
- ${btn("new", "New chat", "square-pen", "nav create")}${nav("messages", "messages-square", "Messages")}${nav("search", "search", "Search chats", '<span class="shortcut">⌘ K</span>')}${nav("files", "folder", "Library")}
- <div class="group">Workspace</div>${nav("sensors", "activity", "Sensors", S() ? `<span class="tiny">${S()} on</span>` : "")}${nav("devices", "network", "Devices & compute")}${nav("owner", "shield-check", "My SIRI ID")}${nav("credits", "wallet", "My credits")}${nav("market", "boxes", "Marketplace")}${nav("guide", "book-open", "SIRI guide")}${nav("improve", "brain-circuit", "Self-improvement")}${nav("admin", "settings-2", "Administration")}
+ ${btn("new", "New chat", "square-pen", "nav create")}${nav("search", "search", "Conversations", '<span class="shortcut">⌘ K</span>')}${nav("follow:all","layers",'My work<span class="workDue"></span>')}${nav("files", "folder", "Library")}${nav("messages", "messages-square", "Messages")}
+ <div id="nextWork">${FollowUp.upcoming()}</div>
  ${list(true) ? '<div class="group">Pinned</div>' + list(true) : ""}
  <div class="group">Recent chats</div>${list(false)}
  </div></div>
+ <div class="utilities">${nav("myDevices","network","My devices")}${nav("admin","settings-2","Settings")}</div>
  <div class="row account">${btn("owner", `<span class="avatar">${esc(displayName().slice(0, 2).toUpperCase())}</span><span class="col min"><span class="clip sub medium">${esc(displayName())}</span><small>${session && sessionUntil>now() ? (me ? "Signed in · checked on use" : "Signed in · network locked") : "Local only · network locked"}</small></span>`, "", "who")}${profile ? ib("lock", "lock", "Lock now") : ""}${ib("theme", document.body.classList.contains("light") ? "moon" : "sun", "Switch appearance")}</div></aside>`;
 }
 const tabs = () =>
   `<div class="tabs" role="group" aria-label="Interface layout">${[
     ["chat", "Chat", "message-square"],
     ["monitor", "Monitor", "activity"],
-    ["cli", "CLI", "terminal"],
+    ...(view === "cli" ? [["cli", "CLI", "terminal"]] : []),
   ]
     .map(([k, n, ic]) =>
       btn("view:" + k, n, ic, view === k ? "active" : "", `aria-pressed="${view === k}"`),
     )
     .join("")}</div>`;
+let updateAvailable = false;
 function header() {
   let title = `<span class="clip">${esc(R.name)}</span>${i("chevron-down", 16)}`;
-  return `<header class="top bar">${ib("left", "panel-left", "Open sidebar", 20, "showNav")}${btn("opts:" + R.id, title, "", "titleRow")}${tabs()}${ib("right", "panel-right", "Open context", 20, "showInfo")}</header>
+  return `<header class="top bar">${ib("left", "panel-left", "Open sidebar", 20, "showNav")}${btn("opts:" + R.id, title, "", "titleRow")}${btn("follow:all",'<span class="workDue"></span>',"layers","mobileWork",'aria-label="My work"')}${tabs()}${ib("right", "panel-right", "Open context", 20, "showInfo")}</header>
+ ${updateAvailable ? '<div id="workspaceUpdate" class="row">' + btn("reloadWorkspace","Update ready · Reload when finished","refresh-cw","small") + ib("later","x","Later",15) + '</div>' : ""}
  <div class="miniTitle">${btn("opts:" + R.id, title, "", "min")}${btn("about", "Privacy", "info", "muted small")}</div>`;
 }
 function section(k, title, count, add, body) {
@@ -405,14 +408,14 @@ function setReady(ready) {
   if ($("engineHint")) $("engineHint").textContent = engineHint();
 }
 function dock() {
-  return `<div class="reading dock"><form id="composer" class="composer"><div class="files">${S() && view !== "monitor" ? btn("stopall", "Stop all", "square", "chip stopCapture") : ""}${R.pending.map((f, j) => `<span class="chip">${i("file", 16)}<span class="clip">${esc(f.name)}</span>${ib("remove:" + j, "x", "Remove attachment", 15)}</span>`).join("")}</div>
- <textarea rows="1" id="prompt" aria-label="Message SIRI" placeholder="${view === "monitor" ? "Ask about these readings…" : "Ask SIRI anything…"}">${esc(R.draft)}</textarea>
+  return `<div class="reading dock"><form id="composer" class="composer"><div class="files">${S() && view !== "monitor" ? btn("view:monitor",S()+" live","activity","chip") + btn("stopall", "Stop all", "square", "chip stopCapture") : ""}${R.pending.map((f, j) => `<span class="chip">${i("file", 16)}<span class="clip">${esc(f.name)}</span>${ib("remove:" + j, "x", "Remove attachment", 15)}</span>`).join("")}</div>
+ <textarea rows="1" id="prompt" aria-label="Message SIRI" placeholder="${view === "monitor" ? "Ask about these readings…" : "Ask anything or describe a goal…"}">${esc(R.draft)}</textarea>
  ${workspaceVoice.status("prompt")}
- <div class="row composeBottom">${ib("plus", "plus", "Attach files or add context", 23)}
- ${btn("sensors", `${S() ? S() + ' <span class="smallHide">sensors</span>' : "Sensors"}`, "activity", "selector live")}
+ <div class="row composeBottom">${ib("plus", "plus", "More tools and input options", 21)}${ib("attach","paperclip","Attach files")}${desktop || node ? ib("media:photo","camera","Take a photo") : ""}
+ ${btn("sensors", '<span>' + (S() ? S()+" live" : "Sensors") + '</span>', "activity", "selector live",'aria-label="Connect sensors and streams"')}
  <div class="auto"></div>${btn("models", `<span class="clip">${modelLabel()}</span>${i("chevron-down", 15)}`, "", "selector model", 'aria-label="Choose model"')}${workspaceVoice.button("prompt")}
  <button type="submit" class="ico send" aria-label="Send message">${i("send", 19)}</button></div></form>
- <div class="disclaimer">${i("lock", 13)} <span id="localScope">${esc(localScope())}</span> · ${profile ? "Unlocked" : "Guest · Unencrypted"} · ${btn("about", "Details", "", "small")} · ${btn("follow:all", FollowUp.badge(), "", "small")}</div></div>`;
+ <div class="disclaimer">${i("lock", 13)} <span id="localScope">${esc(localScope())}</span> · ${profile ? "Unlocked" : "Guest · Unencrypted"} · ${btn("about", "Details", "", "small")}</div></div>`;
 }
 const modal = $("modal"),
   menu = (s) => `<div class="menu">${s}</div>`,
@@ -437,6 +440,7 @@ function show(t, content, ic = "layers", wide = false) {
   ChatMedia.cancel();
   workspaceVoice.cancel();
   if (!content.includes('id="privateMessages"')) privateMessages.close();
+  if ($("deviceList")) discovery.cancelAll();
   if($("evidenceReview") && !content.includes('id="evidenceReview"'))review=null;
   modal.className = wide ? "wide" : "";
   modal.innerHTML = `<div class="dialoghead"><span class="mint">${i(ic, 21)}</span><h2 id="dialog-title" class="auto">${esc(t)}</h2>${ib("dismiss", "x", "Close", 20)}</div><div class="dialogbody stack">${content}</div>`;
@@ -464,7 +468,7 @@ let rooms = [],
   drawer = "",
   folded = new Set(),
   leftOff = false,
-  rightOff = false;
+  rightOff = null;
 let saving = Promise.resolve(),
   db,
   timer,
@@ -539,6 +543,7 @@ function dismiss() {
   ChatMedia.cancel();
   workspaceVoice.cancel();
   privateMessages.close();
+  if ($("deviceList")) discovery.cancelAll();
   volatileTask?.abort();
   volatileTask=null;
   review=null;
@@ -732,6 +737,7 @@ async function lock() {
   } finally {
     const guest = await read("guest");
     await enter(null, null, guest?.value, guest?.revision);
+  if (!compact() && document.activeElement === document.body && !R.draft) $("prompt").focus();
     tell("Locked · guest workspace");
   }
 }
@@ -949,7 +955,7 @@ function identityAction(op, id) {
         revoke: note("Revoke " + esc(id) + " at the next authority update."),
         invite: note(
           "Valid for 5 minutes. Grants this device job status and profile access for one day.",
-        ) + check("Also allow this device to send and receive my private tasks", "personal"),
+        ) + check("Also allow this device to send and receive my private tasks", "personal", id === "personal"),
         approve:
           inputFile() +
           field(
@@ -991,7 +997,7 @@ function identityAction(op, id) {
             ) +
             check("Exchange private messages with approved contacts", "messaging", grant().scopes.includes("messages.exchange")) +
             check("Use my own devices for private tasks", "personal", grant().scopes.includes("personal.compute")) +
-            check("View research decisions on this node","research",grant().scopes.includes("research.read"))+
+            check("Search approved sources and view research decisions","research",grant().scopes.includes("research.read"))+
             check("List products and services", "list", grant().scopes.includes("market.list")) +
             check("Make offers and agree to terms", "order", grant().scopes.includes("market.order")) +
             pw(),
@@ -1330,60 +1336,14 @@ async function identityForm(id, d, file) {
   identityPanel();
 }
 
-const sources = [...deviceSensors.sources];
-for (const audio of [true, false]) {
-  sources.push({
-    name: audio ? "mic" : "camera",
-    title: audio ? "Microphone · sound level" : "Camera · mean brightness",
-    available: !!navigator.mediaDevices?.getUserMedia,
-    start: async (c) => {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio, video: !audio });
-      c.cleanup(() => stream.getTracks().forEach((t) => t.stop()));
-      if (!c.running()) return;
-      for (const t of stream.getTracks()) c.on(t, "ended", () => c.stop("Disconnected"));
-      if (audio) {
-        const ac = new AudioContext();
-        c.cleanup(() => ac.close());
-        const analyzer = ac.createAnalyser();
-        ac.createMediaStreamSource(stream).connect(analyzer);
-        const buf = new Float32Array(analyzer.fftSize);
-        c.interval(() => {
-          analyzer.getFloatTimeDomainData(buf);
-          c.emit([["RMS", Math.sqrt(buf.reduce((a, x) => a + x * x, 0) / buf.length), "FS"]]);
-        }, 250);
-      } else {
-        const video = document.createElement("video");
-        video.muted = true;
-        video.playsInline = true;
-        video.srcObject = stream;
-        c.cleanup(() => {
-          video.pause();
-          video.srcObject = null;
-        });
-        await video.play();
-        const canvas = document.createElement("canvas");
-        canvas.width = 32;
-        canvas.height = 24;
-        const ctx = canvas.getContext("2d", { willReadFrequently: true });
-        c.interval(() => {
-          if (video.readyState < 2) return;
-          ctx.drawImage(video, 0, 0, 32, 24);
-          const a = ctx.getImageData(0, 0, 32, 24).data;
-          let sum = 0;
-          for (let j = 0; j < a.length; j += 4) sum += a[j] + a[j + 1] + a[j + 2];
-          c.emit([["brightness", sum / 2304, "RGB"]]);
-        }, 500);
-      }
-    },
-  });
-}
-const discovery = createSensorDiscovery([
-  { name: "mic", supported: !!navigator.mediaDevices?.getUserMedia },
-]);
-discovery.watch(workspaceVoice.paint, (name, reason) => {
+const sources = [...deviceSensors.sources, ...deviceSensors.media];
+const discovery = deviceSensors.discovery;
+discovery.watch(updateDevices, (name, reason) => {
   if (name === "mic") workspaceVoice.cancel(reason);
+  active.get(name)?.stop(reason);
 });
 SiriCapabilities.changed(safe(async () => setReady(await localReady())));
+
 const textField = (title, id, v = "") => field(title, id, v, "text", 'required maxlength="72"');
 const sampleField = () =>
   field("Reading · original unit", "sample", "", "number", 'step="any" required');
@@ -1392,7 +1352,7 @@ const latest = (s) => s.samples.at(-1);
 const valueOf = (s) => (latest(s) ? latest(s).value + " " + s.unit : "No reading");
 const statusOf = (s) =>
   !s.closed && active.get(s.adapter)?.session === s.session
-    ? Date.now() - latest(s)?.at > Math.max(35000, 3000 / s.request)
+    ? !latest(s) ? "Waiting" : Date.now() - latest(s).at > Math.max(35000, 3000 / s.request)
       ? "Stale"
       : "Live"
     : s.closed ? "Archived" : s.status || "Stopped";
@@ -1447,7 +1407,7 @@ function systemFields(old = {}, multi = false) {
 }
 function preview(name) {
   const source = sources.find((x) => x.name === name);
-  assert(source?.available, "This browser cannot open that input");
+  assert(source && (discovery.canStart(name) || discovery.canPreview(name)), "Check this input in Add sensor first");
   return start({
     adapter: name,
     name: source.title,
@@ -1463,7 +1423,13 @@ function preview(name) {
     system: "",
   });
 }
+function canBind(s) {
+  const current = active.get(s.adapter);
+  return s.adapter === "manual" ||
+    (discovery.canStart(s.adapter) && (!current || current.session === s.session));
+}
 function assignment(s, j) {
+  if (!canBind(s)) return sensorMenu();
   const live = active.get(s.adapter)?.session === s.session;
   show(
     "Assign sensor",
@@ -1487,8 +1453,9 @@ function assignment(s, j) {
           : note("Location clears on stop.")) +
         intro(
           "Leave the system blank to view independently. Choose Vehicle for parking estimates. Use 1 for on and 0 for off with gear, ignition or brake signals.",
-        ),
-      live ? "Apply to future reports" : s.adapter === "manual" ? "Start new series" : "Start input",
+        ) + '<small id="sensorUnavailable" role="status"></small>',
+      live ? "Apply to future reports" : s.adapter === "manual" ? "Start new series" :
+        discovery.state(s.adapter).state === "external" ? "Connect" : "Start input",
     ),
     "activity",
   );
@@ -1557,7 +1524,7 @@ function statusSummary() {
       "Start a sensor, then choose Assign sensor on its card. You can also choose Configure before starting.",
     );
   const result = sys ? SiriAnalysis.state(channels, sys, Date.now()) : null;
-  return `<div class="condition stack">${result ? `<div class="between wrap"><strong>${esc(sys.name)}</strong><b class="mint">${esc(result.label)}</b></div><span>${esc(result.reason)}</span>` : intro("Standalone · Select a reading to assign it to a system at any time.")}${actions((channels.some(latest) ? go("analyze:" + key, "Analyze", "activity") : "") + (sys?.kind === "Vehicle" ? btn("mark:" + key, "Confirm or correct", "check") : ""))}</div>`;
+  return `<div class="condition stack">${result ? `<div class="between wrap"><strong>${esc(sys.name)}</strong><b class="mint">${esc(result.label)}</b></div><span>${esc(result.reason)}</span>` : ""}${actions((channels.some(latest) ? go("quickAnalysis:" + key, "Analyze", "activity") + btn("analyze:" + key, "Ask about readings", "message-square") : "") + (sys?.kind === "Vehicle" ? btn("mark:" + key, "Confirm or correct", "check") : ""))}</div>`;
 }
 function systemEditor(sys) {
   show(
@@ -1613,6 +1580,20 @@ function clearPreview() {
     dismiss();
 }
 
+function displayReading(s) {
+  const x = latest(s);
+  if (!x) return statusOf(s) === "Waiting" ? "Waiting for a reading" : "No reading";
+  if (s.adapter !== "mic" || s.unit !== "FS" || x.value < 0) return valueOf(s);
+  if (!x.value) return "No signal";
+  const db = Math.round(20 * Math.log10(x.value));
+  return (db < -50 ? "Low" : db < -20 ? "Moderate" : "Strong") + " signal · " + db + " dBFS";
+}
+function changeLabel(s) {
+  const a = s.samples;
+  if (a.length < 2) return "";
+  const diff = a.at(-1).value - a.at(-2).value;
+  return diff === 0 ? "Steady" : diff > 0 ? "Rising" : "Falling";
+}
 const cards = () =>
   R.sensors
     .map((s, j) =>
@@ -1620,16 +1601,40 @@ const cards = () =>
         ? ""
         : btn(
             "sensor:" + j,
-            `<span class="between"><span class="name clip">${esc(s.name)}</span><small>${esc(statusOf(s))}</small></span><span class="between"><span class="num">${esc(valueOf(s))}</span>${spark(s)}</span><small>${esc(s.system || "Standalone")} · ${esc(latest(s) ? new Date(latest(s).at).toLocaleTimeString() : "Waiting")} · ${transient(s) ? "Preview" : "History"}</small>${CapabilityPanel.badge(s)}`,
+            `<span class="between"><span class="name clip">${esc(s.adapter === "mic" ? "Microphone" : s.name)}</span><small>${esc(statusOf(s))}</small></span><span class="between"><span class="num">${esc(displayReading(s))}</span>${spark(s)}</span><small>${esc(changeLabel(s))}${changeLabel(s) ? " · " : ""}${esc(s.system || "Standalone")} · ${esc(latest(s) ? new Date(latest(s).at).toLocaleTimeString() : "Waiting")} · ${transient(s) ? "Preview" : "History"}</small>${CapabilityPanel.badge(s)}`,
             "",
             "sens",
           ),
     )
     .join("");
-const runningList = () =>
-  [...active]
-    .map(([k, c]) => item("stop:" + k, "square", c.title, c.status, "amber", pill("Stop")))
+function runningList() {
+  return [...active]
+    .map(([adapter, c]) => {
+      const channels = R.sensors.filter((s) => !s.closed && s.session === c.session);
+      const first = channels[0];
+      const waiting = !first || !channels.some(latest);
+      const status = waiting ? c.status : channels.some((s) => statusOf(s) === "Stale") ? "Stale" : "Live";
+      const keep = first && transient(first) && canRetain(first);
+      return (
+        '<div class="liveRow between wrap"><div class="col"><b>' +
+        esc(c.title) +
+        "</b><small>" +
+        esc(status) +
+        (first ? (transient(first) ? " · Preview clears on stop" : " · Saving locally") : "") +
+        '</small></div><div class="row wrap">' +
+        (keep ? btn("retain:" + first.id, "Keep future readings", "clock") : "") +
+        btn(
+          "stop:" + adapter,
+          "Stop",
+          "square",
+          "action stopCapture",
+          'aria-label="Stop ' + esc(c.title) + '"',
+        ) +
+        "</div></div>"
+      );
+    })
     .join("");
+}
 function observationList() {
   const list = R.sensors
     .flatMap((s, j) =>
@@ -1654,6 +1659,13 @@ function observationList() {
       .join("") || intro("Waiting for a reading.")
   );
 }
+function streamSummary() {
+  const count = selectedChannels().length;
+  const labels = [];
+  if (count) labels.push(count + (count === 1 ? " channel" : " channels"));
+  if (S()) labels.push(S() + (S() === 1 ? " stream" : " streams"));
+  return labels.join(" · ") || "No active streams";
+}
 function monitor() {
   const selected = selectedChannels();
   const index = R.logs.findLastIndex(
@@ -1664,66 +1676,103 @@ function monitor() {
       ),
   );
   const inView = (x) => !R.focusSystem || selected.some((s) => s.id === x.binding);
-  return `<div class="watch stack"><div class="between wrap"><div><h1>Monitor</h1><small>${selected.length} selected · ${S()} live sources</small></div><div class="row wrap">${S() || R.sensors.some((s) => s.status === "Manual") ? btn("stopall", "Stop all", "square") : ""}${go("sensors", "Add sensor", "plus")}</div></div>${R.lastError ? note(esc(R.lastError)) : ""}${systemBar()}<div id="readings">${readingContent()}</div>
- <div class="row wrap">${btn("capPanel", "Sensor capabilities", "layers") + btn("packStorage", "Models and storage", "hard-drive") + btn("labelHistory", "Event labels", "tag")}</div>
- ${actions(btn("panel", "Check coverage", "activity") + btn("capabilities", "Device report", "file-text") + (selected.some((s) => !transient(s)) ? btn("forecast", "Record forecast", "clock") : ""))}
+  return `<div class="watch stack"><div class="between wrap"><div><h1>Monitor</h1><small id="streamSummary">${streamSummary()}</small></div><div class="row wrap">${S() || R.sensors.some((s) => s.status === "Manual") ? btn("stopall", "Stop all", "square") : ""}${go("sensors", "Add sensor", "plus")}</div></div>${R.lastError ? note(esc(R.lastError)) : ""}${systemBar()}<div id="readings">${readingContent()}</div>
+ <details class="sensorTools"><summary>Sensor settings, checks and forecasts</summary><div class="row wrap">${btn("capPanel", "Sensor capabilities", "layers") + btn("packStorage", "Models and storage", "hard-drive") + btn("labelHistory", "Event labels", "tag")}</div>
+ ${actions(btn("panel", "Check coverage", "activity") + btn("capabilities", "Device report", "file-text") + (selected.some((s) => !transient(s)) ? btn("forecast", "Record forecast", "clock") : ""))}</details>
  ${(R.forecasts || []).map((x, j) => (!inView(x) ? "" : item("outcome:" + j, "clock", x.name + " · " + x.estimate + " ± " + x.uncertainty + " " + x.unit, dateText(x.due) + " · " + (x.outcome ?? "Pending")))).join("")}
- ${index >= 0 ? answer(R.logs[index], index) : ""}<h2>Observation log</h2><div id="observations">${observationList()}</div></div>`;
+ ${index >= 0 ? answer(R.logs[index], index) : ""}<details class="rawReadings"><summary>Observation log and raw values</summary><div id="observations">${observationList()}</div></details></div>`;
 }
 function sensorMenu() {
   show(
     "Add sensor",
     intro(
-      "Start a live preview on this device. No sign-in or system required. Allow device access if asked. Preview readings clear on stop. Choose Configure to keep history or name a system.",
+      "Start a live preview on this device. Stop or hide this tab to clear it. A check tests one reading and releases the sensor.",
     ) +
       btn("capPanel", "Sensor capabilities", "layers") +
-      (S() || R.sensors.some((s) => s.status === "Manual")
-        ? btn("stopall", "Stop all", "square") + runningList()
-        : "") +
+      '<div id="deviceList" class="stack"></div>' +
       menu(
-        item("define:manual", "gauge", "External instrument", "Define a channel and enter a reading") +
+        item("define:manual", "gauge", "External instrument", "Enter a reading manually") +
           item("pump", "activity", "Try the pump example", "Illustrative replay · no hardware"),
       ) +
-      "<strong>This device</strong>" +
-      menu(
-        sources
-          .filter((s) => s.available && !active.has(s.name))
-          .map(
-            (s) =>
-              '<div class="startRow">' +
-              item(
-                "preview:" + s.name,
-                "radio",
-                s.title,
-                "Start preview",
-                "mint",
-                pill("Start", "mint"),
-              ) +
-              btn(
-                "define:" + s.name,
-                "Configure",
-                "",
-                "action quiet",
-                `aria-label="Configure ${esc(s.title)}"`,
-              ) +
-              "</div>",
-          )
-          .join(""),
-      ) +
-      intro(
-        "Unavailable here · " +
-          esc(
-            sources
-              .filter((s) => !s.available)
-              .map((s) => s.title)
-              .join(", "),
-          ) +
-          ". Enter a reading manually or use a supported browser.",
-      ),
+      '<details id="otherSensors"><summary>Other sensor capabilities</summary>' +
+      intro("These inputs need a check or are unavailable here. Checking may ask for device access.") +
+      '<div id="deviceOther"></div></details>' +
+      '<div class="between wrap"><small id="sensorSummary" role="status"></small>' +
+      btn("rediscover", "Refresh devices", "refresh-cw", "action quiet") + "</div>",
     "activity",
+    true,
   );
+  updateDevices();
+  discovery.refresh();
+}
+
+function updateDevices() {
+  workspaceVoice.paint();
+  const submit = modal.querySelector("#define button[type=submit], #assign button[type=submit]");
+  if (submit) {
+    const d = submit.form.elements;
+    const sensor = R.sensors[d.idx?.value];
+    const key = d.adapter?.value || sensor?.adapter;
+    if (key && key !== "manual") {
+      submit.disabled = !discovery.canStart(key);
+      const why = $("sensorUnavailable");
+      if (why) why.textContent = submit.disabled ? discovery.state(key).detail : "";
+    }
+  }
+  if (!$("deviceList")) return;
+  const focus = modal.querySelector("[data-source]:focus-within")?.dataset.source;
+  const action = document.activeElement?.dataset.do;
+  const groups = new Map(), other = [];
+  let ready = 0;
+  for (const { name, title } of sources) {
+    if (active.has(name)) continue;
+    const cap = discovery.state(name);
+    const start = discovery.canStart(name);
+    if (cap.state === "ready") ready++;
+    const label = cap.action ? btn(
+      (start ? "preview:" : "checkSensor:") + name,
+      cap.state === "permission" ? "Check once" : cap.action, "", "action" + (start ? " primary" : ""),
+      'aria-label="' + esc((cap.state === "permission" ? "Check once" : cap.action) + " " + title) + '"',
+    ) : "";
+    const row = '<div class="deviceRow" data-source="' + name + '">' +
+      '<div class="auto"><span>' + esc(title) + '</span><small class="' +
+      (cap.state === "ready" ? "mint" : "") + '">' + esc(cap.state === "permission" ? "Requires your permission" : cap.detail) + "</small></div>" +
+      '<div class="row">' +
+      (discovery.canPreview(name) ? btn("connectSensor:"+name,"Start preview","","action primary",'aria-label="Start preview '+esc(title)+'"') : "") + label +
+      (start ? btn("define:" + name, "Configure", "", "action quiet", 'aria-label="Configure ' + esc(title) + '"') : "") +
+      "</div></div>";
+    if (cap.other) other.push(row);
+    else {
+      if (!groups.has(cap.group)) groups.set(cap.group, []);
+      groups.get(cap.group).push(row);
+    }
+  }
+  const ordered = ["Physical sensors", "Device information", "Derived readings", "External devices"];
+  $("deviceList").innerHTML =
+    (S() || R.sensors.some((s) => s.status === "Manual")
+      ? '<div class="between"><strong>In use</strong>' + btn("stopall", "Stop all", "square") + "</div>" + runningList()
+      : "") +
+    ordered.filter((group) => groups.has(group)).map((group) =>
+      "<section><strong>" + group + "</strong>" + groups.get(group).join("") + "</section>",
+    ).join("");
+  $("deviceOther").innerHTML = other.join("");
+  $("otherSensors").hidden = !other.length;
+  $("sensorSummary").textContent = ready + " ready · " + S() + " in use";
+  if (focus) {
+    const row = modal.querySelector('[data-source="' + focus + '"]');
+    const next = row?.querySelector('[data-do="' + action + '"]') || row?.querySelector("button") || row;
+    if (next) {
+      if (next === row) {
+        row.tabIndex = -1;
+        if (row.closest("#otherSensors")) $("otherSensors").open = true;
+      }
+      next.focus({ preventScroll: true });
+      if (next.dataset.do !== action) next.scrollIntoView({ block: "nearest" });
+    }
+  }
 }
 function define(name, idx) {
+  if (name !== "manual" && !discovery.canStart(name)) return sensorMenu();
   const old = R.sensors[idx],
     manual = name === "manual",
     label = manual ? "Inlet flow" : sources.find((x) => x.name === name).title;
@@ -1752,8 +1801,8 @@ function define(name, idx) {
         ) +
         note(
           "System assignment is optional. No sharing. Browser clock error unknown. Actual sample rates depend on hardware. Only scalar summaries are retained, up to " + SiriCapabilities.settings(R, name).reports + " reports.",
-        ),
-      manual ? "Save reading" : "Start input",
+        ) + '<small id="sensorUnavailable" role="status"></small>',
+      manual ? "Save reading" : discovery.state(name).state === "external" ? "Connect" : "Start input",
       "sensors",
     ),
     "activity",
@@ -1774,6 +1823,7 @@ function addSample(s, value, at = Date.now(), extra = {}) {
   if (s.samples.length > (s.reportLimit || 600)) s.samples.shift();
 }
 function stopAll() {
+  discovery.cancelAll();
   clearPreview();
   for (const c of [...active.values()]) c.stop("Stopped");
   for (const sys of R?.systems || []) delete sys.mark;
@@ -1791,7 +1841,8 @@ function start(d) {
     adapter = d.adapter,
     manual = adapter === "manual",
     source = sources.find((x) => x.name === adapter);
-  assert(manual || source?.available, "Unsupported sensor");
+  assert(manual || (source && (discovery.canStart(adapter) ||
+    (d.retain === "Erase on stop" && discovery.canPreview(adapter)))), "Check this input in Add sensor first");
   const prior = R.sensors.find((s) => s.id === d.prior);
   if (manual)
     assert(Number.isFinite(Number(d.sample)) && Math.abs(Number(d.sample)) <= 1e100, "Invalid reading");
@@ -1897,17 +1948,14 @@ function start(d) {
       }
       clearPreview();
       if (room === R) {
-        if (!tracks.size) room.lastError = d.name + " · " + reason;
+        if (!tracks.size && reason !== "Stopped") room.lastError = d.name + " · " + reason;
+        updateDevices();
         update();
         tell(d.name + " · " + reason);
       }
     },
     fail(e) {
-      c.stop(
-        e?.name === "NotAllowedError"
-          ? "Permission denied"
-          : "Unavailable · " + (e?.message || "disconnected"),
-      );
+      if (running()) c.stop(discovery.fail(adapter, e));
     },
     emit(values) {
       if (!running() || document.hidden) return;
@@ -1961,7 +2009,10 @@ function start(d) {
         });
         Object.assign(t, { raw: 0, from: stamp, sum: 0, min: Infinity, max: -Infinity, last: stamp });
         c.status = "Live";
-        if (t.s.count === 1) refreshReadings();
+        if (t.s.count === 1) {
+          discovery.observed(adapter);
+          refreshReadings();
+        }
         schedule();
       }
     },
@@ -1974,7 +2025,7 @@ function start(d) {
     },
   };
   const timeout = setTimeout(() => {
-    if (!tracks.size) c.stop("Unavailable · no readings in 15 seconds");
+    if (!tracks.size) c.fail(Error("No readings"));
   }, 15000);
   cleanup(() => clearTimeout(timeout));
   c.interval(() => {
@@ -1985,6 +2036,7 @@ function start(d) {
     }
   }, 1000);
   view = "monitor";
+  rightOff = null;
   drawer = "";
   render();
   Promise.resolve()
@@ -1992,6 +2044,7 @@ function start(d) {
     .catch(c.fail);
 }
 function refreshReadings() {
+  if ($("streamSummary")) $("streamSummary").textContent = streamSummary();
   const lab = $("observations");
   if (lab && !lab.contains(document.activeElement)) lab.innerHTML = observationList();
   const el = $("readings");
@@ -1999,7 +2052,7 @@ function refreshReadings() {
   else if (el) {
     for (const card of el.querySelectorAll(".sens")) {
       const sensor = R.sensors[card.dataset.do.split(":")[1]];
-      if (sensor) card.querySelector(".num").textContent = valueOf(sensor);
+      if (sensor) card.querySelector(".num").textContent = displayReading(sensor);
     }
     if ($("condition") && !$("condition").contains(document.activeElement))
       $("condition").innerHTML = statusSummary();
@@ -2013,11 +2066,12 @@ function refreshReadings() {
 function sensorDetails(j) {
   const s = R.sensors[j],
     x = latest(s);
+  const usable = canBind(s);
   show(
     s.name,
     `<strong class="mint" id="readingDetail" data-index="${j}">${esc(valueOf(s))} · ${esc(statusOf(s))}</strong>` +
       CapabilityPanel.labelButton(s, j, x) +
-      (!s.closed && s.adapter !== "replay"
+      (!s.closed && usable && s.adapter !== "replay"
         ? actions(
             btn(
               "assign:" + j,
@@ -2053,7 +2107,7 @@ function sensorDetails(j) {
           : s.status === "Manual"
             ? btn("end:" + j, "Stop") + btn("read:" + j, "Add reading")
             : "") +
-          (s.adapter !== "replay" ? btn("rebind:" + j, "New binding") : "") +
+          (s.adapter === "replay" ? "" : usable ? btn("rebind:" + j, "New binding") : btn("sensors", "Review device access")) +
           btn("history:" + j, "History"),
       ),
     "activity",
@@ -2106,35 +2160,39 @@ function coverage(room) {
 
 function inspector() {
   return `<aside class="right col" aria-label="Chat context"><div class="bar">Chat context ${ib("right", "panel-right", "Close context")}</div><div class="scroll">${
-    btn("memory", "Chat memory · "+(R.memory===false?"Off":"On"),"message-square","action quiet memory") +
-    section(
-      "outputs",
-      "Outputs",
-      R.outputs.length,
-      "output",
-      listing(R.outputs, "saved") ||
-        (R.logs.length
-          ? btn("output", "Save last answer", "file-down", "sub muted action quiet")
-          : '<div class="emptyOutput">Save an answer here as a report.</div>'),
+    btn(
+      "memory",
+      "Chat memory · " + (R.memory === false ? "Off" : "On"),
+      "message-square",
+      "action quiet memory",
     ) +
-    section("sources", "Sources", R.files.length, "attach", listing(R.files, "file")) +
-    section(
-      "sensors",
-      "Sensors",
-      R.sensors.length,
-      "sensors",
-      '<div id="channelCards">' +
-        cards() +
-        "</div>" +
-        (R.sensors.length ? "" : btn("sensors", "Add sensor", "plus", "sub muted action quiet")),
-    ) +
-    section(
-      "agents",
-      "Subagents",
-      R.agents.length,
-      "agents",
-      R.agents.map((a, j) => item("agent:" + j, "bot", a.task, a.status, "lav")).join(""),
-    )
+    (R.outputs.length
+      ? section("outputs", "Outputs", R.outputs.length, "output", listing(R.outputs, "saved"))
+      : "") +
+    (R.files.length
+      ? section("sources", "Sources", R.files.length, "attach", listing(R.files, "file"))
+      : "") +
+    (R.sensors.length
+      ? section(
+          "sensors",
+          "Sensors",
+          selectedChannels().length,
+          "sensors",
+          '<div id="channelCards">' + cards() + "</div>",
+        )
+      : "") +
+    (R.agents.length
+      ? section(
+          "agents",
+          "Local checks",
+          R.agents.length,
+          "agents",
+          R.agents.map((a, j) => item("agent:" + j, "bot", a.task, a.status, "lav")).join(""),
+        )
+      : btn("agents", "Run a local check", "activity", "action quiet memory")) +
+    (!R.files.length && !R.sensors.length && !R.outputs.length
+      ? intro("Add a file or connect a sensor to inspect its readings here.")
+      : "")
   }</div><div class="rightFoot">${btn("scope", esc(localScope()), "lock") + btn("about", "Help", "info")}</div></aside>`;
 }
 const fmt = (n) => Number(n.toPrecision(7));
@@ -2217,7 +2275,7 @@ function memorySettings() {
 }
 let review = null,
   volatileTask = null;
-async function reviewAnalysis(group) {
+async function reviewAnalysis(group, prompt = "") {
   assert(!currentTask && !volatileTask, "Wait for the current answer or stop it");
   assert(group, "Select a system or Standalone before analyzing");
   const room = R;
@@ -2228,7 +2286,7 @@ async function reviewAnalysis(group) {
   const temporary = refs.some((r) => r.preview);
   const sys = systemFor(room, group);
   const question =
-    sys?.goal ||
+    prompt.slice(0,1000) || sys?.goal ||
     "Explain the current state and changes. Mention uncertainty and the next useful reading.";
   const context = SiriAnalysis.contextFor(refs);
   const history = temporary ? [] : SiriAnalysis.recent(room, refs);
@@ -2362,18 +2420,105 @@ function evidence(refs) {
     });
   return parts;
 }
+function evidenceState(l) {
+  const labels = new Set();
+  for (const part of l.parts) {
+    if (["Calculated", "Recalculated"].includes(part.kind)) labels.add("Calculated");
+    if (["Reported", "Measured", "SIRI guide", "Local status", "Device clock"].includes(part.kind))
+      labels.add("Reported");
+    if (["Interpretation", "Estimate", "Simulation"].includes(part.kind)) labels.add("Proposed");
+    if (["Refuted", "Unresolved", "Disputed"].includes(part.kind)) labels.add(part.kind);
+  }
+  if (l.concerns?.length || l.correction) labels.add("Needs review");
+  return [...labels].join(" · ") || "Unverified";
+}
+const filename = (l) =>
+  (l.question
+    .replace(/[^\p{L}\p{N} _-]/gu, " ")
+    .trim()
+    .replace(/\s+/g, " ")
+    .slice(0, 60) || "Answer") + ".md";
 const report = (l) =>
-  l.question +
-  "\n\n" +
-  l.parts
-    .map((x) => x.kind + " · " + x.text + (x.index != null ? " [" + (x.index + 1) + "]" : ""))
-    .join("\n\n") +
-  "\n\n" +
-  dateText(l.at) +
-  " · " +
-  l.scope +
-  "\n" +
-  JSON.stringify(l.refs, null, 2);
+  [
+    "# " + l.question,
+    dateText(l.at) + " · " + l.scope + " · " + evidenceState(l),
+    ...l.parts.map(
+      (x) => "**" + x.kind + "** · " + x.text + (x.index != null ? " [" + (x.index + 1) + "]" : ""),
+    ),
+    "## Sources",
+    ...(l.refs.length
+      ? l.refs.map(
+          (r, n) =>
+            n +
+            1 +
+            ". " +
+            [
+              contextLabel(r),
+              r.source,
+              r.section,
+              r.lines?.length > 10 ? "All lines " + r.lines.join(", ") : "",
+              r.at && dateText(r.at),
+              r.calibration,
+              r.quote,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+        )
+      : ["No attached sources."]),
+    ...(l.concerns?.length ? ["## What needs review", ...l.concerns] : []),
+  ].join("\n\n");
+function verifyAnswer(l, j) {
+  const warnings = new Set(l.concerns || []);
+  for (const part of l.parts.filter((p) => p.kind === "Interpretation"))
+    for (const flag of Inquiry.audit(part.text, l.refs)) warnings.add(flag);
+  const checks = l.refs.map((ref, n) => {
+    const file = R.files.find((f) => f.digest && f.digest === ref.digest);
+    let result = "Review the original source";
+    if (file && ref.kind === "Calculated" && ref.lines?.length) {
+      const match = SiriAnalysis.passages(file, l.question).refs.find(
+        (x) => x.kind === "Calculated" && x.lines?.join() === ref.lines.join() && x.unit === ref.unit,
+      );
+      result = !match
+        ? "Unable to repeat calculation"
+        : match.total === ref.total
+          ? "Verified subtotal · repeated from lines " + ref.lines.join(", ")
+          : "Disputed · totals differ";
+    } else if (file && ref.quote && file.text.includes(ref.quote))
+      result = "Exact wording found in the file";
+    return item("ref:" + j + ":" + n, "book-open", contextLabel(ref), result);
+  });
+  show(
+    "Verify this answer",
+    intro(
+      "These checks use the local records. A matching quotation or subtotal only confirms that part of the answer.",
+    ) +
+      [...warnings].map((x) => note(esc(x))).join("") +
+      (checks.length
+        ? menu(checks.join(""))
+        : note("No original sources to check. Attach evidence or research the question.")) +
+      actions(
+        btn("attach", "Attach evidence", "paperclip") +
+          btn("follow:research:" + j, "Research", "book-open"),
+      ),
+    "shield-check",
+  );
+}
+function answerTools(l, j) {
+  return (
+    ib("copy:" + j, "copy", "Copy answer") +
+    btn("output:" + j, l.outputId ? "Saved" : "Save", "file-down", "sourceBtn") +
+    ib("exportAnswer:" + j, "download", "Download Markdown") +
+    ib("again:" + j, "refresh-cw", "Reevaluate with current sources") +
+    btn("refs:" + j, "Sources · " + l.refs.length, "book-open", "sourceBtn") +
+    (privateReply(l)
+      ? ""
+      : btn("verifyAnswer:" + j, "Verify", "", "sourceBtn") +
+        btn("flag:" + j, l.correction ? "Review correction" : "Correct", "", "sourceBtn") +
+        btn("follow:remember:" + j, "Remember", "", "sourceBtn") +
+        btn("follow:research:" + j, "Research", "", "sourceBtn") +
+        btn("follow:open:" + j, l.plan ? "Open plan" : "Follow up", "layers", "sourceBtn nextAction"))
+  );
+}
 function answer(l, j) {
   if (
     !l.refs.length &&
@@ -2390,7 +2535,7 @@ function answer(l, j) {
     message(l.question) +
     `<article class="reply">${assistant(l.scope)}${l.refs.find((x) => x.trend?.length > 2) ? plot(l.refs.find((x) => x.trend?.length > 2)) : ""}${l.parts.map((x) => "<p><b>" + esc(x.kind) + "</b> · " + esc(privateStatus.get(l) ?? x.text) + (x.index != null ? btn("ref:" + j + ":" + x.index, x.index + 1, "", "ref", 'aria-label="Source ' + (x.index + 1) + '"') : "") + "</p>").join("")}
  ${l.pending ? '<p class="muted" id="generating" role="status">Thinking…</p>' : ""}
- <div class="row answerActions wrap" ${l.pending ? "hidden" : ""}>${ib("copy:" + j, "copy", "Copy answer") + ib("output:" + j, "file-down", "Save as output") + ib("again:" + j, "refresh-cw", "Reevaluate with current sources") + btn("refs:" + j, "Sources · " + l.refs.length, "book-open", "sourceBtn") + (privateReply(l) ? "" : btn("follow:open:" + j, "Follow up", "layers", "sourceBtn") + btn("flag:" + j, l.correction ? "Review correction" : "Flag answer", "message-square", "sourceBtn"))}</div></article>`
+ <div class="row answerActions wrap" ${l.pending ? "hidden" : ""}><small class="basis">${esc(evidenceState(l))}</small>${answerTools(l,j)}</div></article>`
   );
 }
 function engineHint() {
@@ -2405,10 +2550,10 @@ function chat() {
   return `<div class="reading history ${R.logs.length ? "" : "welcome"}">${
     R.logs.length
       ? R.logs.map(answer).join("")
-      : `<div class="empty stack">${brand(54)}<h1>What would you like to explore?</h1><p class="muted">Ask a question, work with a file, or explore live readings.</p>
- <div class="row wrap">${btn("focus", "Ask a question", "message-square") + btn("attach", "Add a document", "file-text") + btn("pump", "Try the pump example", "activity")}</div>
+      : `<div class="empty stack">${brand(48)}<h1>How can I help you today?</h1>
+ <div class="starters">${btn("focus","Ask","message-square")+btn("begin:create","Create","square-pen")+btn("follow:research","Investigate","book-open")+btn("attach","Analyze","file-text")+btn("sensors","Monitor","activity")+btn("begin:improve","Improve","layers")}</div>
  ${!node && R.mode !== "Evidence" ? btn("installed", '<span id="engineHint">' + esc(engineHint()) + "</span>", "bot", "sub muted") : ""}
- ${profile ? "" : btn("owner", vault ? "Unlock my SIRI ID" : "Create or restore a SIRI ID", "shield-check", "mint sub secure")}</div>`
+</div>`
   }</div>`;
 }
 const shortcuts = [
@@ -2430,6 +2575,12 @@ const shortcuts = [
 function terminal() {
   return `<div class="cli"><h2 class="mint">SIRI / ${esc(R.name)}</h2><p class="muted">Local workspace commands · type a question or choose a command</p><div class="row wrap">${shortcuts.map((c) => btn("shortcut:" + c, c, "", "kbd")).join("")}</div><div class="rule"></div>${R.logs.map((l) => '<b class="mint">› ' + esc(l.question) + "</b><pre>" + l.parts.map((x) => esc(x.text)).join("\n") + "</pre>").join("")}</div>`;
 }
+function hideContext() {
+  return (
+    rightOff ??
+    (view !== "chat" || !(R.files.length || R.sensors.length || R.outputs.length || R.agents.length))
+  );
+}
 function render(bottom = false) {
   workspaceVoice.stopFor("prompt");
   const draftFocus = document.activeElement === $("prompt"),
@@ -2437,7 +2588,7 @@ function render(bottom = false) {
     end = $("prompt")?.selectionEnd,
     scroll = $("feed")?.scrollTop || 0;
   const app = $("app");
-  app.className = [leftOff ? "noLeft" : "", rightOff ? "noRight" : "", drawer].join(" ");
+  app.className = [leftOff ? "noLeft" : "", hideContext() ? "noRight" : "", view === "chat" && !R.logs.length ? "starting" : "", drawer].join(" ");
   app.innerHTML = `${sidebar()}<main class="col">${header()}<div id="feed" class="scroll" aria-live="${view === "monitor" ? "off" : "polite"}">${view === "cli" ? terminal() : view === "monitor" ? monitor() : chat()}</div>${dock()}</main>${inspector()}<button class="veil" data-do="closeDrawer" tabindex="-1" aria-label="Dismiss panel"></button>`;
   if (drawer) {
     q("main").inert = true;
@@ -2573,7 +2724,7 @@ function corrections() {
     intro(
       "Saved in this chat only. Exporting creates a readable file for independent review. No automatic sharing or training.",
     ) +
-      (items || note("Choose Flag answer under a response to propose a correction.")) +
+      (items || note("Choose Correct under a response to propose a correction.")) +
       btn("guide", "Browse SIRI guide", "book-open"),
     "book-open",
   );
@@ -2843,6 +2994,14 @@ async function ask(prompt) {
   }
   if (!prompt && !R.pending.length) return;
   const room = R;
+  if (!R.pending.length && /^(?:what(?:'s| is) (?:the )?(?:current )?(?:time|date)(?: today)?|what time is it(?: now)?)\s*[?.!]*$/i.test(prompt)) {
+    const at = Date.now();
+    room.logs.push({question:prompt, at, scope:"This device", refs:[],
+      parts:[{kind:"Device clock",text:new Date(at).toLocaleString(undefined,{dateStyle:"full", timeStyle:"long"})}]});
+    if (room.name === "New chat") room.name = prompt.slice(0,44);
+    room.draft = "";
+    return update(true);
+  }
   if (R.mode !== "Node" && R.mode !== "Evidence" && !(Personal.enabled() && R.mode === "Auto")) {
     const currentDraft = R.draft;
     // The server validates the displayed model against live inventory and RAM on each answer.
@@ -2861,7 +3020,8 @@ async function ask(prompt) {
   if (!R.pending.length && selectedChannels().some(s=>transient(s)&&latest(s)) &&
       /\b(sensor|reading|speed|vehicle|parked|moving|temperature|pressure|preview)\b/i.test(prompt) &&
       !snapshot(R,prompt).length) {
-    return show("Temporary readings",intro("Use Analyze in Monitor to keep preview data out of the chat history.")+go("view:monitor","Go to Monitor","activity"));
+    return show("Temporary readings",intro("Preview data clears when you stop. You can ask about a snapshot without adding it to chat history.") +
+      (R.focusSystem ? go("analyzeDraft:"+R.focusSystem,"Review this question","activity") : go("view:monitor","Go to Monitor","activity")));
   }
   if(room!==R || currentTask) return;
 
@@ -2961,6 +3121,7 @@ async function ask(prompt) {
 }
 async function attach(files) {
   const room = R;
+  if (!desktop && !node && files.some(f => ChatMedia.formats.test(f.name))) return act("workspaceHelp");
   assert(files.length + room.pending.length <= 8, "Attach up to eight files at once");
   const added = [];
   for (const f of files) {
@@ -3033,6 +3194,21 @@ function runAgent(task) {
     update();
   }, 450);
 }
+function confirmLeaving(action) {
+  show(
+    "Leave this conversation?",
+    note(
+      (S() ? "Switching will stop capture and clear temporary readings. " : "") +
+        (currentTask ? "It will stop the current answer. " : "") +
+        "Your draft stays in this conversation.",
+    ) +
+      actions(
+        btn("dismiss", "Stay here") +
+          go("leave:" + encodeURIComponent(action), "Stop and continue", "square"),
+      ),
+    "activity",
+  );
+}
 function switchRoom(room) {
   FollowUp.clear();
   clearTimeout(timer);
@@ -3040,6 +3216,7 @@ function switchRoom(room) {
   stopAll();
   cancelTask();
   R = room;
+  rightOff = null;
   restoreLocal(R);
   view = R.view || "chat";
   drawer = "";
@@ -3098,6 +3275,27 @@ async function act(action) {
     s = R.sensors[id],
     l = R.logs[id];
   switch (op) {
+    case "leave":
+      stopAll();
+      cancelTask();
+      dismiss();
+      return act(decodeURIComponent(id));
+    case "later":
+      updateAvailable = false;
+      $("workspaceUpdate")?.remove();
+      return;
+    case "reloadWorkspace": {
+      if (!updateAvailable) return;
+      const ready = () => !S() && !currentTask && !volatileTask && !Personal.busy() &&
+        !workspaceVoice.busy("prompt") && !modal.open && !document.hidden &&
+        !R.pending.length && !R.draft && !R.sensors.some(s=>s.status === "Manual") &&
+        !R.agents.some(a=>a.status === "Running") && $("app").dataset.unsaved !== "true";
+      if (!ready()) return tell("Finish your draft, attachments and active work before reloading.");
+      const room = R;
+      await save();
+      if (room === R && ready()) location.reload();
+      return;
+    }
     case "left":
     case "right":
     case "closeDrawer": {
@@ -3106,7 +3304,7 @@ async function act(action) {
       if (op === "closeDrawer" || drawer) drawer = "";
       else if (innerWidth <= (left ? 870 : 1100)) drawer = left ? "openL" : "openR";
       else if (left) leftOff = !leftOff;
-      else rightOff = !rightOff;
+      else rightOff = !hideContext();
       render();
       if (prev) q(prev === "openL" ? ".showNav" : ".showInfo").focus();
       return;
@@ -3117,6 +3315,7 @@ async function act(action) {
     case "dismiss":
       return dismiss();
     case "view":
+      rightOff = null;
       view = R.view = id;
       schedule();
       drawer = "";
@@ -3130,15 +3329,27 @@ async function act(action) {
       render();
       q('[data-do="fold:' + id + '"]').focus();
       return;
+    case "begin":
+      if (!R.draft.trim()) {
+        R.draft = id === "create" ? "Help me create " : "Help me improve ";
+        $("prompt").value = R.draft;
+        resizeInput();
+        schedule();
+      }
+      return act("focus");
     case "focus":
       dismiss();
+      if (drawer) { drawer = ""; render(); }
       $("prompt").focus();
       return;
     case "new":
+      if (S() || currentTask) return confirmLeaving(action);
       rooms.unshift(seedRoom());
       switchRoom(rooms[0]);
       return $("prompt").focus();
     case "chat":
+      if (r === R) return act("view:chat");
+      if (S() || currentTask) return confirmLeaving(action);
       r.view="chat";
       return switchRoom(r);
     case "opts":
@@ -3178,7 +3389,9 @@ async function act(action) {
       if (r === R) stopAll();
       rooms = rooms.filter((x) => x !== r);
       if (!rooms.length) rooms.push(seedRoom());
-      return switchRoom(r === R ? rooms[0] : R);
+      if (r === R) return switchRoom(rooms[0]);
+      dismiss();
+      return update();
     case "export":
       assert(
         !r.sensors.some((s) => s.retain === "Erase on stop" && s.samples.length),
@@ -3194,6 +3407,7 @@ async function act(action) {
       );
       return search("");
     case "pump":
+      if (S() || currentTask) return confirmLeaving(action);
       return pump();
     case "shortcut":
       if (R.draft.trim())
@@ -3220,22 +3434,32 @@ async function act(action) {
     case "personal": return Personal.act(id);
     case "media": return ChatMedia.act(id);
     case "follow": return FollowUp.act(id,k);
+    case "workspaceHelp":
+      return show("Use the local workspace",
+        intro("This browser can read text, Markdown, CSV, TSV, JSON and logs. For documents, photos, video or audio, run siri workspace on your computer.") +
+        intro("For approved research or private devices, run siri start and open your local node. Unlock your SIRI ID and choose permissions there. Files and drafts stay here.") +
+        '<a class="action primary" href="http://127.0.0.1:8421/" target="_blank" rel="noopener noreferrer">Open local workspace</a>' +
+        '<a class="action" href="http://127.0.0.1:8420/" target="_blank" rel="noopener noreferrer">Open local node</a>' +
+        btn("attach","Choose a supported file","paperclip"), "hard-drive");
     case "plus":
       return show(
         "Add to this chat",
         menu(
           item("attach", "paperclip", "Attach files", (desktop||node?"Documents, tables, images, video or audio":"Text, Markdown, CSV or JSON") + " · 8 files, 2 MiB each") +
+            (!(desktop||node) ? item("workspaceHelp","hard-drive","Use documents, photos, video or audio","Open the local workspace") : "") +
             ((desktop||node)?item("media:photo","camera","Take photo")+item("media:video","activity","Live video and sound")+item("media:sound","mic","Live microphone"):"") +
             (personalNode?item("personal:home","smartphone","My private devices","Use only computers and phones on my account"):"") +
             item("follow:research","book-open","Research a question","Choose a source and approve the query") +
-            item("follow:all","layers","Follow-ups and learning","Review ongoing questions and saved findings") +
-            item("sensors", "activity", "Add sensor") +
+            item("follow:all","layers","My work","Review ongoing questions and saved findings") +
+            item("sensors", "activity", "Connect a sensor","Monitor a live data stream") +
             item("agents", "bot", "Run a check"),
         ),
         "plus",
       );
     case "attach":
       dismiss();
+      if (drawer) { drawer = ""; render(); }
+      $("upload").accept = ".txt,.md,.markdown,.csv,.tsv,.json,.log" + (desktop || node ? ","+ChatMedia.extensions.join(",") : "");
       $("upload").click();
       return;
     case "remove":
@@ -3253,13 +3477,27 @@ async function act(action) {
                     "message-square",
                     r.name,
                     r.files.length + " sources · " + r.outputs.length + " outputs",
-                  ) + (R === r ? listing(r.files, "file") + listing(r.outputs, "output") : ""),
+                  ) + listing(r.files, "libraryFile:"+r.id) + listing(r.outputs, "libraryReport:"+r.id),
                 )
               : "",
           )
           .join("") || intro("Attach files in a chat and save answers here."),
         "folder",
       );
+    case "libraryFile":
+      if (r === R) return act("file:"+k);
+      return show(r.files[k].name, intro(esc(r.name)) + dump(r.files[k].text.slice(0,6000)) +
+        btn("chat:"+r.id,"Open conversation","message-square"),"file-text",true);
+    case "libraryReport":
+      return show(r.outputs[k].name, dump(r.outputs[k].text) +
+        go("libraryDownload:"+id+":"+k,"Download Markdown","download"),"file-down",true);
+    case "libraryDownload":
+      return download(r.outputs[k].name,r.outputs[k].text,"text/markdown");
+    case "verifyAnswer":
+      assert(l && !privateReply(l));
+      return verifyAnswer(l,id);
+    case "exportAnswer":
+      return download(filename(l),report(l),"text/markdown");
     case "file": {
       const f=R.files[id];
       return show(f.name,kv(info("Text",f.status)+info("Lines",f.text.split(/\r\n?|\n/).length))+
@@ -3314,8 +3552,11 @@ async function act(action) {
       }
       // Output files and answer indices occupy different namespaces.
       if (action.startsWith("output:") && l) {
-        const name = "Report " + (R.outputs.length + 1) + ".md";
-        R.outputs.push({ name, text: report(l) });
+        assert(!l.pending, "Wait for the answer to finish.");
+        const prior = R.outputs.findIndex(f => f.id && f.id === l.outputId);
+        if (prior !== -1) return act("saved:"+prior);
+        l.outputId = random(12);
+        R.outputs.push({ id:l.outputId, name:filename(l), text:report(l) });
         update();
         return act("saved:" + (R.outputs.length - 1));
       }
@@ -3370,12 +3611,17 @@ async function act(action) {
       return update();
     case "capabilities":
     case "saveCapabilities": {
+      if (op === "capabilities") {
+        const room = R;
+        await discovery.refresh();
+        if (room !== R || modal.open || view !== "monitor") return;
+      }
       const report = {
         at: Date.now(),
         browser: navigator.userAgent,
         context: window.isSecureContext ? "Secure" : "Limited",
         available: sources.map((s) => ({
-          name: s.name, api: !!s.available,
+          name: s.name, api: s.supported, ...discovery.state(s.name),
           active: active.has(s.name),
           capabilities: SiriCapabilities.catalog(s.name),
           settings: SiriCapabilities.settings(R, s.name),
@@ -3422,12 +3668,50 @@ async function act(action) {
     case "labelHistory": return CapabilityPanel.labels();
     case "sensors":
       return sensorMenu();
+    case "quickAnalysis": {
+      assert(id && R.focusSystem === id);
+      const refs = snapshot(R,"",{ group:id, preview:true });
+      assert(refs.length, "Waiting for a reading");
+      const summary = selectedChannels().filter(latest).map(s => {
+        const values = s.samples.map(x=>x.value);
+        return box("<b>"+esc(s.name)+"</b>" + intro(esc(displayReading(s))) +
+          kv(info("Recent change",changeLabel(s) || "One reading") +
+             info("Reports",values.length) +
+             info("Range",Math.min(...values)+" to "+Math.max(...values)+" "+s.unit)) +
+          (s.adapter === "mic" ? intro("Relative microphone signal. Device gain affects the level. This cannot measure sound pressure in the room.") : ""));
+      }).join("");
+      return show("Local analysis",
+        '<div id="previewAnswer" class="stack">'+
+        note("Snapshot · "+esc(dateText(Date.now()))+" · No new history saved") + summary +
+        intro("Change compares the latest two reports. Timing and sensor drift can affect the result.") + "</div>" +
+        btn("analyze:"+id,"Ask about this stream","message-square"),"activity",true);
+    }
+    case "analyzeDraft": return reviewAnalysis(id, R.draft.trim());
     case "analyze": return reviewAnalysis(id);
     case "memory": return memorySettings();
     case "forget":
       R.memoryStart=R.logs.length;
       dismiss();update();return tell("Earlier turns excluded");
+    case "rediscover":
+      $("sensorSummary").textContent = "Checking connected devices…";
+      return discovery.refresh(true);
+    case "checkSensor": return discovery.check(id);
+    case "connectSensor":
     case "preview": return preview(id);
+    case "retain":
+    case "keepReadings": {
+      const channel = R.sensors.find(x => x.id === id && !x.closed);
+      const stream = channel && active.get(channel.adapter);
+      assert(stream && stream.session === channel.session && transient(channel) && canRetain(channel), "Reopen the live preview.");
+      if (op === "retain") return show("Keep future readings?",
+        intro(esc(stream.title) + " · All channels from this source will start a new local history. Earlier preview readings will be cleared.") +
+        note(profile ? "Saved in this unlocked workspace." : "Guest history stays unencrypted in this browser.") +
+        actions(btn("dismiss","Cancel") + go("keepReadings:"+id,"Keep locally","clock")), "activity");
+      stream.assign({retain:"Private history"});
+      dismiss();
+      update();
+      return tell("Saving new readings locally.");
+    }
     case "assign": return assignment(s,id);
     case "signal": return show(s.name,form("signalForm",`<input type="hidden" name="idx" value="${id}">`+
        select("Signal type for analysis","role",SiriAnalysis.roles,s.role)+intro("Use m/s, km/h or mph for speed and 1 or 0 for on or off. Raw readings stay unchanged."),"Save"));
@@ -3608,6 +3892,13 @@ async function act(action) {
       R.evidenceOnly = id === "Evidence";
       R.scope = id === "Node" ? "Local node" : "This browser";
       return finishSetup();
+    case "myDevices":
+      return personalNode ? act("personal:home") : show("My devices",
+        intro("You can use sensors, files and local analysis on this device as a guest.") +
+        menu(item("sensors","activity","Connect a sensor","Preview a local data stream") +
+          item("models","bot","AI on this computer") +
+          item("workspaceHelp","smartphone","Use another device","Open your local node to pair a phone or computer") +
+          item("devices","network","Community computing","Manage shared resources and jobs")), "network");
     case "devices": {
       const access = profile && session && me && allowed("resources.offer");
       const owned = access ? (await call("resources")).devices : [];
@@ -3723,10 +4014,11 @@ async function act(action) {
     case "improve": {
       const {baseline,decisions}=session && me && allowed("research.read") ? await call("network-view",{view:"learning"}).catch(()=>({})) : {};
       return show(
-        "Self-improvement",
-        note(
-          "Learning from this chat is off. The node retains its accepted baseline until a candidate passes release checks.",
-        ) +
+        "Memory and learning",
+        kv(info("Recent chat context", R.memory === false ? "Off" : "Up to four matching exchanges") +
+          info("Saved lessons", R.memory === false ? "Recall off" : "Only lessons you approved for reuse") + info("Automatic model training", "Off")) +
+          menu(item("memory","message-square","Chat memory","Control recent context") +
+          item("follow:library","layers","Review saved lessons","Check, revise or forget a finding")) +
           menu(item("guide","book-open","SIRI guide","Search local platform documentation")+
             item("reviews","message-square","My corrections","Review or export proposals from this chat"))+
           (baseline
@@ -3742,8 +4034,14 @@ async function act(action) {
     }
     case "admin":
       return show(
-        "Administration",
+        "Settings",
         menu(
+          item("guide","book-open","SIRI guide") +
+          item("improve","brain-circuit","Memory and learning") +
+          item("view:cli","terminal","Command line") +
+          item("pump","activity","Try the pump example","Open a new example chat") +
+          item("credits","wallet","My credits") +
+          item("market","boxes","Marketplace") +
           item("owner", "shield-check", "My SIRI ID") +
             item("devices", "network", "Devices & compute") +
             item("theme", "sun", "Switch appearance") +
@@ -3998,12 +4296,22 @@ document.addEventListener("change", e=>{
     $("systemChoice")?.focus();
   }
 });
+for (const event of ["dragover","drop","paste"]) document.addEventListener(event, e => {
+  const data = e.dataTransfer || e.clipboardData;
+  if (!e.target.closest("#composer") || modal.open || !data?.types.includes("Files")) return;
+  e.preventDefault();
+  if (event !== "dragover" && data.files.length) safe(attach)([...data.files]);
+});
 $("upload").onchange = (e) => {
   safe(attach)([...e.target.files]);
   e.target.value = "";
 };
 document.addEventListener("keydown", (e) => {
   if (e.isComposing) return;
+  if (e.key === "Enter" && e.target.matches("#follow-search input")) {
+    e.preventDefault();
+    return q("#follow-search button[type=submit]").focus();
+  }
   if (e.key === "Escape" && !modal.open && drawer) act("closeDrawer");
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !modal.open) {
     e.preventDefault();
@@ -4047,6 +4355,7 @@ async function boot() {
   vault = (await read("secure"))?.value;
   const guest = await read("guest");
   await enter(null, null, guest?.value, guest?.revision);
+  if (!compact() && document.activeElement === document.body && !R.draft) $("prompt").focus();
   discovery.refresh();
   if (personalNode) {
     try {
@@ -4056,10 +4365,29 @@ async function boot() {
     }
   }
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
-    navigator.serviceWorker.addEventListener("controllerchange", () =>
-      checkEngines().then(setReady),
-    );
-    navigator.serviceWorker.register("./sw.js").catch(() => tell("Offline caching unavailable"));
+    const sw = navigator.serviceWorker;
+    let controlling = !!sw.controller;
+    sw.addEventListener("controllerchange", () => {
+      if (controlling && !updateAvailable) {
+        updateAvailable = true;
+        // Insert only the notice. Rendering the whole page could interrupt capture or dictation.
+        const template = document.createElement("template");
+        template.innerHTML = header();
+        q(".top")?.after(template.content.querySelector("#workspaceUpdate"));
+      }
+      controlling = true;
+      checkEngines().then(setReady);
+    });
+    sw.register("./sw.js").then(registration => {
+      let lastCheck = Date.now();
+      const check = () => {
+        if (document.hidden || !navigator.onLine || Date.now()-lastCheck < 60000) return;
+        lastCheck = Date.now();
+        registration.update().catch(()=>{});
+      };
+      document.addEventListener("visibilitychange",check);
+      window.addEventListener("online",check);
+    }).catch(() => tell("Offline caching unavailable"));
   }
   checkEngines().then(setReady);
 }
@@ -5303,7 +5631,8 @@ async function setupAI(message = "") {
     hasEngine ? "Choose how to answer" : "Choose an AI engine",
     (message ? '<div role="alert" class="infoStrip">' + esc(message) + "</div>" : "") +
       (pending
-        ? intro("Your question is saved in the composer. No document or sensor is required.")
+        ? intro("Your question is saved. For a general answer, choose a local AI engine. You can already check files, live readings or the SIRI guide.") +
+          actions(btn("attach","Attach a file","paperclip")+btn("sensors","Connect sensor","activity")+btn("guide","SIRI guide","book-open"))
         : "") +
       computerChoices() +
       menu(nodeChoice + builtIn + already) +

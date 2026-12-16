@@ -438,6 +438,7 @@
         border-bottom: 1px solid var(--line);
         gap: 4px 12px;
       }
+      .instrument button { max-width: 9rem; white-space: normal; }
       .instrument small {
         display: block;
         color: var(--muted);
@@ -541,9 +542,12 @@
               <h2>Audio and video</h2>
               <span class="chip" id="captureState">Devices off</span>
             </div>
+            <p class="small caption">
+              Allow access or check a device to test one sample locally. Start saves readings in this room.
+            </p>
             <div class="devices">
               <div class="device">
-                <button id="audioToggle" aria-pressed="false" disabled>Start microphone</button>
+                <button id="audioToggle" aria-pressed="false" disabled>Microphone</button>
                 <label><input type="checkbox" id="speech" disabled />Transcribe English speech</label>
                 <progress
                   hidden
@@ -557,7 +561,7 @@
                 <p id="audioResult"></p>
               </div>
               <div class="device">
-                <button id="videoToggle" aria-pressed="false" disabled>Start camera</button>
+                <button id="videoToggle" aria-pressed="false" disabled>Camera</button>
                 <label
                   >Camera
                   <select id="facing">
@@ -579,12 +583,13 @@
                 <p id="videoResult"></p>
               </div>
             </div>
+            <button class="tiny" id="refreshDevices">Refresh devices</button>
             <div id="speechResult"></div>
             <div id="offlineTools" hidden>
               <details>
                 <summary>On-device speech, vision and AI</summary>
                 <p class="small caption">
-                  Sound and image measurements work immediately. Choose a recognition option to import
+                  For optional recognition, choose a recognition option to import
                   local files from the <a href="./assets.json" target="_blank" rel="noopener">checksum manifest</a>.
                   Inputs stay on this device. Allow extra memory and time on phones.
                 </p>
@@ -613,13 +618,14 @@
             <details id="sources">
               <summary id="discover">Device sensors and instruments</summary>
               <p class="small caption">
-                Start only the inputs you want to save. Location includes precise coordinates. Readings stay
-                in this room and can be used for answers. Hiding the page stops capture.
+                A check releases the input after one reading. Start or Connect saves readings in this room.
+                Location includes precise coordinates. Hiding the page stops capture.
               </p>
               <div id="instruments"></div>
               <details id="missingGroup">
-                <summary>Unavailable here</summary>
-                <p id="missing" class="small"></p>
+                <summary>Other sensor capabilities</summary>
+                <p class="small caption">These inputs need a check or are unavailable here.</p>
+                <div id="missing"></div>
               </details>
               <button id="stopInputs" class="tiny">Stop all device inputs</button>
             </details>
@@ -701,6 +707,7 @@
       </div>
     </main>
     <script src="./capabilities.js"></script>
+    <script src="./discovery.js"></script>
     <script src="./capture.js"></script>
     <script src="./sensors.js"></script>
     <script src="./device.js"></script>

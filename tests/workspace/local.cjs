@@ -89,6 +89,7 @@ async function run(engine) {
     if (desktop) assert.deepEqual(Object.keys(requests[0]).sort(), ["model", "question"]);
     await ask("What fruit did I say was my favorite?");
     assert.match(await latest(), /mango/i);
+    await click("right");
     await click("memory");
     await click("forget");
     await ask("Write just the word hello.");
@@ -157,7 +158,10 @@ async function run(engine) {
       ["empty.csv", []],
     ]) {
       await p.setInputFiles("#upload", { name, mimeType: "text/plain", buffer: Buffer.from(bytes) });
-      await p.waitForFunction((name) => document.querySelector("#notice").innerText.includes(name), name);
+      if (name === "unsupported.pdf" && process.env.SIRI_TEST_OFFLINE) {
+        await p.getByRole("heading",{name:"Use the local workspace"}).waitFor();
+        await click("dismiss");
+      } else await p.waitForFunction((name) => document.querySelector("#notice").innerText.includes(name), name);
       assert.equal(await p.evaluate(() => R.pending.length), 0);
     }
     await click("new");
@@ -200,12 +204,17 @@ async function run(engine) {
       await p.getByText("Vehicle state unknown", { exact: true }).waitFor();
       await click("new");
       await click("sensors");
-      await click("preview:acceleration");
+      await p.locator("#otherSensors summary").click();
+      await click("checkSensor:acceleration");
       const emit = () =>
         p.evaluate(() => {
           Object.assign(accel, { x: 127.25754, y: 27, z: 38 });
           accel.dispatchEvent(new Event("reading"));
         });
+      await p.waitForFunction(() => window.accel);
+      await emit();
+      assert.equal(await p.evaluate(() => R.sensors.length), 0);
+      await click("preview:acceleration");
       await p.waitForFunction(() => window.accel);
       await emit();
       await p.waitForFunction(() => R.sensors.length === 3);

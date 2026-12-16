@@ -253,7 +253,7 @@ def test_question_routing_in_ordinary_language() -> None:
         MLXBackend(), SiriSettings(), "none", threading.Lock(), workspace_chat=True
     )
     assert stream
-    assert "Flag answer" in "".join(stream("How do I give feedback?", []))
+    assert "Choose Correct" in "".join(stream("How do I give feedback?", []))
     assert "knowledge prepare" in "".join(stream("How can I train SIRI about the platform?", []))
 
 

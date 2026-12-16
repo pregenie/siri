@@ -4,6 +4,7 @@ const liveMedia = (() => {
   const workletURL = new URL("audio-worklet.js", document.currentScript.src);
   const get = (id) => document.getElementById(id);
   const kinds = ["audio", "video"];
+  const input = { audio: "mic", video: "camera" };
   const names = { audio: "microphone", video: "camera" };
   const options = { audio: "speech", video: "vision" };
   const devices = new Map();
@@ -107,20 +108,29 @@ const liveMedia = (() => {
   function voiceBusy(value) {
     busy = value;
     const mic = devices.get("audio");
-    get("askVoice").disabled = busy || !!(mic && !mic.once);
+    const ready = deviceSensors.discovery.canStart("mic");
+    get("askVoice").disabled = busy || (!mic && !ready) || !!(mic && !mic.once);
     get("askVoice").textContent = mic?.once ? "Cancel voice question" : "Ask by voice";
     if (!mic?.once)
       get("voiceHint").textContent = mic
         ? "Stop the microphone to ask by voice."
-        : "Ask by voice sends one English question after you pause, up to 6 seconds.";
+        : ready ? "Ask by voice sends one English question after you pause, up to 6 seconds."
+          : "Check microphone access under Audio and video first.";
   }
   function updateControls(kind) {
     const device = devices.get(kind);
-    if (kind === "video") get("facing").disabled = !!device;
+    const cap = deviceSensors.discovery.state(input[kind]);
+    const ready = cap.state === "ready";
+    if (kind === "video") get("facing").disabled = !!device || !ready;
     const button = get(kind + "Toggle");
     button.setAttribute("aria-pressed", String(!!device));
-    button.textContent = (device ? "Stop " : "Start ") + names[kind];
-    get(options[kind]).disabled = !!device || !get(options[kind]).dataset.available;
+    button.disabled = !device && !cap.action;
+    button.textContent = device ? "Stop " + names[kind] : ready ? "Start " + names[kind]
+      : (kind === "audio" ? "Microphone" : "Camera") + (cap.action ? " · " + cap.action : "");
+    if (!device && !ready) get(kind + "Status").textContent = cap.detail;
+    if (!device && ready && !button.dataset.ready) get(kind + "Status").textContent = "Ready";
+    button.dataset.ready = ready ? "yes" : "";
+    get(options[kind]).disabled = !!device || !ready || !get(options[kind]).dataset.available;
     get("captureState").textContent = devices.size ? devices.size + " active" : "Devices off";
     voiceBusy(busy);
   }
@@ -146,6 +156,8 @@ const liveMedia = (() => {
   }
   function fail(device, error) {
     if (!active(device)) return;
+    if (!device.stream || error.name === "NotAllowedError")
+      deviceSensors.discovery.fail(input[device.kind], error);
     stop(device);
     get(device.kind + "Error").textContent =
       error.name === "NotAllowedError"
@@ -298,6 +310,14 @@ const liveMedia = (() => {
       stop(running);
       return;
     }
+    if (document.hidden) return;
+    if (!deviceSensors.discovery.canStart(input[kind])) {
+      if (!once) {
+        get(kind + "Error").textContent = "";
+        deviceSensors.discovery.check(input[kind]);
+      }
+      return;
+    }
     const device = {
       kind,
       once,
@@ -352,8 +372,11 @@ const liveMedia = (() => {
       }
       device.stream = stream;
       for (const track of stream.getTracks()) {
-        track.onended = () => stop(device, "Device disconnected");
-        track.onmute = () => stop(device, "Device muted");
+        const lost = (error) => {
+          if (active(device)) stop(device, deviceSensors.discovery.fail(input[kind], error));
+        };
+        track.onended = () => lost(Error("Disconnected"));
+        track.onmute = () => lost(new DOMException("Muted", "NotReadableError"));
       }
       status(device, "Live · Analyzing…");
       if (kind === "audio") await microphone(device);
@@ -404,6 +427,11 @@ const liveMedia = (() => {
   return {
     init,
     configure,
+    refresh: () => kinds.forEach(updateControls),
+    lost(name, reason) {
+      const device = devices.get(kinds.find((kind) => input[kind] === name));
+      if (device) stop(device, reason);
+    },
     stopAll,
     describe,
     observe,

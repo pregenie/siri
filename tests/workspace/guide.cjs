@@ -119,7 +119,7 @@ async function suite(engine) {
     const count = posts.length;
     const earnings = await ask("How much have I earned this month?");
     assert.match(earnings, /Unlock your ID/);
-    assert.doesNotMatch(earnings, /\d+ credits|Flag answer/);
+    assert.doesNotMatch(earnings, /\d+ credits|Correct/);
     assert.match(
       await ask("What research is my computer participating in?"),
       /authorized local node/,
@@ -157,6 +157,7 @@ async function suite(engine) {
       .locator('[data-do="flag:6"]')
       .filter({ hasText: "Review correction" })
       .waitFor();
+    await click("admin");
     await click("guide");
     await page.locator("dialog [data-do=reviews]").click();
     const [download] = await Promise.all([
@@ -198,7 +199,7 @@ async function suite(engine) {
     assert.deepEqual(outgoing, []);
     assert.equal(posts.length, count);
     console.log(
-      "Passed 256 routing cases, source, privacy, permissions, export and removal",
+      "Passed all packaged routes, source, privacy, permissions, export and removal",
       engine.name(),
     );
   } finally {

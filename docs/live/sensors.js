@@ -5,7 +5,7 @@ const deviceSensors = (() => {
   const byId = (id) => document.getElementById(id);
   const sources = [],
     active = new Map();
-  const register = (name, title, available, start) => sources.push({ name, title, available, start });
+  const register = (name, title, api, start) => sources.push({ name, title, supported: !!api, start });
   async function request(type) {
     if (type?.requestPermission && (await type.requestPermission()) !== "granted")
       throw Error("Permission denied");
@@ -223,18 +223,95 @@ const deviceSensors = (() => {
     }
   });
 
+  const media = [];
+  for (const audio of [true, false]) {
+    media.push({
+      name: audio ? "mic" : "camera",
+      title: audio ? "Microphone · sound level" : "Camera · mean brightness",
+      supported:
+        !!navigator.mediaDevices?.getUserMedia &&
+        (!audio || (!!window.AudioContext && (!byId("audioToggle") || !!window.AudioWorkletNode))),
+      start: async (c) => {
+        // Resume audio inside the user gesture, including on mobile Safari.
+        const ac = audio ? new AudioContext() : null;
+        if (ac) {
+          c.cleanup(() => ac.close().catch(() => {}));
+          ac.resume().catch(c.fail);
+        }
+        const stream = await navigator.mediaDevices.getUserMedia({ audio, video: !audio });
+        c.cleanup(() => stream.getTracks().forEach((t) => t.stop()));
+        if (!c.running()) return;
+        for (const t of stream.getTracks()) {
+          c.on(t, "ended", () => c.fail(Error("Disconnected")));
+          c.on(t, "mute", () => c.fail(new DOMException("Muted", "NotReadableError")));
+        }
+        if (ac) {
+          const analyzer = ac.createAnalyser();
+          ac.createMediaStreamSource(stream).connect(analyzer);
+          const buf = new Float32Array(analyzer.fftSize);
+          c.interval(() => {
+            if (ac.state !== "running" || !stream.active) return;
+            analyzer.getFloatTimeDomainData(buf);
+            c.emit([["RMS", Math.sqrt(buf.reduce((a, x) => a + x * x, 0) / buf.length), "FS"]]);
+          }, 250);
+        } else {
+          const video = document.createElement("video");
+          video.muted = true;
+          video.playsInline = true;
+          video.srcObject = stream;
+          c.cleanup(() => {
+            video.pause();
+            video.srcObject = null;
+          });
+          await video.play();
+          const canvas = document.createElement("canvas");
+          canvas.width = 32;
+          canvas.height = 24;
+          const ctx = canvas.getContext("2d", { willReadFrequently: true });
+          c.interval(() => {
+            if (video.readyState < 2) return;
+            ctx.drawImage(video, 0, 0, 32, 24);
+            const a = ctx.getImageData(0, 0, 32, 24).data;
+            let sum = 0;
+            for (let j = 0; j < a.length; j += 4) sum += a[j] + a[j + 1] + a[j + 2];
+            c.emit([["brightness", sum / 2304, "RGB"]]);
+          }, 500);
+        }
+      },
+    });
+  }
+
+  const discovery = createSensorDiscovery([...sources, ...media]);
   function stopAll() {
+    discovery.cancelAll();
     for (const c of [...active.values()]) c.stop();
   }
   function init(submit) {
-    const missing = [];
-    let count = 0;
-    for (const source of sources) {
-      if (!source.available) {
-        missing.push(source.title);
-        continue;
+    const rows = new Map();
+    function render() {
+      let count = 0;
+      for (const [source, { row, button, note }] of rows) {
+        const cap = discovery.state(source.name);
+        if (active.has(source)) continue;
+        const target = byId(cap.other ? "missing" : "instruments");
+        if (row.parentElement !== target) {
+          const focused = button === document.activeElement;
+          target.append(row);
+          if (focused) button.focus();
+        }
+        button.hidden = !cap.action;
+        button.disabled = !cap.action;
+        button.textContent = cap.action;
+        button.setAttribute("aria-label", cap.action + " " + source.title);
+        button.setAttribute("aria-pressed", "false");
+        note.textContent = cap.group + " · " + cap.detail;
+        if (cap.state === "ready") count++;
       }
-      count++;
+      byId("discover").textContent = "Device sensors and instruments · " + count + " ready";
+      byId("missingGroup").hidden = !byId("missing").childElementCount;
+      liveMedia.refresh();
+    }
+    for (const source of sources) {
       const row = document.createElement("div"),
         info = document.createElement("div");
       const note = document.createElement("small"),
@@ -243,19 +320,16 @@ const deviceSensors = (() => {
       button.className = "tiny";
       info.append(source.title, note);
       row.append(info, button);
-      byId("instruments").append(row);
-      const reset = (msg) => {
-        button.textContent = "Start";
-        button.setAttribute("aria-label", "Start " + source.title);
-        button.setAttribute("aria-pressed", "false");
-        note.textContent = msg;
-      };
-      reset("Off");
+      rows.set(source, { row, button, note });
+      row.dataset.source = source.name;
+      note.setAttribute("role", "status");
       button.onclick = async () => {
         if (active.has(source)) {
           active.get(source).stop();
           return;
         }
+        if (!discovery.canStart(source.name)) return discovery.check(source.name);
+        if (document.hidden) return;
         const cleanups = [],
           session = crypto.randomUUID(),
           seq = new Map(),
@@ -273,10 +347,13 @@ const deviceSensors = (() => {
               fn();
             } catch {}
           }
-          reset(message);
+          render();
+          if (message !== "Off") note.textContent = message;
         };
         const cleanup = (fn) => (running() ? cleanups.push(fn) : fn());
-        const fail = (error) => stop(error?.message || "Unavailable or blocked. Check permissions.");
+        const fail = (error) => {
+          if (running()) stop(discovery.fail(source.name, error));
+        };
         const context = {
           running,
           stop,
@@ -308,19 +385,20 @@ const deviceSensors = (() => {
               pending.add(name);
               submit({ kind: "sensor", source: name, session, sequence, value, unit })
                 .then(() => status("Live · " + new Date().toLocaleTimeString()))
-                .catch(fail)
+                .catch((error) => stop(error.message || "Unable to save this reading."))
                 .finally(() => pending.delete(name));
             }
           },
         };
         active.set(source, context);
+        render();
         button.textContent = "Stop";
         button.setAttribute("aria-label", "Stop " + source.title);
         button.setAttribute("aria-pressed", "true");
         status("Waiting for readings…");
         const timer = setTimeout(() => {
-          if (!seq.size) status("No readings yet. Check device support and permissions.");
-        }, 6000);
+          if (!seq.size) fail(Error("No readings"));
+        }, 16000);
         cleanup(() => clearTimeout(timer));
         try {
           await source.start(context);
@@ -329,9 +407,18 @@ const deviceSensors = (() => {
         }
       };
     }
-    byId("discover").textContent = "Device sensors and instruments · " + count + " options";
-    byId("missing").textContent = missing.join(", ");
-    byId("missingGroup").hidden = !missing.length;
+    discovery.watch(render, (name, reason) => {
+      const source = sources.find((s) => s.name === name);
+      active.get(source)?.stop(reason);
+      liveMedia.lost(name, reason);
+    });
+    byId("refreshDevices").onclick = () => discovery.refresh(true);
+    byId("sources").ontoggle = () => {
+      if (byId("sources").open) discovery.refresh();
+      else discovery.cancelAll();
+    };
+    render();
+    discovery.refresh();
     byId("stopInputs").onclick = () => {
       stopAll();
       liveMedia.stopAll();
@@ -341,5 +428,5 @@ const deviceSensors = (() => {
       if (document.hidden) stopAll();
     });
   }
-  return { sources, init, stopAll, active: () => active.size };
+  return { sources, media, discovery, init, stopAll, active: () => active.size };
 })();

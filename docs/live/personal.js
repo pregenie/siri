@@ -295,6 +295,7 @@ const Personal = (() => {
     routing = null;
     if (w) {
       clearTimeout(w.timer);
+      w.battery?.removeEventListener("chargingchange", w.power);
       w.job?.ctl.abort();
     }
     manual?.abort();
@@ -307,84 +308,176 @@ const Personal = (() => {
   }
   const button = (name, title) => btn("personal:" + name, title);
   async function home() {
-    const ready = personalNode && session && me && allowed("personal.compute");
+    const ready = personalNode && session && me && now() < sessionUntil && allowed("personal.compute");
     const s = ready ? scope() : null,
       workers = ready ? await list(s) : [];
     if (s) live(s);
     const available = Array.from(
       new Set(workers.flatMap((x) => (x.offer.public !== ownerKey ? x.offer.body.tasks : []))),
     );
-    const rows = workers
-      .map((w) =>
-        box(
-          "<b>" +
-            esc(state().devices[w.offer.public].label) +
-            " · " +
-            esc(w.offer.public.slice(0, 10)) +
-            "</b>" +
-            intro(esc(w.offer.body.tasks.join(", ")) + " · " + (w.busy ? "Working" : "Ready")),
-        ),
-      )
+    const offered = new Map(workers.map((w) => [w.offer.public, w]));
+    const rows = Object.entries(state()?.devices || {})
+      .map(([key, g]) => {
+        const worker = offered.get(key);
+        const status =
+          g.expires <= now()
+            ? "Approval expired"
+            : !g.scopes.includes("personal.compute")
+              ? "Private tasks off"
+              : !ready
+                ? "Availability unknown"
+                : !worker
+                  ? "Not offering"
+                  : worker.busy
+                    ? "Working"
+                    : "Ready";
+        return (
+          '<div class="deviceRow"><div class="auto"><strong>' +
+          esc(g.label) +
+          (key === ownerKey ? " · here" : "") +
+          "</strong><small>" +
+          esc(
+            key.slice(0, 10) +
+              (worker ? " · " + worker.offer.body.tasks.join(", ").replaceAll("_", " ") : ""),
+          ) +
+          "</small></div>" +
+          pill(status, worker ? "mint" : "") +
+          "</div>"
+        );
+      })
       .join("");
+    const summary = available.includes("chat")
+      ? button("enable", "Use my devices for this chat")
+      : intro("Start a chat worker on another approved device to enable routing.");
+    const battery = navigator.getBattery ? check("Only while charging · stop when unplugged", "power") : "";
     show(
-      "My private devices",
-      note(
-        "Only devices on your signed owner list can participate. The coordinator sees task type, timing and device IDs. Inputs and results travel encrypted. A device performing work can read that task.",
-      ) +
+      "My devices",
+      actions(btn("sensors", "Connect sensor", "activity") + go("personal:add", "Add device", "plus")) +
+        (rows
+          ? '<div id="personalDevices">' + rows + "</div>"
+          : intro("Use local files, sensors and analysis here without signing in.")) +
         (!ready
-          ? intro(
-              "Unlock your verified node workspace. Under Devices & permissions allow private tasks. When pairing another device, grant private tasks on its invitation. Refresh older devices with the latest signed list.",
-            ) + btn("owner", "My SIRI ID")
-          : "") +
-        (profile
-          ? button("sync", "Refresh device list from file") +
-            (profile.root ? button("export", "Export signed device list") : "")
+          ? note(
+              !profile
+                ? "Unlock a SIRI ID to use your other devices."
+                : !session || !me || now() >= sessionUntil
+                  ? "Verify the device session or refresh the signed list."
+                  : "Enable private tasks for this device in Devices & permissions.",
+            ) +
+            btn("owner", "My SIRI ID") +
+            (profile?.root ? btn("permissions", "Device permissions") : "")
           : "") +
         (ready
           ? box(
-              "<b>Use other devices</b>" +
+              "<b>Automatic routing · " +
+                (enabled() ? "On for this chat" : "Off") +
+                "</b>" +
                 intro(
-                  "For this chat only, Auto can send each question, selected excerpts and up to four recent turns to one of your available chat workers. Other chats stay local. Your original files remain here.",
+                  "Auto sends each question, selected excerpts and up to four recent turns to one available chat worker on your account. Files stay here.",
                 ) +
-                (enabled()
-                  ? button("disable", "Stop routing this chat")
-                  : button("enable", "Use private workers for this chat")),
+                (enabled() ? button("disable", "Stop routing this chat") : summary),
+            ) +
+            note(
+              "Tasks travel encrypted. The selected device can read its task. The coordinator sees task type, timing and device IDs.",
             ) +
             box(
               "<b>Offer this device</b>" +
-                intro(
-                  "One private task at a time while this workspace is open, visible and unlocked. You can withdraw at any time.",
-                ) +
+                intro("One private task at a time while this workspace is open, visible and unlocked.") +
                 (serving
-                  ? button("stop", "Withdraw this device")
+                  ? (serving.battery ? intro("Only while charging") : "") +
+                    button("stop", "Withdraw this device")
                   : form(
                       "personal-start",
-                      check(
-                        "Allow local model questions if an installed browser engine is available",
-                        "chat",
-                      ),
+                      check("Allow chat with an installed browser model", "chat") + battery,
                       "Start private worker",
                       "personal:home",
                     )),
             ) +
-            rows +
             button("home", "Refresh availability") +
             (available.length
-              ? form(
+              ? '<details id="manualTask"><summary>Advanced · Send a specific task</summary>' +
+                form(
                   "personal-run",
                   select("Private task", "task", available) +
                     '<label class="field">Input as JSON, such as [2,4,6] for statistics or a quoted string for word_count<textarea name="payload" rows="4" required maxlength="120000"></textarea></label>',
                   "Send encrypted task",
                   "personal:home",
-                )
-              : intro("No other active workers yet."))
+                ) +
+                "</details>"
+              : "")
+          : "") +
+        (profile
+          ? actions(
+              button("sync", "Refresh device list from file") +
+                (profile.root ? button("export", "Export signed device list") : "") +
+                btn("grants", "Devices & permissions"),
+            )
+          : "") +
+        (node
+          ? item(
+              "devices",
+              "network",
+              "Community computing",
+              "Separate opt-in. Independent verification requires another owner.",
+            )
           : ""),
       "smartphone",
       true,
     );
   }
+  function addDevice() {
+    return show(
+      "Add a private device",
+      intro(
+        "Open the same verified personal node on both devices. Use your own secure channel to exchange the signed files.",
+      ) +
+        (profile?.root
+          ? menu(
+              item(
+                "invite:personal",
+                "plus",
+                "1. Invite a device",
+                "Give the invitation to the new device within five minutes.",
+              ) +
+                item(
+                  "approve",
+                  "shield-check",
+                  "2. Approve its response",
+                  "Compare the code shown on the new device before approving it.",
+                ) +
+                item(
+                  "personal:export",
+                  "file-down",
+                  "3. Refresh existing devices",
+                  "After pairing, import the latest signed list on each older device.",
+                ),
+            )
+          : vault
+            ? intro(
+                "Create the invitation from the device with your owner key. This browser already has a SIRI ID.",
+              ) + btn("owner", "My SIRI ID")
+            : menu(
+                item(
+                  "respond",
+                  "smartphone",
+                  "1. Open an invitation",
+                  "Return the response and compare the code with the owner.",
+                ) +
+                  item(
+                    "finish",
+                    "shield-check",
+                    "2. Install approval",
+                    "Open the file sent back by the owner.",
+                  ) +
+                  item("owner", "plus", "Create or restore an owner ID"),
+              )) +
+        btn("personal:home", "Back to devices"),
+      "smartphone",
+    );
+  }
   async function act(id) {
     if (id === "home") return home();
+    if (id === "add") return addDevice();
     if (id === "export") {
       assert(profile?.root);
       return download("siri-device-list.json", { chain: profile.chain });
@@ -463,7 +556,21 @@ const Personal = (() => {
         assert(engine && !engine.computer, "Choose an installed browser model first.");
         tasks.push("chat");
       }
-      const w = (serving = { ...s, keys, tasks });
+      const battery = formData.get("power") ? await navigator.getBattery() : null;
+      live(s);
+      assert(!serving && f.isConnected && !document.hidden, "Reopen My devices to start.");
+      assert(!battery || battery.charging, "Connect power or turn off the charging condition.");
+      const w = (serving = { ...s, keys, tasks, battery });
+      if (battery) {
+        w.power = () => {
+          if (serving !== w || battery.charging) return;
+          stop();
+          if (modal.querySelector('[data-do="personal:stop"]')) dismiss();
+          render();
+          tell("Private worker stopped because this device was unplugged.");
+        };
+        battery.addEventListener("chargingchange", w.power);
+      }
       await tick(w);
       return home();
     }
@@ -510,5 +617,5 @@ const Personal = (() => {
   window.addEventListener("pagehide", () => {
     if (serving) stop();
   });
-  return { act, submit, enabled, answer, clear };
+  return { act, submit, enabled, answer, clear, busy: () => !!(serving || manual || enabled()) };
 })();

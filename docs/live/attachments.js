@@ -1,8 +1,9 @@
 "use strict";
 // Only derived observations enter the chat. Never upload media to a remote node.
 const ChatMedia = (() => {
-  const formats =
-    /\.(pdf|docx?|xlsx?|pptx|html?|jpe?g|png|webp|heic|heif|gif|tiff?|mp4|mov|avi|webm|mkv|wav|mp3|m4a|aac|flac|ogg|opus)$/i;
+  const extensions = ("pdf doc docx xls xlsx pptx htm html jpg jpeg png webp heic heif gif tif tiff " +
+    "mp4 mov avi webm mkv wav mp3 m4a aac flac ogg opus").split(" ").map(x => "." + x);
+  const formats = new RegExp("\\.(" + extensions.map(x => x.slice(1)).join("|") + ")$", "i");
   let current = null;
   function check() {
     assert(
@@ -235,6 +236,7 @@ const ChatMedia = (() => {
   });
   window.addEventListener("pagehide", cancel);
   return {
+    extensions,
     formats,
     decode,
     cancel,

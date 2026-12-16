@@ -139,6 +139,8 @@ if __name__ == "__main__":
             "local",
             "messages",
             "capabilities",
+            "followup",
+            "journeys",
         ],
         default="browser",
     )

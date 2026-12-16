@@ -100,3 +100,8 @@ const foods = i.compare([
 ]).join("\n");
 assert.match(foods,/different records/);
 assert.doesNotMatch(foods,/disagree/);
+
+// An unknown budget cannot turn into a requirement that every option be free.
+assert(i.rank({ ...plan, budget: "" }).every((o) => o.fits));
+assert(i.rank({ ...plan, budget: "0" }).every((o) => !o.fits));
+assert.equal(i.due({ ...plan, horizon: null, selected: 0 }, room, 50), "");

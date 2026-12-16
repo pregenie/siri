@@ -48,9 +48,10 @@ class BackgroundServiceManifest(BaseModel):
     runs_in_background: bool = True
 
 
-_PWA_SERVICE_WORKER_JS = """const CACHE_NAME = 'siri-sovereign-node-v10-messages';
+_PWA_SERVICE_WORKER_JS = """const CACHE_NAME = 'siri-sovereign-node-v11-workspace';
 const ASSETS = ['/', '/manifest.json', '/favicon.ico', '/favicon.png', '/logo.jpeg',
   '/live/models.js', '/live/install-model.js', '/live/assets.json',
+  '/live/attachments.js', '/live/reasoning.js', '/live/followup.js', '/live/personal.js',
   '/live/discovery.js', '/live/analysis.js', '/live/', '/live/device.js',
   '/live/capabilities.js', '/live/capability-panel.js',
   '/live/dictation.js', '/live/messages.js', '/live/messages.css',
@@ -77,6 +78,7 @@ self.addEventListener('activate', (e) => {
     await caches.delete('siri-sovereign-node-v7');
     await caches.delete('siri-sovereign-node-v8');
     await caches.delete('siri-sovereign-node-v9');
+    await caches.delete('siri-sovereign-node-v10-messages');
     await self.clients.claim();
   })());
 });

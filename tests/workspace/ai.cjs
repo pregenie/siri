@@ -133,6 +133,7 @@ async function run(engine) {
     // The verified files live only in this disposable profile. Exercise the
     // real limit, pinned default, busy lease and user-approved cleanup offline.
     await click("view:monitor");
+    await page.click(".sensorTools summary");
     await click("packStorage");
     await page.waitForSelector("#packBudget");
     await page.fill("#packLimitMB", "0");

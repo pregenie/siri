@@ -42,6 +42,7 @@ def test_export_matches_published_assets(tmp_path: Path) -> None:
         "audio-worklet.js",
         "capture.js",
         "sensors.js",
+        "discovery.js",
         "device.js",
         "models.js",
         "assets.json",
@@ -63,6 +64,9 @@ def test_server_uses_local_journal_and_no_device_storage_script(tmp_path: Path) 
         assert '<script src="./device.js">' not in page
         assert '<script src="/api/live/sensors.js">' in page
         assert c.get("/api/live/sensors.js").is_success
+        assert '<script src="/live/discovery.js">' in page
+        assert c.get("/live/discovery.js").is_success
+        assert c.get("/api/desktop/sensors").status_code != 200
         assert "function init" in c.get("/api/live/capture.js").text
         assert c.get("/api/live/device.js").status_code == 401
         assert '<script src="./device.js">' in c.get("/live/").text

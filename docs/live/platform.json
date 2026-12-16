@@ -1,5 +1,5 @@
 {
-  "version": "1.0.1",
+  "version": "1.1.0",
   "topics": [
     {
       "id": "identity",
@@ -37,7 +37,8 @@
         "What are you, how do you work, and how can you improve my life?",
         "How can SIRI help me in daily life?",
         "Who are you and what can you do for me?",
-        "I am new to SIRI. Where do I begin?"
+        "I am new to SIRI. Where do I begin?",
+        "What can SIRI do?"
       ]
     },
     {
@@ -266,7 +267,7 @@
       "title": "Ask a question",
       "source": "docs/workspace/README.md",
       "section": "Try the workspace",
-      "answer": "Start a New chat, type your question and press Send. Ordinary AI chat needs no attached document or sensor. If you selected Evidence only, use the model picker to return to AI. A local workspace can reuse your installed engine.",
+      "answer": "Type your question and press Send. The guide, file checks and stream analysis work locally. General conversation needs an available AI engine. Use Follow up to keep working toward a result, then open My work to check progress. Remember lets you review a specific lesson before reuse.",
       "questions": [
         "Do I have to attach a document?",
         "Why does SIRI expect a file?",
@@ -292,7 +293,7 @@
       "title": "Try a pump replay",
       "source": "docs/workspace/README.md",
       "section": "Try the workspace",
-      "answer": "Choose Try the pump example in a new chat. Inspect the pressure chart and open the numbered source. The replay uses example measurements. It cannot establish the condition of a real pump.",
+      "answer": "Open Settings and select Try the pump example. Inspect the pressure chart and open a numbered source. Replay uses example measurements. It cannot establish the condition of a real pump.",
       "questions": [
         "Show me the pump example",
         "Is the pump demo live?",
@@ -305,12 +306,13 @@
       "title": "Add an instrument",
       "source": "docs/workspace/README.md",
       "section": "Try the workspace",
-      "answer": "Open Monitor, choose Add sensor and select External instrument. Enter the measurement, unit, site and instrument. Inspect its source and calibration before drawing conclusions. Stop all ends active capture.",
+      "answer": "Select Sensors beside your message. Start a preview or connect a compatible external device, then grant access when asked. Analyze checks changes locally. Keep future readings starts a separate history. For a manual reading choose External instrument. Stop ends the stream and clears temporary readings.",
       "questions": [
         "How do I add a sensor?",
         "How do I record a manual reading?",
         "Where can I enter a flow measurement?",
-        "How can I connect an external instrument?"
+        "How can I connect an external instrument?",
+        "How do I connect a live data stream?"
       ]
     },
     {
@@ -331,7 +333,7 @@
       "title": "Files and reports",
       "source": "docs/workspace/README.md",
       "section": "Try the workspace",
-      "answer": "Use Add a document to attach a readable text file. Check the source excerpt in the response. Choose Save as output to keep a report. Treat downloaded reports as readable files and store them privately.",
+      "answer": "Use the paperclip to attach text, Markdown, CSV, TSV, JSON or log files. The local workspace and local node also process supported documents, photos, video and audio. Check excerpts under Sources. Save keeps a Markdown report in Library. Download a copy to use it outside the workspace.",
       "questions": [
         "How do I attach a file?",
         "How can I save a report?",
@@ -357,7 +359,7 @@
       "title": "Personal chat privacy",
       "source": "docs/workspace/README.md",
       "section": "Try the workspace",
-      "answer": "In desktop chat the current question and selected model ID go to a process on this computer. File excerpts and sensor readings remain in the browser. Node chat is a separate choice and can journal the question. Check the scope shown under the composer.",
+      "answer": "Check the scope below your message. Desktop AI may use selected file excerpts, readings and recent turns on this computer. Node chat can journal a question. Private routing sends selected context to another approved device. Research sends the query you approve to a selected service. These actions have separate controls.",
       "questions": [
         "Does SIRI send my questions to the cloud?",
         "Where does my chat go?",
@@ -396,7 +398,7 @@
       "title": "Pair a device",
       "source": "docs/workspace/README.md",
       "section": "Backend integration",
-      "answer": "Open My SIRI ID and manage Devices and permissions from the owner profile. Use the pairing invitation and compare the code on both devices. Grant only the access needed and revoke a device you no longer control. Keep recovery keys private.",
+      "answer": "Open My devices on a verified personal node. Choose Add device. Create an invitation on the owner device, respond on the second device and compare the code before approval. Install the signed grant. Refresh older devices with the latest signed list. Review access in Devices & permissions.",
       "questions": [
         "How do I pair another device?",
         "How do I revoke a lost device?",

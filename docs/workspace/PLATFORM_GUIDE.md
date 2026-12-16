@@ -2,7 +2,7 @@
 
 ## Ask a question
 
-Open the [personal workspace](http://127.0.0.1:8421/) after starting `.venv/bin/siri workspace`. A fresh chat can answer “What does SIRI stand for?” with no document, credentials or additional model download. Choose **Sources** to see the reference and heading. Use **SIRI guide** or `/guide` to search the 58 topics. The browser can read its cached copy after the first successful load. It cannot inspect Mac model folders from a public website.
+Open the [personal workspace](http://127.0.0.1:8421/) after starting `.venv/bin/siri workspace`. A fresh chat can answer “What does SIRI stand for?” with no document, credentials or additional model download. Choose **Sources** to see the reference and heading. Use **Settings → SIRI guide** or `/guide` to search the 58 topics. The browser can read its cached copy after the first successful load. It cannot inspect Mac model folders from a public website.
 
 | Try asking | How SIRI answers |
 |---|---|
@@ -69,7 +69,7 @@ The validation loss is completion-only on one plain and one passage-based questi
 
 ## Propose a correction
 
-1. Select **Flag answer**. Remove private details and write the proposed correction. Confirm local storage. From **SIRI guide → My corrections** in that chat, remove it or explicitly export a readable JSON file. The user supplies the redaction. Review the question and proposed answer before sharing either one.
+1. Select **Correct**. Remove private details and write the proposed correction. Confirm local storage. From **SIRI guide → My corrections** in that chat, remove it or explicitly export a readable JSON file. The user supplies the redaction. Review the question and proposed answer before sharing either one.
 2. The author checks the reference in the checkout. Each author or independent reviewer creates their own private file with `siri knowledge review-key PATH` and exchanges only public identifiers through a verified channel. Keep keys outside the checkout.
 3. The author runs `siri knowledge propose GAP AUTHOR_KEY PROPOSAL TOPIC_ID TITLE`. Add `--edit` for an existing topic. Use `--source` and `--section` for a new reference. The signature binds the parent guide, source digest and full topic.
 4. A different reviewer checks the claim, intended benefit and evidence, then runs `siri knowledge approve PROPOSAL REVIEWER_KEY AUTHOR_PUBLIC APPROVAL REASON`. Separate keys are necessary. The operator must still establish genuine independence.

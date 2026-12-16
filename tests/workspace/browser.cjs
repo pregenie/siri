@@ -147,6 +147,7 @@ async function suite(engine, opts) {
     assert.match(await text("dialog"), /7\.8 L\/min/);
     assert.doesNotMatch(await text("dialog"), /8\.9 L\/min/);
     await click("dismiss");
+    await click("admin");
     await click("view:cli");
     await click("shortcut:/sensors");
     await wait(".cli pre:nth-of-type(2)");
@@ -180,12 +181,14 @@ async function suite(engine, opts) {
     assert.match(await fs.readFile(await file.path(), "utf8"), /review.md/);
     await click("dismiss");
     await click("new");
+    await click("admin");
     await click("pump");
     await wait(".sens");
     await shot("pump");
     await p.setViewportSize({ width: 360, height: 780 });
     await shot("mobile");
     await p.setViewportSize({ width: 1280, height: 820 });
+    await click("admin");
     await click("market");
     await click("draft");
     for (const [id, value] of Object.entries({
@@ -264,6 +267,7 @@ async function suite(engine, opts) {
       );
       await click("dismiss");
       await click("view:monitor");
+      await p.click(".sensorTools summary");
       await click("panel");
       await submit();
       await click("submitPanel");

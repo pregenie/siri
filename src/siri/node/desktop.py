@@ -26,6 +26,7 @@ from siri.node.efficiency import Task, task_for
 from siri.node.engines import Engine, Selection, choose, discover
 from siri.node.export_pwa import export_github_pages_pwa
 from siri.node.installer import stream_ollama_pull
+from siri.node.sensor_inventory import SensorInventory
 
 
 class LocalChat:
@@ -182,11 +183,12 @@ def desktop_app(chat: LocalChat) -> FastAPI:
     directory = tempfile.TemporaryDirectory(prefix="siri-desktop-")
     root = Path(directory.name)
     export_github_pages_pwa(root)
-    index = root / "index.html"
-    index.write_text(
-        index.read_text(encoding="utf-8").replace("<body>", '<body data-desktop="1">'),
-        encoding="utf-8",
-    )
+    inventory = SensorInventory()
+    for index in (root / "index.html", root / "live" / "index.html"):
+        index.write_text(
+            index.read_text(encoding="utf-8").replace("<body>", '<body data-desktop="1">'),
+            encoding="utf-8",
+        )
 
     @asynccontextmanager
     async def lifetime(app: FastAPI) -> AsyncIterator[None]:
@@ -213,6 +215,12 @@ def desktop_app(chat: LocalChat) -> FastAPI:
         if request.url.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
         return response
+
+    @app.get("/api/desktop/sensors")
+    async def sensors(request: Request) -> JSONResponse:
+        if request.headers.get("X-SIRI-Workspace") != "1":
+            return JSONResponse({"detail": "Open the local workspace."}, 403)
+        return JSONResponse({"detected": await asyncio.to_thread(inventory.detected)})
 
     @app.get("/api/desktop/engines")
     async def engines() -> JSONResponse:

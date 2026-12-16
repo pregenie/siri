@@ -53,6 +53,7 @@ async function scenario(engine) {
     assert.match(await p.innerText("article"), /6 \+ 9 = 15 g/);
     await follow("open:0");
     await wait("setup");
+    await p.click(".planDetails summary");
     await select("purpose", "Improve an outcome");
     await fill({
       success: "All entries in the test record sum to 15 g",
@@ -110,7 +111,7 @@ async function scenario(engine) {
     await click("dismiss");
     await p.reload();
     await follow("all");
-    await p.locator('[data-do^="follow:visit:"]').first().click();
+    await p.locator('dialog [data-do^="follow:visit:"]').first().click();
     assert.match(await dialog(), /Record/);
     await follow("review");
     await fill({ result: "Verified all rows", value: "15" });
@@ -142,7 +143,7 @@ async function scenario(engine) {
     await click("remove:0");
     if (engine === chromium) {
       for (const kind of ["photo", "sound", "video"]) {
-        await click("plus");
+        if (kind !== "photo") await click("plus");
         await click("media:" + kind);
         await p.waitForSelector('[data-do="media:finish"]');
         if (kind !== "photo")

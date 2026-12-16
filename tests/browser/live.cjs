@@ -24,8 +24,23 @@ async function run(engine) {
       const install = (object, key, value) =>
         Object.defineProperty(object, key, { value, configurable: true });
       window.calls = [];
+      install(navigator, "permissions", { query: async () => ({ state: "prompt" }) });
+      install(
+        window,
+        "Accelerometer",
+        class extends EventTarget {
+          start() {
+            calls.push("no-device");
+            throw new DOMException("Missing", "NotReadableError");
+          }
+          stop() {
+            calls.push("released");
+          }
+        },
+      );
       install(window, "LanguageModel", { availability: async () => "downloadable" });
       install(navigator, "mediaDevices", {
+        enumerateDevices: async () => [{ kind: "audioinput", deviceId: "test" }],
         getUserMedia: async () => {
           calls.push("denied");
           throw new DOMException("No", "NotAllowedError");
@@ -59,6 +74,20 @@ async function run(engine) {
       );
     });
     await page.goto(root);
+    const button = (action) => page.locator('[data-do="' + action + '"]:visible').first();
+    await button("sensors").click();
+    await button("checkSensor:mic").waitFor();
+    assert.equal(await page.locator('[data-do="preview:acceleration"]').count(), 0);
+    assert.equal(await page.locator('[data-do="define:acceleration"]').count(), 0);
+    assert.equal(await button("checkSensor:acceleration").isVisible(), false);
+    await page.locator("#otherSensors summary").click();
+    assert.deepEqual(await page.evaluate(() => calls), []);
+    await button("checkSensor:acceleration").click();
+    assert.equal(await page.locator('[data-do="checkSensor:acceleration"]').count(), 0);
+    assert.deepEqual(await page.evaluate(() => calls.splice(0)), ["no-device", "released"]);
+    assert.equal(await page.locator('[data-do="preview:acceleration"]').count(), 0);
+    assert.equal(await page.evaluate(() => R.sensors.length), 0);
+    await page.keyboard.press("Escape");
     const question = "What is a solar eclipse?";
     await page.fill("#prompt", question);
     await page.locator(".send").click();
@@ -102,6 +131,17 @@ async function run(engine) {
     assert.deepEqual(await page.evaluate(() => calls), []);
     if (engine === chromium) await page.context().setOffline(true);
     await page.locator("#sources summary").first().click();
+    await page.locator("#missingGroup summary").click();
+    for (const name of ["light", "battery", "location"]) {
+      await page.locator('[data-source="' + name + '"] button').click();
+    }
+    await page.evaluate(() => {
+      light.illuminance = 0;
+      light.dispatchEvent(new Event("reading"));
+      fix({ coords: { latitude: 47, longitude: 0, accuracy: 5 }, timestamp: Date.now() });
+    });
+    assert.equal(await page.locator(".sensor").count(), 0);
+    assert.deepEqual(await page.evaluate(() => calls.splice(0)), ["start", "location", "stop", 42]);
     for (const source of ["Ambient light", "Battery level and charging", "Precise location and speed"]) {
       await page.getByRole("button", { name: "Start " + source, exact: true }).click();
     }
@@ -137,7 +177,11 @@ async function run(engine) {
     await page.waitForFunction(() => document.querySelectorAll(".bubble .caption").length === 2);
     assert.match(await page.locator("#chat .bubble").last().innerText(), /current light reading/);
     await page.locator("#audioToggle").click();
-    await page.getByText(/Access denied/).waitFor();
+    await page
+      .locator("#audioStatus")
+      .filter({ hasText: /Access denied/ })
+      .waitFor();
+    assert(await page.locator("#audioToggle").isDisabled());
     await page.evaluate(() => {
       Object.defineProperty(document, "hidden", { value: true, configurable: true });
       document.dispatchEvent(new Event("visibilitychange"));
@@ -173,6 +217,66 @@ async function run(engine) {
     await browser.close();
   }
 }
+// Use Chromium's synthetic media devices to exercise the full stream, not a camera or mic on the host.
+async function verifyMedia() {
+  const browser = await chromium.launch({
+    args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+  });
+  try {
+    const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.setDefaultTimeout(12000);
+    await page.addInitScript(() => {
+      const media = navigator.mediaDevices;
+      const open = media.getUserMedia.bind(media);
+      window.tracks = [];
+      media.getUserMedia = async (options) => {
+        const stream = await open(options);
+        tracks.push(...stream.getTracks());
+        return stream;
+      };
+    });
+    const click = (action) =>
+      page
+        .locator('[data-do="' + action + '"]:visible')
+        .first()
+        .click();
+    await page.goto(root);
+    for (const name of ["mic", "camera"]) {
+      await click("sensors");
+      await click("checkSensor:" + name);
+      await page.waitForSelector('[data-do="preview:' + name + '"]');
+      assert(await page.evaluate(() => tracks.length && tracks.every((t) => t.readyState === "ended")));
+      assert.equal(await page.evaluate(() => R.sensors.flatMap((s) => s.samples).length), 0);
+      await click("preview:" + name);
+      await page.waitForFunction((id) => R.sensors.some((s) => s.adapter === id && s.count), name);
+      await click("stopall");
+      assert(await page.evaluate(() => tracks.every((t) => t.readyState === "ended")));
+    }
+    await page.goto(root + "live/?room=media-test");
+    await page.waitForSelector("#status.online");
+    for (const kind of ["audio", "video"]) {
+      const button = page.locator("#" + kind + "Toggle");
+      await button.click();
+      await button.filter({ hasText: /^Start / }).waitFor();
+      assert(await page.evaluate(() => tracks.length && tracks.every((t) => t.readyState === "ended")));
+      assert.equal(await page.innerText("#" + kind + "Result"), "");
+      await button.click();
+      await page
+        .locator("#" + kind + "Status")
+        .filter({ hasText: /sample/ })
+        .waitFor();
+      await button.click();
+      assert(await page.evaluate(() => tracks.every((t) => t.readyState === "ended")));
+    }
+    assert.deepEqual(errors, []);
+    console.log("Camera and microphone checks, sample isolation and release passed");
+  } finally {
+    await browser.close();
+  }
+}
+
 (async () => {
   const server = process.env.SIRI_PWA
     ? null
@@ -189,6 +293,7 @@ async function run(engine) {
   try {
     if (server) await once(server.stdout, "data");
     for (const engine of [chromium, firefox, webkit]) await run(engine);
+    if (server) await verifyMedia();
   } finally {
     server?.kill();
   }

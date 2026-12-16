@@ -4,11 +4,11 @@ See [Questions, evidence and personal devices](QUESTIONS_AND_DEVICES.md) for att
 
 Use **Messages** on a verified node for private one-to-one conversations. The microphone in Messages and Chat turns speech into an editable draft on this device. See [Private messages and dictation](MESSAGES.md) for contact approval, speech files, offline delivery and operator setup.
 
-Open **Monitor → Sensor capabilities** to choose analysis and history limits. Use **Label event** on a retained reading or **Models and storage** to manage optional browser packs. See [Sensor capabilities and human reports](SENSOR_CAPABILITIES.md) for examples, privacy, cleanup and site checks.
+Open **Monitor → Sensor settings, checks and forecasts → Sensor capabilities** to choose analysis and history limits. Use **Label event** on a retained reading or **Models and storage** to manage optional browser packs. See [Sensor capabilities and human reports](SENSOR_CAPABILITIES.md) for examples, privacy, cleanup and site checks.
 
 See [Local workspace and verified network access](LOCAL_WORKSPACE_AND_NETWORK.md) for the December 14 UI update, operator setup and current verification boundaries.
 
-Ask “What does SIRI stand for?” in a new chat, or open **SIRI guide** to search the offline handbook. See [Teach the installed AI about SIRI](PLATFORM_GUIDE.md) for sources, private status, training, qualification and corrections.
+Ask “What does SIRI stand for?” in a new chat, or open **Settings → SIRI guide** to search the offline handbook. See [Teach the installed AI about SIRI](PLATFORM_GUIDE.md) for sources, private status, training, qualification and corrections.
 
 ## Start with the AI on your computer
 
@@ -33,11 +33,19 @@ The planner uses the smaller of 75% of physical memory and available memory minu
 
 ## Try the workspace
 
-1. Start with **Try the pump example**. Open the numbered source behind the change in pressure. Replay data is labeled and never submitted as a live reading.
+Start in Chat. Type a question or describe a result you want to create or improve. The shortcuts are optional. **Settings** contains the command line, the guide, learning controls, credits and the marketplace. On phones, open the sidebar for **My devices** and **Settings**. The layers icon opens **My work** even when the sidebar is closed.
+
+Choose **Sensors** beside your message or open **Monitor → Add sensor** for [device checks, permissions and live previews](LOCAL_WORKSPACE_AND_NETWORK.md#what-your-device-can-use). A sensor check uses one reading without adding it to your history.
+
+1. Start with **Settings → Try the pump example**. Open the numbered source behind the change in pressure. Replay data is labeled and never submitted as a live reading.
 2. Start **New chat**. In **Monitor → Add sensor → External instrument**, enter a flow measurement of 7.8 L/min with a site and instrument. Ask about the flow. Enter 8.9 and reopen the earlier source. It should still show 7.8. **Stop all** releases capture. Retention follows the selected policy.
-3. Attach a text file and save an answer as a report. Guest chats are unencrypted. **My SIRI ID** opens a separate encrypted workspace. Export a recovery kit and a separate history archive before relying on local storage.
-4. Ask a question in a new chat. A fresh desktop request contains the model ID and question. Follow-ups can include up to four matching local exchanges and 4,000 characters of selected evidence. Review a system snapshot in **Monitor → Analyze**. Use **Chat memory** to disable history or start fresh. A verified node receives only an explicitly sent question.
-5. **Marketplace** supports private service and order drafts. A draft can be compared with a refreshed listing when the issuing ledger is reachable. Reopening a draft never submits a transaction.
+3. Use the paperclip to attach a text file. Choose **Sources** to inspect the original excerpts and **Verify** to check supported subtotals. Choose **Save** to keep a report in **Library** or download Markdown directly. Guest chats are unencrypted. **My SIRI ID** opens a separate encrypted workspace. Export a recovery kit and a separate history archive before relying on local storage.
+4. Ask a question in a new chat. A fresh desktop request contains the model ID and question. Follow-ups can include up to four matching local exchanges and 4,000 characters of selected evidence. Use **Monitor → Analyze** for a local summary. Choose **Ask about readings** to review a snapshot before including it in an analysis. Use **Chat memory** to disable history or start fresh. A verified node receives only an explicitly sent question.
+5. **Settings → Marketplace** supports private service and order drafts. A draft can be compared with a refreshed listing when the issuing ledger is reachable. Reopening a draft never submits a transaction.
+6. Choose **Follow up → Add to My work** to return to a question. Edit the suggested review date if needed. Select **Remember** to review a lesson without scheduling any work. Select **Correct** to propose a change for review.
+7. Use **Investigate** or **Research** to check an outside source. A verified local node with the required permissions offers a one-time approval. Guests can attach saved sources.
+
+See the [desktop and phone walkthrough](WORKSPACE_USABILITY.md) for a short first-use test.
 
 ## Backend integration
 
@@ -45,6 +53,7 @@ The installed node, relay and standalone export share `docs/index.html`, `docs/l
 
 | Surface | Contract |
 |---|---|
+| Local hardware | The desktop alone serves `GET /api/desktop/sensors` with the workspace header. It returns passive category hints. Browser checks still apply. |
 | Local AI | Only `siri workspace` serves `GET /api/desktop/engines`, `GET /api/desktop/guide`, `POST /api/desktop/compare`, `POST /api/desktop/answer` and `POST /api/desktop/install`. The server binds to 127.0.0.1 and checks host, origin and forwarding headers. Writes require JSON and `X-SIRI-Workspace: 1`. There is no relay, enrollment or checkout in this process. |
 | Access | `GET /api/v2/status` identifies the ledger. `POST /api/v2/command` requires a same-origin JSON request with `X-SIRI-Workspace: 1` and the device proof. The signed command binds owner, current authority head, audience, session, nonce, expiry, operation and arguments. Resource access also requires current independent connection evidence. See `src/siri/node/network.py` and `src/siri/identity/service.py`. |
 | Device | `src/siri/identity/records.py`, `vault.py` and `pairing.py` implement grants, encrypted kits and invitation exchange. Membership requires proof from the pinned key and owner consent. Local admin access alone cannot select a member wallet. |
@@ -95,6 +104,8 @@ uv lock --check
 .venv/bin/python scripts/check_workspace.py --mode node --script lifecycle
 node tests/workspace/analysis.cjs
 .venv/bin/python scripts/check_workspace.py --script local
+.venv/bin/python scripts/check_workspace.py --script journeys
+.venv/bin/python scripts/check_workspace.py --mode node --script followup
 PYTHONPATH=.:tests .venv/bin/python tests/check_participation_market.py
 SIRI_TEST_PACK="$PWD/artifacts/workspace/smollm2-135m" .venv/bin/python scripts/check_workspace.py --mode offline
 SIRI_TEST_PACK="$PWD/artifacts/workspace/smollm2-135m" .venv/bin/python scripts/check_workspace.py --mode offline --script ai

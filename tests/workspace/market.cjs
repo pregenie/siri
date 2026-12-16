@@ -59,6 +59,7 @@ async function run() {
     }
     const b = await init("devon"),
       s = await init("marcus");
+    await b.click("admin");
     await b.click("credits");
     await b.p.waitForSelector("dialog h1");
     assert.equal(await b.p.innerText("dialog h1"), "18");
@@ -69,11 +70,13 @@ async function run() {
     await b.submit();
     await b.p.waitForSelector("dialog h1");
     await b.click("dismiss");
+    await b.click("admin");
     await b.click("market");
     await b.click("listing:0");
     const ledger = await b.p.evaluate(() => market[0].ledger);
     await b.click("dismiss");
     await b.p.context().setOffline(true);
+    await b.click("admin");
     await b.click("market");
     await b.click("orderDraft");
     await b.p.fill("#listingId", "repair-01");
@@ -83,6 +86,7 @@ async function run() {
     await b.p.getByText("Saved privately", { exact: true }).waitFor();
     await b.click("dismiss");
     await b.p.context().setOffline(false);
+    await b.click("admin");
     await b.click("market");
     await b.click("checkDraft:0");
     await b.p.getByText("Latest listed terms").waitFor();
@@ -94,6 +98,7 @@ async function run() {
     await b.submit(true);
     await b.p.waitForSelector('[data-do="review:0"]');
     await b.click("dismiss");
+    await s.click("admin");
     await s.click("market");
     await s.click("orders");
     await s.click("review:0");
@@ -102,6 +107,7 @@ async function run() {
     await s.submit();
     await s.submit(true);
     await s.p.waitForSelector('[data-do="review:0"]');
+    await b.click("admin");
     await b.click("market");
     await b.click("orders");
     await b.click("review:0");
@@ -115,6 +121,7 @@ async function run() {
     assert.equal(requests, 1);
     assert.match(await b.p.innerText("dialog"), /unverified/);
     await b.click("dismiss");
+    await b.click("admin");
     await b.click("market");
     await b.click("checkDraft:0");
     await b.p.getByText("Latest listed terms").waitFor();

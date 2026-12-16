@@ -25,10 +25,18 @@ async function run() {
           testIO.stopped++;
         }
       };
+      window.permissions = {};
+      navigator.permissions.query = async ({ name }) => (window.permissions[name] ||= { state: "prompt" });
+      window.inputs = [
+        { kind: "videoinput", deviceId: "one" },
+        { kind: "audioinput", deviceId: "two" },
+      ];
+      navigator.mediaDevices.enumerateDevices = async () => inputs;
       navigator.mediaDevices.getUserMedia = () => {
         testIO.requests++;
         return new Promise((resolve, reject) => {
           window.deny = () => reject(new DOMException("Denied", "NotAllowedError"));
+          window.busy = () => reject(new DOMException("In use", "NotReadableError"));
           window.allow = () => resolve({ getTracks: () => [{ stop: () => testIO.tracks++ }] });
         });
       };
@@ -59,45 +67,99 @@ async function run() {
     await start("display");
     await p.waitForSelector("#readings .sens");
     console.log("Screen orientation", await p.locator("#readings .sens").first().innerText());
-    await start("mic");
+    const other = async () => {
+      if (!(await p.locator("#otherSensors").evaluate((e) => e.open)))
+        await p.locator("#otherSensors summary").click();
+    };
+    const sample = (x) =>
+      p.evaluate((value) => {
+        sensor.x = value;
+        sensor.dispatchEvent(new Event("reading"));
+      }, x);
+    const checkMotion = async () => {
+      await other();
+      await click("checkSensor:acceleration");
+      await sample(0);
+      await p.waitForSelector('[data-do="preview:acceleration"]');
+      await click("dismiss");
+    };
+    await click("sensors");
+    await p.getByRole("button", { name: /Check once Microphone/ }).click();
     await p.evaluate(() => deny());
+    await other();
     await p
-      .getByText(/Permission denied/)
+      .getByText(/Access denied/)
       .first()
       .waitFor();
+    assert.equal(await p.locator('[data-do="preview:mic"]').count(), 0);
+    await click("checkSensor:camera");
+    await p.evaluate(() => busy());
+    await p.getByText(/Busy or unavailable/).waitFor();
+    await click("dismiss");
     await click("stopall");
     await click("new");
-    await start("acceleration");
-    assert.match(await p.innerText("#readings"), /Waiting/);
-    assert.equal(await p.locator(".sens").count(), 0);
-    await p
-      .getByText(/no readings in 15 seconds/)
-      .first()
-      .waitFor({ timeout: 20000 });
+    await click("sensors");
+    await other();
+    await click("checkSensor:acceleration");
+    await sample(null);
+    assert.equal(await p.locator('[data-do="preview:acceleration"]').count(), 0);
+    await p.getByText(/No reading received/).waitFor({ timeout: 12000 });
     assert.equal(await p.locator(".sens").count(), 0);
     assert.equal(await p.evaluate(() => testIO.stopped), 1);
+    await click("rediscover");
+    await checkMotion();
+    assert.equal(await p.evaluate(() => R.sensors.length), 0);
     await start("acceleration", true);
-    await p.evaluate(() => {
-      sensor.x = 12.34567;
-      sensor.dispatchEvent(new Event("reading"));
-    });
+    await sample(12.34567);
     await p.waitForSelector("#readings .sens");
-    await start("camera");
+    await click("sensors");
+    await click("checkSensor:camera");
     await p.evaluate(() => {
       Object.defineProperty(document, "hidden", { configurable: true, value: true });
       document.dispatchEvent(new Event("visibilitychange"));
       allow();
     });
-    await p.waitForFunction(() => testIO.tracks === 1 && testIO.stopped === 2);
-    assert.doesNotMatch(await p.innerText("#app"), /12\.34567/);
+    await p.waitForFunction(() => testIO.tracks === 1 && testIO.stopped === 3);
+    assert.doesNotMatch(await p.innerText("#app"), /12[.]34567/);
     await p.reload();
     await p.waitForSelector("#prompt");
     await click("view:monitor");
-    assert.doesNotMatch(await p.innerText("#app"), /12\.34567/);
+    assert.doesNotMatch(await p.innerText("#app"), /12[.]34567/);
     assert.equal(await p.locator('[data-do^="stop:"]').count(), 0);
+    await click("sensors");
+    await p.getByRole("button", { name: /Check once Camera/ }).waitFor();
+    await p.evaluate(() => {
+      inputs.pop();
+      navigator.mediaDevices.dispatchEvent(new Event("devicechange"));
+    });
+    await other();
+    await p.getByText(/Disconnected · Reconnect/).waitFor();
+    assert.equal(await p.locator('[data-do="checkSensor:mic"]').count(), 0);
+    await p.evaluate(() => {
+      inputs.push({ kind: "audioinput", deviceId: "new" });
+      navigator.mediaDevices.dispatchEvent(new Event("devicechange"));
+    });
+    await p.getByRole("button", { name: /Check once Microphone/ }).waitFor();
+    await checkMotion();
+    await start("acceleration");
+    await p.evaluate(() => {
+      permissions.accelerometer.state = "denied";
+      permissions.accelerometer.onchange();
+    });
+    await p.waitForFunction(() => testIO.stopped === 2);
+    await click("sensors");
+    assert.equal(await p.locator('[data-do="preview:acceleration"]').count(), 0);
+    assert.equal(await p.locator('[data-do="checkSensor:acceleration"]').count(), 0);
+    await p.evaluate(() => {
+      permissions.accelerometer.state = "prompt";
+      permissions.accelerometer.onchange();
+    });
+    await checkMotion();
     await start("acceleration");
     await click("new");
-    assert.equal(await p.evaluate(() => testIO.stopped), 1);
+    assert.equal(await p.evaluate(() => testIO.stopped), 3);
+    await click("leave:new");
+    assert.equal(await p.evaluate(() => testIO.stopped), 4);
     assert.deepEqual(calls, []);
     assert.deepEqual(errors, []);
     console.log(

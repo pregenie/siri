@@ -308,6 +308,7 @@ def install(
         return HTMLResponse(
             _UI.read_text(encoding="utf-8")
             .replace('<script src="./device.js"></script>', "")
+            .replace('src="./discovery.js"', 'src="/live/discovery.js"')
             .replace('src="./capabilities.js"', 'src="/live/capabilities.js"')
             .replace('src="./capture.js"', 'src="/api/live/capture.js"')
             .replace('src="./sensors.js"', 'src="/api/live/sensors.js"')

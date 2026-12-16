@@ -2342,15 +2342,12 @@ code,
 }
 
 /* Local monitoring and source review */
-.startRow, .systemBar, .condition .end, .watch .end {
+.systemBar, .condition .end, .watch .end {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
-.startRow { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--border); }
-.startRow > .item { flex: 1 1 220px; min-width: 0; }
-.startRow > .quiet { margin-left: auto; }
 .systemBar .action { white-space: normal; overflow-wrap: anywhere; border-radius: 22px; }
 .systemBar .chosen { background: var(--tint); color: var(--mint); border-color: var(--mint); }
 .condition {
@@ -2373,10 +2370,6 @@ code,
 .dialogbody details { min-width: 0; }
 #readingHistory { overflow-x: auto; }
 @media(max-width: 520px) {
-  .startRow { flex-wrap: nowrap; padding-right: 0; gap: 2px; }
-  .startRow .item .tag { display: none; }
-  .startRow .item .clip, .startRow .item small { white-space: normal; overflow-wrap: anywhere; }
-  .startRow .quiet { padding-inline: 8px; font-size: .82rem; }
   .watch .grid2 { grid-template-columns: minmax(0,1fr); }
   .watch .end .action { flex: 1 1 auto; }
   .condition { padding: 12px; }
@@ -2404,6 +2397,24 @@ code,
   .watch .condition { gap: 8px; }
 }
 
+/* Sensor actions stay visible at phone widths, including the permission step. */
+.deviceRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: .93rem;
+  overflow-wrap: anywhere;
+}
+.deviceRow > .auto { flex: 1 1 180px; }
+.deviceRow small { display: block; margin-top: 4px; }
+.deviceRow .row { flex-wrap: wrap; gap: 6px; }
+.deviceRow .action { font-size: .85rem; }
+#deviceList section > strong { font-size: .87rem; color: var(--second); }
+#sensorUnavailable:empty, .deviceRow .row:empty { display: none; }
+
 .eventRow > .item { min-width: 0; flex: 1; }
 .eventRow > .action { flex-shrink: 0; }
 #packBudget .box, #eventLabel .infoStrip { overflow-wrap: anywhere; }
@@ -2429,3 +2440,93 @@ code,
   max-height: 30vh;
   overflow: auto;
 }
+
+/* Keep the primary path short. Settings and detailed evidence stay available on demand. */
+.utilities { padding: 7px 12px; border-top: 1px solid var(--border); }
+.mobileWork { display: none; }
+.workDue { margin-left: auto; color: var(--mint); font-size: .76rem; }
+.workDue:empty { display: none; }
+#nextWork .item { margin-top: 10px; background: var(--tint); }
+#nextWork .item .col { min-width: 0; }
+#nextWork .item .clip { font-size: .84rem; }
+.starters {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.starters .action { padding: 10px 13px; border-radius: 18px; }
+.starters .i { color: var(--mint); }
+.empty [data-do="installed"] { max-width: 100%; padding: 4px 8px; }
+.starting .welcome { align-content: end; padding-bottom: 0; }
+.starting .empty { padding-bottom: 14px; }
+.starting .dock { margin-bottom: clamp(0px, calc(46vh - 180px), 34vh); }
+.starting .dock:has(.chip) { margin-bottom: 0; }
+.answerActions { gap: 4px; }
+.answerActions .basis { flex-basis: 100%; padding: 2px 4px; }
+.answerActions .sourceBtn { min-height: 34px; padding: 5px 8px; }
+.answerActions .nextAction { color: var(--mint); background: var(--tint); }
+.planDetails > div { margin-top: 12px; }
+.watch summary { color: var(--second); font-weight: 550; cursor: pointer; padding-block: 9px; }
+.watch summary:hover { color: var(--mint); }
+.watch details[open] > summary { margin-bottom: 5px; }
+.watch .liveRow { padding: 9px 0; border-bottom: 1px solid var(--border); gap: 9px; }
+.watch .liveRow b { overflow-wrap: anywhere; font-size: .94rem; }
+.watch .liveRow .action { min-height: 38px; }
+@media (max-width: 870px) {
+  .mobileWork, .noLeft .mobileWork { display: inline-flex; padding: 8px; min-width: 40px; min-height: 42px; }
+  .mobileWork .workDue { margin-left: 3px; }
+  .starting .dock { margin-bottom: clamp(0px, calc(30vh - 133px), 18vh); }
+  .starters { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); width: min(100%, 430px); }
+  .starters .action { padding: 10px 6px; min-width: 0; min-height: 44px; }
+  .answerActions .sourceBtn { min-height: 42px; }
+}
+.noLeft .mobileWork { display: inline-flex; }
+@media (max-width: 660px) {
+  .starting .dock { margin-bottom: 0; }
+  .starting .welcome { align-content: center; }
+  .top .tabs button { padding-inline: 8px; }
+  .composer .composeBottom { flex-wrap: nowrap; gap: 1px; }
+  .composer .composeBottom :is(.ico,.selector) { min-width: 0; }
+  .composer .composeBottom .ico, .composer .composeBottom .selector.live { flex-shrink: 0; }
+  .composer .composeBottom .selector.model { flex: 0 1 auto; overflow: hidden; }
+  .composeBottom .live span { display: none; }
+  .composeBottom .selector.live .i { display: block; }
+  .composer .composeBottom .selector.live { width: 40px; min-height: 40px; padding-inline: 5px; }
+  .composeBottom .selector.model { max-width: 30%; }
+  .starters { gap: 7px; }
+  .starters .action { font-size: .84rem; gap: 5px; }
+  .starters .i { width: 15px; }
+}
+@media (max-width: 400px) {
+  .starters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .top .tabs button .i { display: none; }
+  .composer .composeBottom .ico, .composer .composeBottom .selector.live { width: clamp(35px,10.4vw,41px); }
+  .composer .composeBottom .model { gap: 1px; padding-inline: 2px; font-size: .75rem; }
+  .composeBottom .model .i { display: none; }
+  .top .tabs button { padding-inline: 6px; }
+  .mobileWork .workDue { font-size: .68rem; }
+}
+@media (max-height: 580px) {
+  .starting .dock { margin-bottom: 0; }
+  .starting .empty .logo { display: none; }
+  .starting .empty { padding: 5px 0; gap: 10px; }
+  .utilities { display: flex; padding-block: 0; }
+  .utilities .nav { gap: 5px; padding-inline: 3px; font-size: .8rem; }
+}
+
+#workspaceUpdate { justify-content: center; background: var(--tint); color: var(--mint); min-height: 38px; }
+.liveRow { gap: 7px; padding-block: 5px; }
+#personalDevices .deviceRow .auto { overflow-wrap: anywhere; }
+.right .scroll > p { margin-inline: 18px; }
+.watch .condition .end { margin-top: 0; }
+@media (max-width: 600px) {
+  .watch .condition { padding: 4px 0; background: none; border: none; }
+  .watch .liveRow { padding: 4px 0 8px; }
+  .watch .liveRow .row { gap: 6px; }
+  .watch .liveRow .action { padding-inline: 9px; }
+  .watch .stack, .watch.stack { gap: 9px; }
+  .watch .end .action { font-size: .83rem; padding-inline: 8px; }
+}
+#follow-learn [hidden] { display: none; }

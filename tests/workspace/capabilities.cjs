@@ -23,6 +23,7 @@ async function run(engine) {
     await p.goto(origin);
     await p.fill("#prompt", "Keep this draft");
     await click("view:monitor");
+    await p.click(".sensorTools summary");
     await click("capPanel");
     await click("capInput:manual");
     await p.selectOption("#reports", "30");
@@ -32,6 +33,7 @@ async function run(engine) {
     await click("define:manual");
     await p.fill("#sample", "42");
     await submit();
+    await p.click(".rawReadings summary");
     await click("annotate:0:0");
     await p.fill("#eventText", "Pump stopped");
     // A new report arrives during typing. The label must stay with 42.
@@ -41,6 +43,7 @@ async function run(engine) {
     });
     await submit();
     await p.waitForSelector("#eventLabel", { state: "detached" });
+    await p.click(".sensorTools summary");
     await click("labelHistory");
     await click("revision:0");
     assert.match(await p.innerText("#eventLabel"), /42 L\/min/);
@@ -62,6 +65,7 @@ async function run(engine) {
       }),
       [30, 42, "Pump stopped/Observed", "Valve closed/Unsure"],
     );
+    await p.click(".sensorTools summary");
     await click("packStorage");
     await p.waitForSelector("#packBudget");
     assert.match(await p.innerText("#packBudget"), /65.5 MB/);

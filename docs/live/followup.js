@@ -11,15 +11,32 @@ const FollowUp = (() => {
       room.logs.flatMap((log, j) => (log.plan ? [{ room, log, j, p: log.plan }] : [])),
     );
   const pending = () => list().filter((x) => due(x.p, x.room));
-  const badge = () => (pending().length ? "Follow-ups · " + pending().length + " due" : "Follow-ups");
+  const byReview = (a, b) =>
+    Number(!!due(b.p, b.room)) - Number(!!due(a.p, a.room)) ||
+    Number(b.p.state === "Active") - Number(a.p.state === "Active") ||
+    a.p.next - b.p.next;
+  function upcoming() {
+    const next = list()
+      .filter((x) => x.p.state === "Active")
+      .sort(byReview)[0];
+    if (!next) return "";
+    return item(
+      "follow:visit:" + next.p.id,
+      "clock",
+      next.p.goal,
+      due(next.p, next.room) || "Review " + new Date(next.p.next).toLocaleDateString(),
+    );
+  }
   const notified = new WeakMap();
   let context = null;
   function refresh() {
-    const button = document.querySelector("#composer + .disclaimer [data-do='follow:all']");
-    if (!button) return;
+    if (!$("nextWork")) return;
     const queue = pending();
-    button.textContent = badge();
-    button.classList.toggle("mint", !!queue.length);
+    document.querySelectorAll(".workDue").forEach((el) => {
+      el.textContent = queue.length ? queue.length + " due" : "";
+    });
+    const upcomingWork = $("nextWork");
+    if (!upcomingWork.contains(document.activeElement)) upcomingWork.innerHTML = upcoming();
     for (const { p, room } of queue) {
       const reason = due(p, room),
         key = p.next + reason + p.history.length;
@@ -32,7 +49,7 @@ const FollowUp = (() => {
           /* in-app indicator remains */
         }
       }
-      if (!modal.open && !document.hidden) tell("A saved question needs review. Open Follow-ups.");
+      if (!modal.open && !document.hidden) tell("A saved question needs review. Open My work.");
     }
   }
   window.addEventListener("pageshow", refresh);
@@ -106,14 +123,10 @@ const FollowUp = (() => {
   }
   function all() {
     context = null;
-    const entries = list().sort(
-      (a, b) => Number(!!due(b.p, b.room)) - Number(!!due(a.p, a.room)) || a.p.next - b.p.next,
-    );
+    const entries = list().sort(byReview);
     panel(
-      "Follow-ups and learning",
-      msg(
-        "Choose Follow up below an answer to keep the question open. Saved reviews appear here while you use SIRI and when you return.",
-      ) +
+      "My work",
+      msg("Choose Follow up under an answer to keep working on it. Due reviews appear first.") +
         row(
           action("research", "Research a question", "book-open") +
             action("library", "Review learning", "layers"),
@@ -121,7 +134,16 @@ const FollowUp = (() => {
         (entries
           .map((x) =>
             box(
-              line(x.room.name, x.log.question) +
+              (x.room.name === x.p.goal
+                ? "<strong>" + esc(x.p.goal) + "</strong>"
+                : line(x.room.name, x.p.goal)) +
+                (x.p.reviews.length ? line("Latest review", x.p.reviews.at(-1).summary) : "") +
+                (x.p.state === "Active"
+                  ? line(
+                      "Next",
+                      x.p.steps.find((s) => !s.done)?.what || gaps(x.log, x.p)[0] || "Review progress",
+                    )
+                  : "") +
                 line(
                   x.p.state,
                   due(x.p, x.room) || (x.p.state === "Active" ? stamp(x.p.next) : x.p.reason),
@@ -146,26 +168,35 @@ const FollowUp = (() => {
       (s) => s.retain !== "Erase on stop" && !s.closed && s.adapter !== "replay",
     );
     formPage(
-      p ? "Revise the objective" : "What would solve this?",
+      p ? "Revise the objective" : "How can I help next?",
       "setup",
-      line("Original question", log.question) +
-        msg(
-          "If you just need a fact, record the evidence that would settle it. For a change, set a baseline and target in the same unit. Leave both blank while investigating.",
+      (p ? line("Original question", log.question) : btn("dismiss", "I only needed the answer", "check")) +
+        select(
+          "Next step",
+          "purpose",
+          ["Investigate a question", "Improve an outcome"],
+          p?.purpose ||
+            (/^help me improve\b/i.test(log.question) ? "Improve an outcome" : "Investigate a question"),
         ) +
-        select("Purpose", "purpose", ["Investigate a question", "Improve an outcome"], p?.purpose) +
-        text("What are you trying to achieve?", "goal", p?.goal || log.question.slice(0, 900)) +
-        text("How will you know it worked?", "success", p?.success) +
-        text("Which limits must hold? Include time or resources.", "limits", p?.limits) +
+        text("What would you like to accomplish?", "goal", p?.goal || log.question.slice(0, 900)) +
+        when("Review in SIRI on", "next", p?.next || defaultDue) +
+        msg(
+          "SIRI will flag this question here when you return. A reminder never starts an external search.",
+        ) +
+        '<details class="planDetails"' +
+        (p ? " open" : "") +
+        '><summary>Success criteria, limits and reminders</summary><div class="stack">' +
+        text("How will you know it worked?", "success", p?.success, false) +
+        text("Which limits must hold? Include time or resources.", "limits", p?.limits, false) +
         '<div class="pair">' +
         num("Starting point", "start", p?.start, false) +
         num("Target", "target", p?.target, false) +
         "</div>" +
         text("What are you measuring, and in what unit?", "metric", p?.metric, false) +
         text("Unit for comparing records, such as g", "unit", p?.unit, false) +
-        num("Maximum cost per option, in your chosen currency", "budget", p?.budget ?? 0) +
-        when("By when should the objective be met?", "horizon", p?.horizon || Date.now() + 30 * day) +
-        text("Which missing evidence could change the answer?", "missing", p?.missing) +
-        when("Next investigation or check-in", "next", p?.next || defaultDue) +
+        num("Maximum cost per option, if limited", "budget", p?.budget ?? "", false) +
+        field("Target date, if known", "horizon", p?.horizon ? local(p.horizon) : "", "datetime-local") +
+        text("Which missing evidence could change the answer?", "missing", p?.missing, false) +
         check("Also review when new files enter this chat", "watch", p?.watch ?? true) +
         (bindings.length
           ? '<label class="field">Also follow a retained sensor<select name="binding"><option value="">None</option>' +
@@ -184,13 +215,14 @@ const FollowUp = (() => {
             "</select></label>"
           : "") +
         check("Also allow a generic browser notification while SIRI is running", "notify", p?.notify) +
-        msg("Reminders stay in this workspace. You can reschedule or stop them here."),
-      "Save objective",
+        "</div></details>",
+      p ? "Save changes" : "Add to My work",
       p ? "home" : "all",
     );
   }
   function gaps(log, p) {
-    const missing = [p.missing];
+    const missing = [p.missing].filter(Boolean);
+    if (!p.success) missing.push("How will you know this is solved?");
     if (!p.evidence.length)
       missing.push(
         "What original record can you supply? The answer cannot be checked against its inputs yet.",
@@ -251,8 +283,17 @@ const FollowUp = (() => {
             ? "Next review " + stamp(p.next) + " · in SIRI" + (p.notify ? " and browser" : "")
             : p.reason,
         ) +
-        line("Success", p.success + " by " + stamp(p.horizon)) +
-        line("Constraints", p.limits + " · cost ceiling " + p.budget) +
+        (running && !p.success
+          ? form(
+              "follow-success",
+              text("How will you know this is solved?", "success"),
+              "Save answer",
+              "follow:all",
+            )
+          : "") +
+        (p.success ? line("Success", p.success + (p.horizon ? " by " + stamp(p.horizon) : "")) : "") +
+        (p.limits ? line("Constraints", p.limits) : "") +
+        (p.budget != null && p.budget !== "" ? line("Cost ceiling", p.budget) : "") +
         (p.unit ? line(p.metric, p.start + " → " + p.target + " " + p.unit) : "") +
         (latest ? line("Latest review", latest.summary) : "") +
         (observed ? line("Retained reading", observed.value + " · " + stamp(observed.at)) : "") +
@@ -279,8 +320,12 @@ const FollowUp = (() => {
             (p.suggestion ? line("Proposed alternatives · unverified", p.suggestion) : "") +
             (running
               ? row(
-                  action("suggest", "Generate alternatives", "bot") +
-                    action("option", "Add an option") +
+                  (localEngine(p.goal) && R.mode !== "Node"
+                    ? action("suggest", "Generate alternatives", "bot")
+                    : btn("models", "Choose local AI for suggestions", "bot")) +
+                    (number(p.start) && number(p.target) && p.unit
+                      ? action("option", "Add an option")
+                      : action("setup", "Set a baseline and target to compare options")) +
                     action("attach", "Attach record", "paperclip"),
                 )
               : "") +
@@ -366,7 +411,9 @@ const FollowUp = (() => {
           box(
             line("Source " + (i + 1), s.title) +
               msg(s.url) +
-              (s.kind === "wiby" ? '<p>Search by <a href="https://wiby.me/" target="_blank" rel="noreferrer noopener">wiby.me</a></p>' : "") +
+              (s.kind === "wiby"
+                ? '<p>Search by <a href="https://wiby.me/" target="_blank" rel="noreferrer noopener">wiby.me</a></p>'
+                : "") +
               line("Published", s.published || "Unknown") +
               line("Retrieved", s.retrieved) +
               (s.original ? line("Original", s.original) : "") +
@@ -376,20 +423,39 @@ const FollowUp = (() => {
         .join("") + Inquiry.compare(sources).map(msg).join("")
     );
   }
-  function research(inPlan) {
+  const canResearch = () =>
+    node && !!session && sessionUntil > now() && !!me && allowed("inputs.send") && allowed("research.read");
+  function research(inPlan, index) {
     if (!inPlan) context = null;
-    const eligible = node && !!session && allowed("inputs.send") && allowed("research.read");
+    const log = inPlan ? active().log : R.logs[index];
+    if (log) assert(!privateReply(log), "Account records stay private.");
+    if (!canResearch()) {
+      return panel(
+        "Research a question",
+        note(
+          !node
+            ? "Web research is available on your local node. You can work with saved sources here."
+            : !session || sessionUntil <= now() || !me
+              ? "Unlock your SIRI ID on this node to approve a search."
+              : "Allow input and research access under Devices & permissions to search.",
+        ) +
+          row(
+            (inPlan
+              ? action("add", "Link local evidence", "paperclip", true)
+              : go("attach", "Attach a local source", "paperclip")) +
+              (node
+                ? btn("owner", "My SIRI ID", "shield-check")
+                : btn("workspaceHelp", "Open local workspace", "hard-drive")) +
+              (inPlan ? action("home", "Back to plan") : btn("focus", "Ask locally")),
+          ),
+      );
+    }
     formPage(
       "Research a question",
       "search",
       msg(
         "Send only the public query or URL you enter. No conversation or attachment is included. The node also checks the approved provider session for each request.",
       ) +
-        (!eligible
-          ? note(
-              "External search requires an unlocked, verified node with input and research access. You can attach a saved source locally.",
-            )
-          : "") +
         select("Source", "kind", [
           "Web · Wiby",
           "Web · DuckDuckGo",
@@ -400,9 +466,15 @@ const FollowUp = (() => {
           "Encyclopedia · Wikipedia",
           "Web · Brave Search",
         ]) +
-        field("Public search terms or HTTPS URL", "query", "", "text", 'required maxlength="1800"') +
-        check("I authorize sending this query to the selected service", "consent"),
-      "Search once",
+        field(
+          "Public search terms or HTTPS URL",
+          "query",
+          (log?.question ?? R.draft).slice(0, 1800),
+          "text",
+          'required maxlength="1800"',
+        ) +
+        note("Edit out private details. Approve only what you want sent to this service."),
+      "Approve and search once",
       inPlan ? "home" : "all",
     );
   }
@@ -524,10 +596,15 @@ const FollowUp = (() => {
 
   // Only explicit opt-ins are recalled. Factual lessons remain tied to their exact digest.
   function lessons() {
-    return list().flatMap((x) => (x.p.learning || []).map((lesson) => ({ ...x, lesson })));
+    return rooms.flatMap((room) =>
+      room.logs.flatMap((log, j) => {
+        const p = log.plan || log.notes;
+        return (p?.learning || []).map((lesson) => ({ room, log, j, p, lesson }));
+      }),
+    );
   }
   function matching(q, lesson) {
-    return normalized(q).includes(normalized(lesson.scope));
+    return !!normalized(lesson.scope) && normalized(q).includes(normalized(lesson.scope));
   }
   function recall(question, refs) {
     if (R.memory === false) return [];
@@ -596,7 +673,7 @@ const FollowUp = (() => {
           "Type",
           "kind",
           ["File total", "Quoted source", "Open factual claim", "Preference", "Goal"],
-          a?.kind,
+          a?.kind || (!log.plan ? "Preference" : undefined),
         ) +
         text(
           "Claim, exact quotation, preference or goal",
@@ -611,10 +688,33 @@ const FollowUp = (() => {
         text("Column or quantity to total", "column", a?.column, false) +
         num("Claimed total", "expected", a?.expected, false) +
         text("Claimed unit", "unit", a?.unit, false) +
-        text("If correcting, what caused the error? Include the original source.", "cause", "", false) +
+        (a ? text("What caused the error? Include the original source.", "cause") : "") +
         check("Reuse this lesson in matching local chats in this workspace", "reuse", a?.reuse),
       "Save and check",
+      log.plan ? "home" : "library",
     );
+    const fields = $("follow-learn").elements;
+    const configure = () => {
+      const kind = fields.kind.value;
+      const total = kind === "File total",
+        quote = kind === "Quoted source";
+      const personal = ["Preference", "Goal"].includes(kind);
+      for (const key of ["file", "original", "column", "unit", "expected", "source", "falsifier"]) {
+        const visible =
+          key === "file"
+            ? total || quote
+            : key === "original"
+              ? quote
+              : ["source", "falsifier"].includes(key)
+                ? !personal
+                : total;
+        const input = fields.namedItem(key);
+        input.closest("label").hidden = !visible;
+        input.disabled = !visible;
+      }
+    };
+    fields.kind.addEventListener("change", configure);
+    configure();
   }
   function library() {
     panel(
@@ -629,7 +729,7 @@ const FollowUp = (() => {
               line(a.kind, a.claim) +
                 line(a.verdict, a.reason) +
                 line("Original question", log.question) +
-                line("Scope", a.scope + " · " + (a.reuse ? "local reuse enabled" : "this plan only")) +
+                line("Scope", a.scope + " · " + (a.reuse ? "local reuse enabled" : "this answer only")) +
                 line("Source", a.source + " · " + stamp(a.at)) +
                 line("Revisit if", a.falsifier) +
                 (a.cause ? line("Correction", a.cause) : "") +
@@ -682,6 +782,11 @@ const FollowUp = (() => {
   function learnFrom(d) {
     const { p, log } = active(),
       personal = ["Preference", "Goal"].includes(d.kind);
+    if (personal) {
+      d.source = "This conversation";
+      d.falsifier = "When you change this " + d.kind.toLowerCase();
+    }
+    assert(normalized(d.scope).length, "Choose a phrase with letters or numbers for this lesson.");
     const prev = p.learning?.find((a) => a.id === d.edit);
     if (prev) assert(d.cause, "Record why the correction is needed.");
     const a = {
@@ -737,11 +842,11 @@ const FollowUp = (() => {
     if (prev) propagate(prev, true);
     p.learning = [...(p.learning || []).filter((x) => x !== prev), a];
     if (a.digest || prev) propagate(a);
-    if (a.verdict === "Unresolved") {
+    if (log.plan && a.verdict === "Unresolved") {
       p.flag = "Unresolved finding · " + a.falsifier;
       p.missing = a.falsifier;
     }
-    if (!log.plan) throw Error("Reopen the plan.");
+    if (!log.plan) log.notes = p;
     update();
     library();
   }
@@ -753,6 +858,7 @@ const FollowUp = (() => {
       p.goal,
       p.success,
       p.limits,
+      p.budget != null && p.budget !== "" ? "Cost ceiling · " + p.budget : "",
       "Status · " + p.state + " · " + (p.state === "Active" ? stamp(p.next) : p.reason),
       "## Original answer",
       ...log.parts.map((x) => x.kind + " · " + x.text),
@@ -862,7 +968,13 @@ const FollowUp = (() => {
   }
   async function act(op, id) {
     if (op === "all") return all();
-    if (op === "research") return research(false);
+    if (op === "research") return research(false, id);
+    if (op === "remember") {
+      const log = R.logs[id];
+      assert(log && !log.pending && !privateReply(log));
+      context = { room: R, log, j: +id, p: log.plan || log.notes || { learning: [] } };
+      return learn();
+    }
     if (op === "open") return open(+id);
     if (op === "library") return library();
     if (["forget", "edit", "visit"].includes(op)) {
@@ -875,7 +987,10 @@ const FollowUp = (() => {
         update();
         return library();
       }
-      if (R !== x.room) switchRoom(x.room);
+      if (R !== x.room) {
+        if (S() || currentTask) return confirmLeaving("follow:" + op + ":" + id);
+        switchRoom(x.room);
+      }
       context = x;
       return op === "edit" ? learn(id) : home();
     }
@@ -997,11 +1112,10 @@ const FollowUp = (() => {
     const room = R,
       at = Date.now();
     if (f.id === "follow-search") {
-      assert(
-        node && d.consent && session && allowed("research.read") && allowed("inputs.send"),
-        "Authorize the query with an unlocked verified node and both permissions.",
-      );
-      const kind = ["wiby", "web", "url", "papers", "food", "crossref","wiki","brave"][f.elements.kind.selectedIndex];
+      assert(canResearch(), "Authorize the query with an unlocked verified node and both permissions.");
+      const kind = ["wiby", "web", "url", "papers", "food", "crossref", "wiki", "brave"][
+        f.elements.kind.selectedIndex
+      ];
       const reply = await call("investigate", { kind, query: d.query });
       if (room !== R || !f.isConnected) return;
       const rows = reply.results.map((r) => ({ ...r, retrieved: reply.retrieved, kind, query: d.query }));
@@ -1042,9 +1156,9 @@ const FollowUp = (() => {
     }
     const { log, p: prior } = active();
     if (f.id === "follow-setup") {
-      const horizon = Date.parse(d.horizon),
+      const horizon = d.horizon ? Date.parse(d.horizon) : null,
         next = Date.parse(d.next);
-      assert(horizon && next && +d.budget >= 0, "Enter dates and a non-negative budget.");
+      assert((!d.horizon || horizon) && next && +d.budget >= 0, "Check the dates and cost limit.");
       assert(
         (!d.start && !d.target) || (number(d.start) && number(d.target) && d.unit && d.metric),
         "Supply both values, the metric and its unit.",
@@ -1103,11 +1217,21 @@ const FollowUp = (() => {
         notify: !!d.notify,
         binding: d.binding || "",
       });
+      if (log.notes) {
+        p.learning = log.notes.learning;
+        delete log.notes;
+      }
       log.plan = context.p = p;
       return savePlan((prior ? "Revised" : "Opened") + " · " + p.goal + " · next review " + stamp(next));
     }
     const p = prior;
     assert(p, "Open a saved question first.");
+    if (f.id === "follow-success") {
+      assert(p.state === "Active" && !p.success);
+      p.success = d.success;
+      if (p.options.length) invalidate(p, "Recheck predictions against the new success criteria.");
+      return savePlan("Defined success · " + p.success);
+    }
     if (f.id === "follow-state") {
       p.state = d.state;
       p.reason = d.reason;
@@ -1224,7 +1348,11 @@ const FollowUp = (() => {
         assert(resolve || (next && d.missing), "Choose a next check for ongoing work.");
         const o = p.options[p.selected];
         const prediction =
-          o && checked && observed >= p.horizon && observed >= Math.floor(o.at / 60000) * 60000
+          o &&
+          checked &&
+          p.horizon != null &&
+          observed >= p.horizon &&
+          observed >= Math.floor(o.at / 60000) * 60000
             ? "Expected " +
               o.expected +
               " · observed " +
@@ -1288,5 +1416,5 @@ const FollowUp = (() => {
       }
     }
   }
-  return { act, submit, badge, refresh, audit, recall, clear };
+  return { act, submit, upcoming, refresh, audit, recall, clear };
 })();
