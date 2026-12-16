@@ -42,7 +42,7 @@ window.SiriPublic = (() => {
     });
     if (op === "download" && res.ok) return res.blob();
     const result = await res.json().catch(() => ({}));
-    assert(res.ok, result.detail || "SIRI Public is unavailable. Check your account before retrying.");
+    assert(res.ok, result.detail || "Sifris Public is unavailable. Check your account before retrying.");
     return result;
   }
   const slot = () => "public:" + status.owner;
@@ -60,7 +60,7 @@ window.SiriPublic = (() => {
       '<main class="publicLogin"><section><a href="./" class="publicBrand" aria-label="AI We Own home"><img src="./site/mark.svg" width="40" alt=""><span>AI We <strong>Own</strong></span></a>' +
       (document.body.dataset.trial ? "<p><b>Local trial · No real charges</b></p>" : "") +
       "<h1>" +
-      (join ? "Join SIRI Public" : showingEarnings ? "Earn with SIRI" : "Sign in to SIRI Public") +
+      (join ? "Join Sifris Public" : showingEarnings ? "Earn with Sifris" : "Sign in to Sifris Public") +
       "</h1>" +
       (showingEarnings ?
         "<p>Sign in to review contributions and credit receipts. You choose when to share. No purchase or device access is required.</p>" :
@@ -78,7 +78,7 @@ window.SiriPublic = (() => {
       '<button id="changeLogin">' +
       (join ? "I already have an account" : "Create an account") +
       "</button>" +
-      '<a href="./app.html">Use SIRI Local for free ↗</a></section></main>';
+      '<a href="./app.html">Use Sifris Local for free ↗</a></section></main>';
     $("changeLogin").onclick = () => login(!join);
   }
   async function signIn(f, d) {
@@ -168,7 +168,7 @@ window.SiriPublic = (() => {
         "<small>Work "+esc(w.id)+(w.settlement ? "<br>Receipt "+esc(w.settlement) : "")+"</small></p>").join("");
     const submissions = s.submissions.map(p=>"<p>"+esc(p.topic)+" · "+esc(p.state)+"</p>"+
         (p.state==="released" ? "" : action("withdraw:"+p.id,"Withdraw"))).join("");
-    show("Earn with SIRI",
+    show("Earn with Sifris",
       '<div class="publicBalance"><strong>Verified earnings</strong><b>'+esc(s.earnings)+' credits</b></div>'+
       intro(membership)+
       (s.approved ? action("propose","Contribute evidence") : "")+submissions+
@@ -183,7 +183,7 @@ window.SiriPublic = (() => {
     status = await api("status");
     const s = status;
     const options = [
-      { name: "auto", label: "Automatic · SIRI hosts only" },
+      { name: "auto", label: "Automatic · Sifris hosts only" },
       { name: "evidence", label: "Evidence only · Free on this device" },
       ...s.models,
     ];
@@ -220,10 +220,10 @@ window.SiriPublic = (() => {
           "Save choices",
         )
       : intro(
-          "Awaiting independent network approval. Share your account key with the operator to verify access. You can still use SIRI Local.",
+          "Awaiting independent network approval. Share your account key with the operator to verify access. You can still use Sifris Local.",
         );
     show(
-      "SIRI Public",
+      "Sifris Public",
       '<div class="publicBalance"><strong>' +
         esc(s.name) +
         "</strong><b>" +
@@ -236,7 +236,7 @@ window.SiriPublic = (() => {
           "Balance and receipts",
           (s.treasury && s.rate
             ? intro(
-                "One SIRI credit buys " +
+                "One Sifris credit buys " +
                   s.rate +
                   " units. Transfer to " +
                   esc(s.treasury) +
@@ -310,7 +310,7 @@ window.SiriPublic = (() => {
             esc(s.owner) +
             "</code>",
         ) +
-        '<div class="row between"><a href="./app.html">Go to SIRI Local</a>' +
+        '<div class="row between"><a href="./app.html">Go to Sifris Local</a>' +
         action("logout", "Sign out") +
         "</div>",
       "lock",
@@ -359,7 +359,7 @@ window.SiriPublic = (() => {
       return show(
         "Review evidence",
         intro(
-          "Only the question and the text below will go to SIRI Public for pricing and processing. Remove anything you wish to keep private.",
+          "Only the question and the text below will go to Sifris Public for pricing and processing. Remove anything you wish to keep private.",
         ) +
           form(
             "public-evidence",
@@ -372,7 +372,7 @@ window.SiriPublic = (() => {
     await quote();
   }
   function scope() {
-    return R.mode === "Evidence" ? "This browser" : "SIRI Public · " + (current()?.name || "Auto");
+    return R.mode === "Evidence" ? "This browser" : "Sifris Public · " + (current()?.name || "Auto");
   }
   async function quote() {
     const p = request;
@@ -545,8 +545,8 @@ window.SiriPublic = (() => {
                 .join("\n\n"),
           )
           .join("\n\n");
-        download("SIRI-work.md", text, "text/markdown");
-        return download("SIRI-work.json", durableData());
+        download("Sifris-work.md", text, "text/markdown");
+        return download("Sifris-work.json", durableData());
       }
       case "public-backup":
       case "public-delete": {
@@ -641,7 +641,7 @@ window.SiriPublic = (() => {
           confirm(
             "Upload this " +
               ext.toUpperCase() +
-              " file to SIRI Public for extraction? Only approve files you want the server to process.",
+              " file to Sifris Public for extraction? Only approve files you want the server to process.",
           ),
         "File upload canceled or unavailable",
       );

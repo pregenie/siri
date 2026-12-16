@@ -88,7 +88,7 @@ def create_app(cfg: Settings) -> FastAPI:
             '<script defer src="./site/public.js"></script>',
         )
         .replace("<body>", '<body data-hosted="1">')
-        .replace("SIRI · Personal workspace", "SIRI Public · AI We Own")
+        .replace("Sifris · Personal workspace", "Sifris Public · AI We Own")
     )
     if cfg.trial:
         app_html = app_html.replace('data-hosted="1"', 'data-hosted="1" data-trial="1"')

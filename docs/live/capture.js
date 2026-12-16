@@ -86,7 +86,7 @@ const liveMedia = (() => {
       if (!record.view.transcript) {
         get("notice").textContent = "No speech recognized. Try again or type your question.";
       } else if (busy) {
-        get("notice").textContent = "SIRI is answering. Copy the transcript to ask again.";
+        get("notice").textContent = "Sifris is answering. Copy the transcript to ask again.";
       } else {
         ask(record.view.transcript);
       }

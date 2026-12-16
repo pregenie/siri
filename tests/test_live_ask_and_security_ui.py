@@ -1,4 +1,4 @@
-"""Tests for live Ask SIRI enriched API, Security & Research UI panel, and GitHub Pages export."""
+"""Tests for live Ask Sifris enriched API, Security & Research UI panel, and GitHub Pages export."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def test_ask_siri_rich_endpoint_and_security_research_ui(tmp_path: Path) -> None
         assert ans["latency_ms"] >= 0.0
 
         html = client.get("/classic.html").text
-        assert "Ask SIRI" in html
+        assert "Ask Sifris" in html
         assert "Security &amp; Research" in html
         assert "51.3% → 76.3%" in html
         assert "99.99% shed" in html
@@ -58,4 +58,4 @@ def test_exported_github_pages_pwa_contains_verified_alpha1_milestones(tmp_path:
     assert "Qwen2.5-1.5B (4 suites, n=156)" in html
     assert "Google Gemma-3-1B (n=156)" in html
     assert "rel-siri-qwen25-15b-multi-suite-v1" in html
-    assert "Ask SIRI — Sovereign Local AI" in html
+    assert "Ask Sifris — Sovereign Local AI" in html

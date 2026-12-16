@@ -1,4 +1,4 @@
-# SIRI implementation backlog
+# Sifris implementation backlog
 
 ## Local implementation review · December 16, 2026
 
@@ -36,7 +36,7 @@ Allow users to attach these files directly and ask questions about their content
 
 ## Image attachments and camera captures in Chat
 
-Allow users to attach each image format directly and ask questions about its visual content. SIRI should process the image without requiring the user to convert it first.
+Allow users to attach each image format directly and ask questions about its visual content. Sifris should process the image without requiring the user to convert it first.
 
 - [x] JPEG (`.jpeg`, `.jpg`)
 - [x] PNG (`.png`)
@@ -105,15 +105,15 @@ Turn the selected solution into a saved action plan. For each step, show what to
 
 ## Learning from conversations and outcomes
 
-- [x] Enable learning across conversations with the user's permission. Separate personal preferences and goals from factual claims made by the user or SIRI. Let users inspect, correct and forget what SIRI learned. Require separate permission to share private material or use it for model training.
+- [x] Enable learning across conversations with the user's permission. Separate personal preferences and goals from factual claims made by the user or Sifris. Let users inspect, correct and forget what Sifris learned. Require separate permission to share private material or use it for model training.
 - [x] Investigate evidence handling errors. Reproduce the error, identify what went wrong and test whether the correction prevents it from recurring.
-- [x] Detect when SIRI answered beyond the available evidence. Record what is missing and what would resolve the question.
+- [x] Detect when Sifris answered beyond the available evidence. Record what is missing and what would resolve the question.
 - [x] Correct attribution errors. Trace claims to original evidence, identify copied sources and update affected answers.
 - [x] Compare predictions with verified outcomes at the intended time. Investigate errors and distinguish the observed result from explanations of its cause.
 - [x] Test for blind spots and regressions on fresh cases before adopting a change. Measure both errors corrected and previously correct answers lost.
 - [x] Schedule investigation of unresolved questions and follow-up on proposed solutions. Save the next review date or evidence trigger, revisit the original conversation and report what changed, why and what remains open.
 
-### How SIRI should decide what to learn
+### How Sifris should decide what to learn
 
 For each factual claim, record its source, scope, date and what could disprove it. Check it against independent evidence, a reproducible calculation or a verified outcome. Repetition, confidence and agreement within the conversation do not establish truth.
 
@@ -125,4 +125,4 @@ For each factual claim, record its source, scope, date and what could disprove i
 
 When new evidence changes a finding, preserve the reason for the correction, revisit dependent recommendations and alert the user if their plan is affected.
 
-**Example.** If a file contains just two protein entries of 6 g and 9 g, SIRI can refute a reported file total of 20 g and verify a total of 15 g. The person's actual daily intake remains unresolved unless the file covers everything they consumed.
+**Example.** If a file contains just two protein entries of 6 g and 9 g, Sifris can refute a reported file total of 20 g and verify a total of 15 g. The person's actual daily intake remains unresolved unless the file covers everything they consumed.

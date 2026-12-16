@@ -13,7 +13,7 @@ window.addEventListener("beforeinstallprompt", event => {
 window.addEventListener("appinstalled", () => {
   installEvent = null;
   renderChoices();
-  document.querySelector("#installResult").textContent = "Installed. Open the SIRI icon to start.";
+  document.querySelector("#installResult").textContent = "Installed. Open the Sifris icon to start.";
 });
 if ("serviceWorker" in navigator && window.isSecureContext) {
   navigator.serviceWorker.register("./sw.js").catch(() => {});
@@ -99,10 +99,10 @@ const advice = {
   other: ["Open this page in a browser with app installation support.", "Choose Install app or Add to Home Screen, if available. Otherwise bookmark the local workspace."]
 };
 const binaries = {
-  "SIRI-Mac-arm64.dmg":["mac","Mac with Apple silicon","Open the disk image, drag SIRI into Applications, then double-click SIRI."],
-  "SIRI-Mac-x86_64.dmg":["mac","Intel Mac","Open the disk image, drag SIRI into Applications, then double-click SIRI."],
-  "SIRI-Windows-x64.exe":["windows","Windows x64","Open the downloaded installer, select Install, then Open SIRI."],
-  "SIRI-Linux-amd64.deb":["linux","Ubuntu or Debian x64","Open the downloaded package, click Install and open SIRI from Applications."]
+  "SIRI-Mac-arm64.dmg":["mac","Mac with Apple silicon","Open the disk image, drag Sifris into Applications, then double-click Sifris."],
+  "SIRI-Mac-x86_64.dmg":["mac","Intel Mac","Open the disk image, drag Sifris into Applications, then double-click Sifris."],
+  "SIRI-Windows-x64.exe":["windows","Windows x64","Open the downloaded installer, select Install, then Open Sifris."],
+  "SIRI-Linux-amd64.deb":["linux","Ubuntu or Debian x64","Open the downloaded package, click Install and open Sifris from Applications."]
 };
 function renderChoices() {
   const os = select.value;
@@ -133,7 +133,7 @@ function renderChoices() {
   promptButton.hidden = !(current && installEvent);
   let list = !promptButton.hidden ? ["Choose Install in your browser when prompted."] : [...advice[os]];
   if (!current) list.unshift("Visit this page on your " + select.selectedOptions[0].textContent + ".");
-  list.push("Open the SIRI icon and ask a question. Choose the starter AI if prompted.");
+  list.push("Open the Sifris icon and ask a question. Choose the starter AI if prompted.");
   steps.replaceChildren(...list.map(text => {const li = document.createElement("li"); li.textContent = text; return li;}));
 }
 const starterButton = document.querySelector("#starterButton");
@@ -153,7 +153,7 @@ starterButton.onclick = async () => {
     if (navigator.deviceMemory && navigator.deviceMemory < 2)
       throw Error("Your device reports too little memory. Use the guide or online access instead.");
     await Promise.race([navigator.serviceWorker.ready, new Promise((_, reject) =>
-      setTimeout(() => reject(Error("Offline storage is unavailable. You can still open SIRI.")), 12000))]);
+      setTimeout(() => reject(Error("Offline storage is unavailable. You can still open Sifris.")), 12000))]);
     let downloaded = 0;
     await SiriCapabilities.importFiles("language", [], {
       signal:controller.signal,
@@ -163,7 +163,7 @@ starterButton.onclick = async () => {
       }
     });
     if (controller.signal.aborted) throw Error();
-    starterStatus.textContent = "Local AI is ready. Opening SIRI…";
+    starterStatus.textContent = "Local AI is ready. Opening Sifris…";
     location.assign("./app.html");
   } catch (e) {
     starterStatus.textContent = controller.signal.aborted ? "Canceled. You can restart the download." : e.message;
@@ -181,7 +181,7 @@ promptButton.onclick = async () => {
     await prompt.prompt();
     const {outcome} = await prompt.userChoice;
     renderChoices();
-    result.textContent = outcome === "accepted" ? "Open SIRI from your apps to get started." : "Installation canceled. You can still open SIRI here.";
+    result.textContent = outcome === "accepted" ? "Open Sifris from your apps to get started." : "Installation canceled. You can still open Sifris here.";
   } catch {
     renderChoices();
     result.textContent = "Follow your browser’s steps above to install.";
@@ -197,7 +197,7 @@ if (statusMode === "trial") {
 } else if (statusMode === "public") {
   availability.textContent = "After account approval, compare model prices before sending. A zero spending limit allows free models only.";
 } else {
-  message.textContent = "Public sign-in is pending. SIRI Local is available now.";
+  message.textContent = "Public sign-in is pending. Sifris Local is available now.";
   message.hidden = false;
   document.querySelector(".account").textContent = "Public access";
 }

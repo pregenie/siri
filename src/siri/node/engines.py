@@ -126,7 +126,7 @@ class Engine:
     @property
     def label(self) -> str:
         model = self.ref.removeprefix("mlx-community/").removesuffix("-Instruct-4bit")
-        return ("SIRI · " if self.adapter else "") + model
+        return ("Sifris · " if self.adapter else "") + model
 
     def reason(self, hw: Capacity) -> str:
         if self.issue:

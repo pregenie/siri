@@ -111,7 +111,7 @@ def admitted(store: Store, owner: str) -> bool:
 async def signed(request: Request) -> str:
     store: Store = request.app.state.store
     token = request.headers.get("authorization", "").removeprefix("Bearer ")
-    check(re.fullmatch(HEX, token), "Sign in to SIRI Public", 401)
+    check(re.fullmatch(HEX, token), "Sign in to Sifris Public", 401)
     sid = digest(token.encode())
     nonce = request.headers.get("x-nonce", "")
     check(re.fullmatch(HEX, nonce), "Invalid nonce")

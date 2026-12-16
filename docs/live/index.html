@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Live observations · SIRI</title>
+    <title>Live observations · Sifris</title>
     <link rel="manifest" href="../manifest.json" />
     <meta name="referrer" content="no-referrer" />
     <style>
@@ -507,7 +507,7 @@
   <body>
     <header>
       <div class="wrap">
-        <a href="../" title="Back to SIRI">
+        <a href="../" title="Back to Sifris">
           <svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true">
             <rect width="32" height="32" rx="9" fill="#63d6af" />
             <path
@@ -518,7 +518,7 @@
               fill="none"
             />
           </svg>
-          <span class="logo">SIRI</span> <span id="hostName">Local node</span></a
+          <span class="logo">Sifris</span> <span id="hostName">Local node</span></a
         >
         <span id="status" role="status">Starting…</span>
       </div>
@@ -691,7 +691,7 @@
             ></textarea>
             <div class="row">
               <select id="mode" aria-label="Message type">
-                <option value="question">Ask SIRI</option>
+                <option value="question">Ask Sifris</option>
                 <option value="text">Add observation</option></select
               ><button type="button" id="askVoice" hidden>Ask by voice</button>
               <button class="primary" id="send">Send</button>
@@ -1013,7 +1013,7 @@
             label += " · " + d.name;
             detail = JSON.stringify(d.fields);
           } else if (d.kind === "answer") {
-            label = "SIRI · " + v.status;
+            label = "Sifris · " + v.status;
             detail = "Response to #" + d.question;
           } else if (d.kind === "question") {
             label = "Question · " + d.source;
@@ -1045,15 +1045,15 @@
             "bubble " + (v.follow_up ? "follow" : d.kind === "answer" ? "" : "mine"),
           );
           const label = v.follow_up
-            ? "SIRI · Change detected"
+            ? "Sifris · Change detected"
             : d.kind === "question"
               ? "Question"
               : d.kind === "answer"
                 ? v.simulated
-                  ? "SIRI · Simulated"
+                  ? "Sifris · Simulated"
                   : v.direct
-                    ? "SIRI · Evidence"
-                    : "SIRI · AI response"
+                    ? "Sifris · Evidence"
+                    : "Sifris · AI response"
                 : d.source + (d.reply_to ? " · Reply to #" + d.reply_to : " · Report");
           bubble.append(
             el("b", label + "  ·  " + clock(r), "tag"),
@@ -1100,7 +1100,7 @@
           chat.append(
             el(
               "p",
-              "Ask about the latest readings or record what you noticed. SIRI will ask for context when a signal changes significantly.",
+              "Ask about the latest readings or record what you noticed. Sifris will ask for context when a signal changes significantly.",
               "empty",
             ),
           );

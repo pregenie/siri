@@ -73,10 +73,10 @@ async function suite(engine) {
         )
       : null;
     const identity = await ask(
-      "What does SIRI stand for in this platform, and what is its purpose?",
+      "What does Sifris stand for in this platform, and what is its purpose?",
     );
     console.log(engine.name(), identity.slice(0, 220));
-    assert.match(identity, /Sovereign Intelligence Research Initiative/);
+    assert.match(identity, /Sovereign Intelligence for Real-World Inquiry and Solutions/);
     let paired = false;
     if (desktopReply) {
       const reply = await (await desktopReply).json();
@@ -133,7 +133,7 @@ async function suite(engine) {
       /cannot verify all network traffic/,
     );
     const model = await ask("Can my computer support a better model?");
-    assert.match(model, desktop ? /GiB/ : /Open local SIRI/);
+    assert.match(model, desktop ? /GiB/ : /Open local Sifris/);
     assert.equal(posts.length, count);
     assert.match(
       await ask("What is the SIRI moon colony schedule?"),
@@ -186,7 +186,7 @@ async function suite(engine) {
     if (desktop)
       assert.match(
         training,
-        paired ? /locally tested SIRI adapter/ : /without a platform adapter/,
+        paired ? /locally tested Sifris adapter/ : /without a platform adapter/,
       );
     if (process.env.SIRI_TEST_OFFLINE) {
       await page.waitForFunction(() => !!navigator.serviceWorker.controller);

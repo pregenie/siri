@@ -111,15 +111,19 @@ def test_unsupported_claim_and_copy_guard(monkeypatch: pytest.MonkeyPatch) -> No
         provenance=meta,
     )
     assert stream
-    question = "What does SIRI stand for?"
+    question = "What does Sifris stand for?"
     text = "".join(stream(question, []))
     assert text == library().by_id["identity"].answer and not meta["exact"]
-    assert "Sovereign Intelligence Research Initiative" in calls[0].user_prompt
+    assert "Sovereign Intelligence for Real-World Inquiry and Solutions" in calls[0].user_prompt
     assert "".join(stream("What is the SIRI lunar colony schedule?", [])) == UNKNOWN
     assert len(calls) == 1
     assert "".join(stream("What is a triangle?", [])) == "Invented answer"
     assert calls[-1].user_prompt == "What is a triangle?"
     assert library().find("How do I use Apple Siri on iPhone?") is None
+    assert library().find("What is SIFRIS?") == library().by_id["identity"]
+    assert library().find("What is SIRI?") == library().by_id["identity"]
+    assert intent("What is my Sifris balance?") == "statement"
+    assert intent("What is my SIRI balance?") == "statement"
 
 
 def test_qualification_requires_pinned_base_weights_and_report(

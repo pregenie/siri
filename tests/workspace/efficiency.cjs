@@ -62,16 +62,16 @@ async function suite(browserType) {
     await click("comparison");
     const dlg = page.locator("dialog");
     const text = await dlg.innerText();
-    assert(text.includes("How SIRI chooses") && text.includes("Accuracy"));
+    assert(text.includes("How Sifris chooses") && text.includes("Accuracy"));
     if (plan.active.trial) assert(text.includes("Passed per Wh"));
     await shot("efficiency-report");
     await page.setViewportSize({ width: 360, height: 760 });
     assert(await dlg.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
     await shot("efficiency-phone");
-    await page.selectOption("#scoreTask", { label: "SIRI guide" });
+    await page.selectOption("#scoreTask", { label: "Sifris guide" });
     assert((await dlg.innerText()).includes("6 guide cases"));
     if (plan.active.trial)
-      assert((await dlg.innerText()).includes("Score · SIRI guide"));
+      assert((await dlg.innerText()).includes("Score · Sifris guide"));
     assert(await dlg.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
     await dlg.locator(`[data-do="models"]`).click();
     await page.waitForSelector("[data-do=comparison]");
@@ -97,7 +97,7 @@ async function suite(browserType) {
         assert((await answer.innerText()).includes(body.label));
       if (kind === "platform") assert(body.answer.includes("Compare models"));
     }
-    await ask("How does SIRI choose a model?", "platform");
+    await ask("How does Sifris choose a model?", "platform");
     await ask("Calculate 17 + 19. Reply with the number only.", "reasoning");
     const index = plan.installed.findIndex(
       (m) => !m.issue && m.model !== plan.active.model,

@@ -1,20 +1,20 @@
-# SIRI — Sovereign Intelligence Research Initiative
+# Sifris — Sovereign Intelligence for Real-World Inquiry and Solutions
 
 **Continuously self-improving, open (Apache-2.0), and independently operable AI built for ordinary consumer hardware — securing sovereign transactions, communication, cooperation, information, and shared resources without centralized or globalist control.**
 
 - **Public GitHub Release:** [`v0.1.0-alpha1-replay`](https://github.com/pregenie/siri/releases/tag/v0.1.0-alpha1-replay) (5 SHA-256-verified downloadable artifacts)
 - **License:** [`LICENSE`](LICENSE) (Apache-2.0) · **Model Provenance:** [`configs/models.yaml`](configs/models.yaml)
 - **Governing Charter:** [`CHARTER.md`](CHARTER.md)
-- [Download and install SIRI](docs/workspace/INSTALLATION.md) explains how to start on a computer, tablet or phone, ask a first question and find verified work.
-- [SIRI Local and SIRI Public](docs/workspace/PUBLIC_SERVICE.md) covers the private trial, prepaid model choices, verified contributions and sharing approved improvements. The trial runs locally with simulated units.
+- [Download and install Sifris](docs/workspace/INSTALLATION.md) explains how to start on a computer, tablet or phone, ask a first question and find verified work.
+- [Sifris Local and Sifris Public](docs/workspace/PUBLIC_SERVICE.md) covers the private trial, prepaid model choices, verified contributions and sharing approved improvements. The trial runs locally with simulated units.
 - **[Open Live observations](https://pregenie.github.io/siri/live/)** on a phone, tablet or computer. Use the microphone, camera, available device sensors or external instruments directly in the browser. No pairing is needed. [Device controls, offline models and desktop setup](docs/specs/SIRI_REAL_TIME_DESIGN.md) · [Capability contract](docs/specs/SIRI_REAL_TIME_CONTRACT.md).
 - **Methodology & Epistemic Ledger:** [`docs/methodology.md`](docs/methodology.md)
 - **Self-Improvement Protocol 001:** [`docs/specs/SIRI_SELF_IMPROVEMENT_PROTOCOL_001.md`](docs/specs/SIRI_SELF_IMPROVEMENT_PROTOCOL_001.md)
 - [Community credits and verified outcomes](docs/guides/COMMUNITY_CREDITS.md) covers the reference basket, signed work, independent review and metering.
 - **Plain-Language Field Guide:** [`docs/guides/TOWN_ECONOMY_FIELD_GUIDE.md`](docs/guides/TOWN_ECONOMY_FIELD_GUIDE.md)
 - **[CI workflow](.github/workflows/ci.yml)** covers Linux and macOS, focused Windows media tests and Chromium, Firefox and WebKit browser checks.
-- **Use installed AI on this computer.** Run `.venv/bin/siri workspace` from a configured checkout, or double-click [Open_SIRI.command](scripts/Open_SIRI.command) on macOS. [Open local SIRI](http://127.0.0.1:8421/) to chat. Run `.venv/bin/siri workspace --inspect` to check available memory, storage and installed models without downloading weights.
-- [Visit SIRI](https://pregenie.github.io/siri/) or [open the SIRI workspace](https://pregenie.github.io/siri/app.html) for Chat, Monitor and CLI view. [Workspace setup and validation](docs/workspace/README.md) · [Classic interface](https://pregenie.github.io/siri/classic.html)
+- **Use installed AI on this computer.** Run `.venv/bin/siri workspace` from a configured checkout, or double-click [Open_SIRI.command](scripts/Open_SIRI.command) on macOS. [Open local Sifris](http://127.0.0.1:8421/) to chat. Run `.venv/bin/siri workspace --inspect` to check available memory, storage and installed models without downloading weights.
+- [Visit Sifris](https://pregenie.github.io/siri/) or [open the Sifris workspace](https://pregenie.github.io/siri/app.html) for Chat, Monitor and CLI view. [Workspace setup and validation](docs/workspace/README.md) · [Classic interface](https://pregenie.github.io/siri/classic.html)
 - **Live Zero-Trust Stateless Relay:** `https://siri-relay-production.up.railway.app/relay/health`
 - **Public Research Overview:** [sovereignforlife.com/research/siri](https://sovereignforlife.com/research/siri/)
 
@@ -29,7 +29,7 @@
 - **14 typed Python 3.12 subsystems** · **133 source modules** (148 Python files) · **8 benchmark suites**
 - **200/200 pytest tests passing (100%)** across **54 test suites**
 - **`ruff check src tests` clean** · **`mypy --strict` clean across 202/202 files** on both **Portable Linux (`ubuntu-latest`)** and **Apple Silicon (`macos-15`)** GitHub Actions CI
-- [Browser workspace](https://pregenie.github.io/siri/app.html) and [relay health](https://siri-relay-production.up.railway.app/relay/health). The static workspace keeps guest data in the browser. SIRI Public requires a separately configured service. GitHub Pages has no checkout.
+- [Browser workspace](https://pregenie.github.io/siri/app.html) and [relay health](https://siri-relay-production.up.railway.app/relay/health). The static workspace keeps guest data in the browser. Sifris Public requires a separately configured service. GitHub Pages has no checkout.
 
 | Track | Status | Completion |
 |---|---|---:|
@@ -45,7 +45,7 @@
 
 ## Public Release [`v0.1.0-alpha1-replay`](https://github.com/pregenie/siri/releases/tag/v0.1.0-alpha1-replay) (5 Verified Artifacts)
 
-Any third party can download and independently verify SIRI’s Apple M4 Pro empirical evidence bit-for-bit:
+Any third party can download and independently verify Sifris’s Apple M4 Pro empirical evidence bit-for-bit:
 
 1. **`siri-qwen25-15b-multi-suite-mlx-lora.tar.gz`** (`27.91 MiB`) — Promoted zero-regression 4-suite MLX LoRA adapter over `mlx-community/Qwen2.5-1.5B-Instruct-4bit` (Apache-2.0) with 3-family tree digests (`SHA-256`, `SHA3-256`, `BLAKE2b-256`).
 2. **`rel-siri-qwen25-15b-multi-suite-v1.bundle.json`** (`29.67 KiB`) — 4-key Hybrid-PQ (`Ed25519` + `Merkle-WOTS+`) + 3-family multi-hash signed release bundle (`bundle_sha256=d5f94d88a326b50d…`, `pq_and_3hash_all_ok=True`), preserved for historical replay. Use the [v2 four-suite qualification procedure](docs/guides/FIELD_QUALIFICATION.md) for a promotion decision.
@@ -99,7 +99,7 @@ uv run siri eval verify-replay-package siri_qwen25_15b_multi_suite_n156
 | `src/siri/eval/` | Pairwise blind evaluation, Brier/ECE calibration, abstention & fabrication tracking, multi-attribute cross-transfer matrix, **156-item 4-suite cross-generalization & cross-model replication harness** (`multi_suite.py`), **bit-for-bit raw-prediction replay exporter/verifier** (`replay_package.py`), temporal verification (`temporal.py`), and full-panel sensor/episode replay (`episode_csv.py`, `hydraulic.py`, `activity_replay.py`). |
 | `src/siri/inference/` | Pluggable open-weight backends: native Apple Silicon **`MLXBackend`** (`mlx.py`), **Ollama**, **OpenAI-compatible / llama.cpp**, and explicit **Mock** backend. |
 | `src/siri/specialization/` | Zero-overlap SFT dataset builder, **279-pair 8-suite hard negatives** (`hard_negatives.py`), **pure-MLX RLVR/DPO & GRPO miner** (`rlvr_dpo.py`), **7B–14B teacher-to-edge distillation** (`teacher_distill.py`), **Byzantine-safe DiLoCo merger** (`diloco.py`), **time-aware TCO, Page-Hinkley drift & exact SVD/ASVD compression** (`compression.py`), **Top-K KL MLX distillation** (`logit_kl.py`), **Level-4 symbolic cascade** (`symbolic_cascade.py`), MLX/PEFT training runners, and `--resume-adapter-file` resumption. |
-| `src/siri/exchange/` | Non-custodial **SIRI Credits** & **Savings Accounts**, published physical-redemption catalog & guided negotiation FSM (`catalog.py`), blockchain-free `SignedCommitmentStore`, 4-tier `ExposureTierPolicy`, `ProvenExclusionRegistry`, 100%-backed `BilateralClearingChannel`, ~1 KB Merkle proofs, 0%-interest Shapley settlement, and DB-level UI conformance verifier (`ui_conformance.py`). |
+| `src/siri/exchange/` | Non-custodial **Sifris Credits** & **Savings Accounts**, published physical-redemption catalog & guided negotiation FSM (`catalog.py`), blockchain-free `SignedCommitmentStore`, 4-tier `ExposureTierPolicy`, `ProvenExclusionRegistry`, 100%-backed `BilateralClearingChannel`, ~1 KB Merkle proofs, 0%-interest Shapley settlement, and DB-level UI conformance verifier (`ui_conformance.py`). |
 | `src/siri/observations/` | Cross-scale physical observation protocols, two-step pre-committed irrigation-pump bench trials (`commit-pump-prediction` / `reveal-pump-outcome`), Temporal State Estimation & Learning from Outcomes T01–T30 (`streams`, `features`, `state`, `forecast`, `claims`, `system_model`), and complete-panel order-invariant episode classification & trusted cycle ordering (`episodes.py`, `cycle_order.py`, `hydraulic.py`). |
 | `src/siri/economics/` | Community invention unit-economics break-even comparison, EVSI + Monte Carlo uncertainty modeling, and regional capacity planning. |
 | `src/siri/dev_agents/` | 8-role state-machine software engineering lifecycle and verification harness. |
@@ -154,7 +154,7 @@ Optional extras:
 - CUDA / PyTorch QLoRA: `uv sync --extra dev --extra train-torch`
 - PostgreSQL driver: `uv sync --extra dev --extra postgres`
 
-### 2. Start a Sovereign Node, 6-Tab PWA (`Ask SIRI`), DNS-Free Mesh & Autonomous Daemon
+### 2. Start a Sovereign Node, 6-Tab PWA (`Ask Sifris`), DNS-Free Mesh & Autonomous Daemon
 
 ```bash
 uv run siri start --backend mlx

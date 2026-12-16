@@ -115,7 +115,7 @@ class PeerRecordsPayload(BaseModel):
 
 
 class PeerPullRequest(BaseModel):
-    """Request to pull and verify signed agreements from another SIRI node URL."""
+    """Request to pull and verify signed agreements from another Sifris node URL."""
 
     peer_url: str
     participant_id: str | None = None
@@ -363,7 +363,7 @@ class RecoveryKitRestoreRequest(BaseModel):
 
 
 class CreditSpendRequest(BaseModel):
-    """Spend saved SIRI Credits directly for real goods or services."""
+    """Spend saved Sifris Credits directly for real goods or services."""
 
     sender_signature: SignedEnvelope | None = None
 
@@ -375,7 +375,7 @@ class CreditSpendRequest(BaseModel):
 
 
 class CatalogOfferCreateRequest(BaseModel):
-    """Publish a real-world local offer anchored in explicit physical units & SIRI Credits."""
+    """Publish a real-world local offer anchored in explicit physical units & Sifris Credits."""
 
     offer_id: str
     provider_id: str
@@ -442,7 +442,7 @@ _OPT_IN_HTML = """<!doctype html>
   <link rel="icon" href="/favicon.ico" type="image/png" />
   <link rel="apple-touch-icon" href="/logo.jpeg" />
   <link rel="manifest" href="/manifest.json" />
-  <title>SIRI — Sovereign Node Opt-In</title>
+  <title>Sifris — Sovereign Node Opt-In</title>
   <style>
     :root { --bg:#0b1120; --card:#111827; --border:#1f2937; --fg:#f8fafc; --muted:#94a3b8;
             --accent:#10b981; --warn:#f59e0b; --danger:#ef4444; }
@@ -499,9 +499,9 @@ _OPT_IN_HTML = """<!doctype html>
 <div class="wrap">
   <div class="card" style="padding:16px 20px;">
     <div class="brand" style="margin-bottom:6px;">
-      <img class="logo" src="/logo.jpeg" alt="SIRI Logo" />
+      <img class="logo" src="/logo.jpeg" alt="Sifris Logo" />
       <div style="flex:1;">
-        <h1>SIRI — Zero-Setup Sovereign Node</h1>
+        <h1>Sifris — Zero-Setup Sovereign Node</h1>
         <p class="sub" style="margin:0;">100% Real-Value Economy · 0% Interest · Zero Banks</p>
       </div>
       <span id="pairBadge" class="badge">Network locked</span>
@@ -522,7 +522,7 @@ _OPT_IN_HTML = """<!doctype html>
     <button class="tab-btn" onclick="openTab('tab-catalog', this)">Use My Credits</button>
     <button class="tab-btn" onclick="openTab('tab-negotiate', this)">Negotiate &amp; Agree</button>
     <button class="tab-btn" onclick="openTab('tab-device', this)">My Device</button>
-    <button class="tab-btn" onclick="openTab('tab-ask', this)">Ask SIRI</button>
+    <button class="tab-btn" onclick="openTab('tab-ask', this)">Ask Sifris</button>
     <button class="tab-btn" onclick="openTab('tab-security', this); refreshSecurityPanel();">
       Security &amp; Research
     </button>
@@ -530,7 +530,7 @@ _OPT_IN_HTML = """<!doctype html>
 
   <div id="tab-value" class="tab-pane active">
     <div class="card">
-      <div class="sub" style="margin:0;">SIRI Credits Savings &amp; Computer Work Earnings</div>
+      <div class="sub" style="margin:0;">Sifris Credits Savings &amp; Computer Work Earnings</div>
       <div id="heroBalance" class="hero-bal">Node unavailable</div>
       <p id="heroHeadline" class="sub">
         Connect to your node to see signed contributions and funded community work.
@@ -613,7 +613,7 @@ _OPT_IN_HTML = """<!doctype html>
           <label style="flex:1;">Credits <input id="savAmt" type="text" value="15" /></label>
         </div>
         <div class="row">
-          <button class="btn-primary" onclick="refreshSavings()">Check My SIRI Credits</button>
+          <button class="btn-primary" onclick="refreshSavings()">Check My Sifris Credits</button>
           <button class="btn-warn" onclick="spendSavings()">Spend Savings</button>
         </div>
         <pre id="savOut">Only accepted work on funded agreements earns credits.</pre>
@@ -623,8 +623,8 @@ _OPT_IN_HTML = """<!doctype html>
 
   <div id="tab-catalog" class="tab-pane">
     <div class="card">
-      <h1 style="font-size:1.1rem;">What Your SIRI Credits Can Buy Today</h1>
-      <p class="sub">Every local offer states its exact physical unit and SIRI Credits rate.</p>
+      <h1 style="font-size:1.1rem;">What Your Sifris Credits Can Buy Today</h1>
+      <p class="sub">Every local offer states its exact physical unit and Sifris Credits rate.</p>
       <div id="catalogList">
         No local offers yet. Click "Load Sample Town Offers" or publish yours.
       </div>
@@ -902,7 +902,7 @@ _OPT_IN_HTML = """<!doctype html>
   <div id="tab-ask" class="tab-pane">
     <div class="card">
       <div class="row" style="justify-content:space-between; margin:0 0 6px;">
-        <strong>Ask SIRI — Sovereign Local AI</strong>
+        <strong>Ask Sifris — Sovereign Local AI</strong>
         <span id="askModelBadge" class="badge badge-ok">Local Model Ready</span>
       </div>
       <p class="sub">
@@ -914,7 +914,7 @@ _OPT_IN_HTML = """<!doctype html>
           placeholder="Claim: Pump 2 ran below 40C. Records: [R1, origin=Sensor-A] Logged 34C..." />
       </label>
       <div class="row">
-        <button class="btn-primary" onclick="askSiriLocal()">Ask Local SIRI</button>
+        <button class="btn-primary" onclick="askSiriLocal()">Ask Local Sifris</button>
         <button class="btn-warn" onclick="fillSampleClaim()">Load Sample Claim</button>
       </div>
       <div id="askAnswerBox" class="item-box" style="margin-top:12px;">
@@ -1067,7 +1067,7 @@ async function askSiriLocal(){
   } catch (e) {
     box.innerHTML =
       '<span class="sub">Start a local node (uv run siri start --backend mlx) ' +
-      'to run Ask SIRI locally.</span>';
+      'to run Ask Sifris locally.</span>';
   }
 }
 async function refreshSecurityPanel(){
@@ -1181,7 +1181,7 @@ async function refreshDashboard(){
     if (!r.ok) return;
     const d = await r.json();
     if (m !== encodeURIComponent(document.getElementById('activeMember').value || 'devon')) return;
-    const balTxt = `${d.savings_balance_display} SIRI Credits`;
+    const balTxt = `${d.savings_balance_display} Sifris Credits`;
     document.getElementById('heroBalance').textContent = balTxt;
     document.getElementById('heroHeadline').textContent = d.headline;
     document.getElementById('statCompute').textContent = d.earned_compute_display;
@@ -1674,7 +1674,7 @@ async function spendSavings(){
     from_member_id: document.getElementById('savMember').value,
     to_member_id: document.getElementById('savTo').value,
     credits: document.getElementById('savAmt').value,
-    notes: 'Direct SIRI Credits payment from savings'
+    notes: 'Direct Sifris Credits payment from savings'
   };
   const r = await classicRequest('/api/credits/spend', {
     method:'POST', headers:authHeaders(), body:JSON.stringify(body)
@@ -1864,7 +1864,7 @@ def workspace_assets(app: FastAPI) -> None:
 
 
 def get_classic_html() -> str:
-    """Return the shared mobile-ready SIRI PWA HTML shell (served by both nodes & relays)."""
+    """Return the shared mobile-ready Sifris PWA HTML shell (served by both nodes & relays)."""
     return _OPT_IN_HTML
 
 
@@ -1998,7 +1998,7 @@ def create_node_app(
         openapi_url=None,
         docs_url=None,
         redoc_url=None,
-        title="SIRI Zero-Setup Sovereign Node",
+        title="Sifris Zero-Setup Sovereign Node",
         version="0.1.0",
         lifespan=_lifespan,
     )
@@ -2204,8 +2204,8 @@ def create_node_app(
     def pwa_manifest() -> JSONResponse:
         return JSONResponse(
             {
-                "name": "SIRI Sovereign Node",
-                "short_name": "SIRI",
+                "name": "Sifris Sovereign Node",
+                "short_name": "Sifris",
                 "start_url": "/",
                 "display": "standalone",
                 "background_color": "#18191c",

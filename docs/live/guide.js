@@ -2,6 +2,8 @@
 "use strict";
 window.SiriGuide = (() => {
   let book, rules, index, weights, ready;
+  // Match the new name and older saved questions against the same routing rules.
+  const normalize = s => s.toLowerCase().replace(/\bsifris\b/g, "siri");
   const read = async (name) => {
     const res = await fetch("./live/" + name, {
       mode: "same-origin",
@@ -13,7 +15,7 @@ window.SiriGuide = (() => {
   };
   const words = (s) =>
     new Set(
-      (s.toLowerCase().match(/[a-z0-9]+/g) || [])
+      (normalize(s).match(/[a-z0-9]+/g) || [])
         .filter((w) => w.length > 1 && !rules.stop.has(w))
         .map((w) => w.replace(/s$/, "")),
     );
@@ -46,7 +48,7 @@ window.SiriGuide = (() => {
     }));
   }
   function intent(question) {
-    const q = question.toLowerCase();
+    const q = normalize(question);
     return rules?.personal.find(([, tests]) =>
       tests.every(([negative, rx]) => rx.test(q) !== negative),
     )?.[0];
@@ -54,7 +56,7 @@ window.SiriGuide = (() => {
   const topic = (id) => book?.topics.find((t) => t.id === id);
   const weight = (group) => [...group].reduce((acc, w) => acc + (weights.get(w) ?? 3), 0);
   function find(question) {
-    const q = question.trim().toLowerCase();
+    const q = normalize(question.trim());
     if (
       !book ||
       (/\b(apple|iphone|homepod|ios shortcut)\b/.test(q) && !q.includes("siri platform"))
@@ -97,6 +99,6 @@ window.SiriGuide = (() => {
     help: (name) => rules?.help?.[name],
     topic,
     version: () => book?.version,
-    about: (q) => /\b(siri|this platform)\b/i.test(q) && !/\b(apple|iphone|homepod)\b/i.test(q),
+    about: (q) => /\b(siri|this platform)\b/.test(normalize(q)) && !/\b(apple|iphone|homepod)\b/i.test(q),
   };
 })();

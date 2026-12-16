@@ -22,8 +22,8 @@ class PwaExportResult(BaseModel):
 
 def workspace_manifest() -> dict[str, object]:
     return {
-        "name": "SIRI Sovereign Node",
-        "short_name": "SIRI",
+        "name": "Sifris Sovereign Node",
+        "short_name": "Sifris",
         "start_url": "./",
         "display": "standalone",
         "background_color": "#18191c",
@@ -41,7 +41,7 @@ def website_manifest() -> dict[str, object]:
         "id": "./",
         "scope": "./",
         "start_url": "./app.html",
-        "name": "SIRI Local",
+        "name": "Sifris Local",
         "theme_color": "#ffffff",
         "background_color": "#ffffff",
         "icons": [
@@ -52,7 +52,7 @@ def website_manifest() -> dict[str, object]:
 
 
 def export_github_pages_pwa(out_dir: Path) -> PwaExportResult:
-    """Export standalone SIRI Phone PWA (index.html, manifest, sw.js, logo, favicon) to out_dir."""
+    """Export the standalone Sifris phone app and its offline assets to out_dir."""
     from siri.node.server import get_classic_html, get_pwa_html
 
     out_dir.mkdir(parents=True, exist_ok=True)

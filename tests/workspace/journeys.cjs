@@ -167,7 +167,7 @@ async function run() {
     assert.match(await p.innerText("article"), /Device clock/);
     await click("follow:research:0");
     assert.equal(await p.locator("#follow-search").count(), 0);
-    assert.match(await p.innerText("dialog"), /local node|Unlock your SIRI ID/);
+    assert.match(await p.innerText("dialog"), /local node|Unlock your Sifris ID/);
     await click("dismiss");
     await p.setViewportSize({ width: 1280, height: 860 });
     await click("new");

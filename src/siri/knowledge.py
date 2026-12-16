@@ -1,4 +1,4 @@
-"""Offline, release-scoped SIRI guidance. Never search chats, wallets or private files."""
+"""Offline, release-scoped Sifris guidance. Never search chats, wallets or private files."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from siri.live import WEB
 
 GUIDE = WEB / "platform.json"
 UNKNOWN = (
-    "I cannot verify that from this version of the SIRI guide. "
+    "I cannot verify that from this version of the Sifris guide. "
     "Check the relevant local records or flag the question for review."
 )
 PRIVATE = (
@@ -44,19 +44,25 @@ class Book(BaseModel):
     topics: list[Topic] = Field(min_length=1, max_length=300)
 
 
+def _normalize(text: str) -> str:
+    """Match both platform names without rewriting the user's saved text."""
+    return re.sub(r"\bsifris\b", "siri", text.lower())
+
+
 def tokens(s: str) -> set[str]:
     return {
         w.removesuffix("s")
-        for w in re.findall(r"[a-z0-9]+", s.lower())
+        for w in re.findall(r"[a-z0-9]+", _normalize(s))
         if len(w) > 1 and w not in STOP
     }
 
 
 def intent(question: str) -> str:
     """Handle personal questions as typed read operations before any generation."""
+    q = _normalize(question)
     for name, *checks in RULES["personal"]:
         if all(
-            bool(re.search(pattern.removeprefix("!"), question.lower())) != pattern.startswith("!")
+            bool(re.search(pattern.removeprefix("!"), q)) != pattern.startswith("!")
             for pattern in checks
         ):
             return str(name)
@@ -69,7 +75,7 @@ class Library:
         self.book = Book.model_validate_json(raw)
         self.by_id = {t.id: t for t in self.book.topics}
         if len(self.by_id) != len(self.book.topics):
-            raise ValueError("Duplicate SIRI guide id")
+            raise ValueError("Duplicate Sifris guide id")
         self.index = {t.id: [tokens(x) for x in [t.title, *t.questions]] for t in self.book.topics}
         freq = Counter(word for phrases in self.index.values() for word in set.union(*phrases))
         self.weights = {w: 1 + math.log((len(self.index) + 1) / (v + 1)) for w, v in freq.items()}
@@ -88,7 +94,7 @@ class Library:
                 raise ValueError(f"Missing heading for {t.id} in {t.source}")
 
     def find(self, question: str) -> Topic | None:
-        q = question.lower().strip()
+        q = _normalize(question).strip()
         if re.search(r"\b(apple|iphone|homepod|ios shortcut)\b", q) and "siri platform" not in q:
             return None
         for key, pattern in ROUTES.items():
@@ -128,6 +134,6 @@ def library() -> Library:
 
 
 def about_platform(q: str) -> bool:
-    return bool(re.search(r"\b(siri|this platform)\b", q, re.I)) and not bool(
+    return bool(re.search(r"\b(siri|this platform)\b", _normalize(q))) and not bool(
         re.search(r"\b(apple|iphone|homepod)\b", q, re.I)
     )

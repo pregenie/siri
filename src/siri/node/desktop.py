@@ -157,7 +157,7 @@ class LocalChat:
                 )
                 engine = replace(engine, adapter=adapter)
             if hosted_revision and intent(question) == "engine":
-                return "You are using SIRI Public with " + engine.ref + "."
+                return "You are using Sifris Public with " + engine.ref + "."
             if intent(question) == "engine":
                 hw = choice.hardware
                 upgrade = choice.upgrade

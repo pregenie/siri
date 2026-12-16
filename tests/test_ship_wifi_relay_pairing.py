@@ -65,7 +65,7 @@ def test_ship_wifi_client_isolation_qr_pairing_control_and_revocation(
 
         # 2. Phone on ship Wi-Fi loads PWA directly from Relay #2 (even with LAN isolated!)
         assert relay_2_client.get("/").status_code == 200
-        assert "SIRI — Zero-Setup Sovereign Node" in relay_2_client.get("/classic.html").text
+        assert "Sifris — Zero-Setup Sovereign Node" in relay_2_client.get("/classic.html").text
         assert relay_2_client.get("/favicon.ico").status_code == 200
         assert relay_2_client.get("/logo.jpeg").status_code == 200
         assert "workspace.js" in relay_2_client.get("/sw.js").text

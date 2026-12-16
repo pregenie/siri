@@ -81,7 +81,7 @@
     ]
   ],
   "help": {
-    "feedback": "Choose Correct under a response. Remove private details, enter a proposed correction and save it locally. Open Settings and select SIRI guide and choose My corrections to review, remove or export it. A separate reviewer checks the source before the change can enter a new guide.",
-    "guideInfo": "Open Settings and select SIRI guide to search the offline topics and their sources. To teach a correction, choose Correct. For a model update in a development checkout, run siri knowledge check and siri knowledge prepare, train a matching adapter, then use siri knowledge qualify to compare it with the original. A saved conversation never trains an adapter automatically."
+    "feedback": "Choose Correct under a response. Remove private details, enter a proposed correction and save it locally. Open Settings and select Sifris guide and choose My corrections to review, remove or export it. A separate reviewer checks the source before the change can enter a new guide.",
+    "guideInfo": "Open Settings and select Sifris guide to search the offline topics and their sources. To teach a correction, choose Correct. For a model update in a development checkout, run siri knowledge check and siri knowledge prepare, train a matching adapter, then use siri knowledge qualify to compare it with the original. A saved conversation never trains an adapter automatically."
   }
 }

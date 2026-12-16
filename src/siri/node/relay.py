@@ -4,7 +4,7 @@ Allows any phone anywhere in the world (cruise ship Wi-Fi with client isolation,
 cellular, behind carrier NAT) to pair with and control a home computer (behind home router NAT,
 zero port forwarding) without centralized accounts, app stores, or manual IP/tunnel config:
 - Relays are 100% stateless, interchangeable store-and-forward mailboxes that ALSO serve the
-  static SIRI Phone PWA shell over outbound HTTPS so phones never need local LAN access.
+  static Sifris Phone PWA shell over outbound HTTPS so phones never need local LAN access.
 - GlobalTransportRouter transparently tries direct LAN first, then fails over across
   multiple independent relays if any relay is offline or censored.
 - HomeNodeRelayPoller verifies Ed25519 signatures (or single-use pairing code / revocable
@@ -112,7 +112,7 @@ def create_relay_app(*, pwa_html_provider: Callable[[], str] | None = None) -> F
         openapi_url=None,
         docs_url=None,
         redoc_url=None,
-        title="SIRI Interchangeable Community Relay",
+        title="Sifris Interchangeable Community Relay",
         version="0.1.0",
     )
 
@@ -176,8 +176,8 @@ def create_relay_app(*, pwa_html_provider: Callable[[], str] | None = None) -> F
     def relay_manifest() -> JSONResponse:
         return JSONResponse(
             {
-                "name": "SIRI Sovereign Node",
-                "short_name": "SIRI",
+                "name": "Sifris Sovereign Node",
+                "short_name": "Sifris",
                 "start_url": "/",
                 "display": "standalone",
                 "background_color": "#18191c",

@@ -1,6 +1,6 @@
-# SIRI personal workspace
+# Sifris personal workspace
 
-See [SIRI Local and SIRI Public](PUBLIC_SERVICE.md) to try hosted models on this computer, set spending limits, transfer work, review contributions and exchange approved releases.
+See [Sifris Local and Sifris Public](PUBLIC_SERVICE.md) to try hosted models on this computer, set spending limits, transfer work, review contributions and exchange approved releases.
 
 See [Questions, evidence and personal devices](QUESTIONS_AND_DEVICES.md) for attachments, research permissions, follow-ups and working across several machines. The [implementation review](IMPLEMENTATION_REVIEW_2026-12-16.md) maps all 49 requirements to the checks and remaining limits.
 
@@ -10,22 +10,22 @@ Open **Monitor → Sensor settings, checks and forecasts → Sensor capabilities
 
 See [Local workspace and verified network access](LOCAL_WORKSPACE_AND_NETWORK.md) for the December 14 UI update, operator setup and current verification boundaries.
 
-Ask “What does SIRI stand for?” in a new chat, or open **Settings → SIRI guide** to search the offline handbook. See [Teach the installed AI about SIRI](PLATFORM_GUIDE.md) for sources, private status, training, qualification and corrections.
+Ask “What does Sifris stand for?” in a new chat, or open **Settings → Sifris guide** to search the offline handbook. See [Teach the installed AI about Sifris](PLATFORM_GUIDE.md) for sources, private status, training, qualification and corrections.
 
 ## Start with the AI on your computer
 
-On macOS, double-click [Open_SIRI.command](../../scripts/Open_SIRI.command) in a configured checkout. It reuses the current environment and opens [local SIRI](http://127.0.0.1:8421/). Keep its terminal open during use. On any supported desktop, run these commands from the project root. Use `siri` directly if you have activated your environment.
+On macOS, double-click [Open_SIRI.command](../../scripts/Open_SIRI.command) in a configured checkout. It reuses the current environment and opens [local Sifris](http://127.0.0.1:8421/). Keep its terminal open during use. On any supported desktop, run these commands from the project root. Use `siri` directly if you have activated your environment.
 
 ```sh
 .venv/bin/siri workspace --inspect
 .venv/bin/siri workspace
 ```
 
-For a fresh checkout, `uv sync --locked` installs the core environment. On Apple silicon use `uv sync --locked --extra train-mlx` for MLX support. An existing SIRI environment with `mlx-lm` needs no reinstall. Start Ollama if you want to use its local models. Stop the workspace with Control-C. A previous static preview on the same port must be stopped first. Reload once if an older offline copy opens. Chat histories stay with the browser profile and origin that created them.
+For a fresh checkout, `uv sync --locked` installs the core environment. On Apple silicon use `uv sync --locked --extra train-mlx` for MLX support. An existing Sifris environment with `mlx-lm` needs no reinstall. Start Ollama if you want to use its local models. Stop the workspace with Control-C. A previous static preview on the same port must be stopped first. Reload once if an older offline copy opens. Chat histories stay with the browser profile and origin that created them.
 
-**How SIRI chooses.** The local workspace checks the MLX community cache in the Hugging Face hub and the configured loopback Ollama service. It checks supported chat architectures, tokenizer metadata, tensor file lengths and matching SIRI adapter metadata for MLX. For Ollama it checks installed tags and local completion support. These checks establish compatibility. They cannot authenticate the source. Only use trusted local models. No model weights load until a question needs them.
+**How Sifris chooses.** The local workspace checks the MLX community cache in the Hugging Face hub and the configured loopback Ollama service. It checks supported chat architectures, tokenizer metadata, tensor file lengths and matching Sifris adapter metadata for MLX. For Ollama it checks installed tags and local completion support. These checks establish compatibility. They cannot authenticate the source. Only use trusted local models. No model weights load until a question needs them.
 
-SIRI checks capacity first. Open the model picker and choose **Compare models** to run fixed questions locally. Auto selects a model for the task using measured accuracy, SIRI knowledge, evidence reliability and resource efficiency. Without results it uses Qwen 1.5B when available and otherwise the lowest estimated memory. See [model selection](MODEL_SELECTION.md) for the scoring details. Choose a specific model in the picker, or pin its exact ID with `--model` when launching. Unavailable pinned models fail closed.
+Sifris checks capacity first. Open the model picker and choose **Compare models** to run fixed questions locally. Auto selects a model for the task using measured accuracy, Sifris knowledge, evidence reliability and resource efficiency. Without results it uses Qwen 1.5B when available and otherwise the lowest estimated memory. See [model selection](MODEL_SELECTION.md) for the scoring details. Choose a specific model in the picker, or pin its exact ID with `--model` when launching. Unavailable pinned models fail closed.
 
 The planner uses the smaller of 75% of physical memory and available memory minus a reserve of 8% of physical memory or 1 GiB, whichever reserve is larger. A new install needs 25% storage headroom beyond its estimated size and leaves 2 GiB free on the model volume. `--max-ram` caps estimated engine memory and `--max-disk` caps space for new models, both in GiB. Setting `--max-disk 0` still allows reuse. These checks apply when selecting a model. They do not enforce an operating system quota. CPU core count, Apple silicon and available NVIDIA memory influence optional Qwen2.5 suggestions between 0.5B and 14B.
 
@@ -41,7 +41,7 @@ Choose **Sensors** beside your message or open **Monitor → Add sensor** for [d
 
 1. Start with **Settings → Try the pump example**. Open the numbered source behind the change in pressure. Replay data is labeled and never submitted as a live reading.
 2. Start **New chat**. In **Monitor → Add sensor → External instrument**, enter a flow measurement of 7.8 L/min with a site and instrument. Ask about the flow. Enter 8.9 and reopen the earlier source. It should still show 7.8. **Stop all** releases capture. Retention follows the selected policy.
-3. Use the paperclip to attach a text file. Choose **Sources** to inspect the original excerpts and **Verify** to check supported subtotals. Choose **Save** to keep a report in **Library** or download Markdown directly. Guest chats are unencrypted. **My SIRI ID** opens a separate encrypted workspace. Export a recovery kit and a separate history archive before relying on local storage.
+3. Use the paperclip to attach a text file. Choose **Sources** to inspect the original excerpts and **Verify** to check supported subtotals. Choose **Save** to keep a report in **Library** or download Markdown directly. Guest chats are unencrypted. **My Sifris ID** opens a separate encrypted workspace. Export a recovery kit and a separate history archive before relying on local storage.
 4. Ask a question in a new chat. A fresh desktop request contains the model ID and question. Follow-ups can include up to four matching local exchanges and 4,000 characters of selected evidence. Use **Monitor → Analyze** for a local summary. Choose **Ask about readings** to review a snapshot before including it in an analysis. Use **Chat memory** to disable history or start fresh. A verified node receives only an explicitly sent question.
 5. **Settings → Marketplace** supports private service and order drafts. A draft can be compared with a refreshed listing when the issuing ledger is reachable. Reopening a draft never submits a transaction.
 6. Choose **Follow up → Add to My work** to return to a question. Edit the suggested review date if needed. Select **Remember** to review a lesson without scheduling any work. Select **Correct** to propose a change for review.
@@ -84,7 +84,7 @@ The compatibility change matters to existing clients. Unscoped legacy account, c
 | [M5 · Optional services](M5.md) | 0 | 2 | 0 |
 | Total | 19 | 12 | 1 |
 
-The capacity update passed 297 Python tests. The desktop smoke test used the installed SIRI Qwen2.5-1.5B model on an Apple silicon Mac in Chromium, Firefox and WebKit. Gemma 3 1B was checked separately. A simulated Ollama registry exercised confirmation, cancellation, a disk limit, installation, draft resumption and reuse without a new download. Native browser AI availability and low storage were simulated. The larger recommended model was not installed or benchmarked.
+The capacity update passed 297 Python tests. The desktop smoke test used the installed Sifris Qwen2.5-1.5B model on an Apple silicon Mac in Chromium, Firefox and WebKit. Gemma 3 1B was checked separately. A simulated Ollama registry exercised confirmation, cancellation, a disk limit, installation, draft resumption and reuse without a new download. Native browser AI availability and low storage were simulated. The larger recommended model was not installed or benchmarked.
 
 The chat update on top of `7b12922` passed 279 Python tests. Ruff, mypy across 253 source and test files, Node syntax checks, lockfile verification and Git whitespace checks passed. Clean install used the built wheel and 33 pinned dependency wheels without network access. Browser tests used Playwright 1.64.1 on macOS 15.6.1 arm64. The installed wheel passed the node and static routes on Chrome, Firefox and WebKit. All three completed real local SmolLM2 generation with the static proxy stopped. This establishes execution only. Model quality is ungraded.
 
@@ -119,7 +119,7 @@ With a running personal workspace and a compatible installed chat model, run `SI
 
 ## Verify the AI workspace package
 
-The original desktop preview below predates the SIRI guide. Its development ZIP, detached `.sig` and public `.pub` are under `artifacts/workspace`. The archive includes the public site, the node and CLI wheel, pinned requirements and Python 3.12 wheels for Apple silicon. Weights and the optional MLX runtime are separate. A one-time Ed25519 key signed this preview. This trust anchor identifies the tested build only. Obtain a separate, independently pinned release key for distribution.
+The original desktop preview below predates the Sifris guide. Its development ZIP, detached `.sig` and public `.pub` are under `artifacts/workspace`. The archive includes the public site, the node and CLI wheel, pinned requirements and Python 3.12 wheels for Apple silicon. Weights and the optional MLX runtime are separate. A one-time Ed25519 key signed this preview. This trust anchor identifies the tested build only. Obtain a separate, independently pinned release key for distribution.
 
 ```sh
 .venv/bin/python scripts/workspace_bundle.py artifacts/workspace/SIRI-Local-Workspace-macOS-arm64.zip \

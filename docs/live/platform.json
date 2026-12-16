@@ -1,16 +1,16 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "topics": [
     {
       "id": "identity",
-      "title": "What SIRI stands for",
+      "title": "What Sifris stands for",
       "source": "CHARTER.md",
       "section": "Revised Governing Principle",
-      "answer": "SIRI stands for Sovereign Intelligence Research Initiative. Its purpose is to advance human sovereignty through continuously improving, open and independently operable artificial intelligence. You decide whether to participate and retain control of your information and devices.",
+      "answer": "Sifris stands for Sovereign Intelligence for Real-World Inquiry and Solutions. The project began as the Sovereign Intelligence Research Initiative. Its purpose is to advance human sovereignty through continuously improving, open and independently operable artificial intelligence. You decide whether to participate and retain control of your information and devices.",
       "questions": [
-        "What does SIRI stand for?",
-        "What is SIRI and what is its purpose?",
-        "Explain the SIRI acronym and mission",
+        "What does Sifris stand for?",
+        "What is Sifris and what is its purpose?",
+        "Explain the Sifris acronym and mission",
         "What is the full name of this platform?"
       ]
     },
@@ -21,24 +21,24 @@
       "section": "Revised Governing Principle",
       "answer": "You decide what to share and can leave. A receiving node needs evidence and authority before accepting a consequential action. Nobody may force an installation or use a policy update to remove these protections.",
       "questions": [
-        "Is SIRI participation mandatory?",
+        "Is Sifris participation mandatory?",
         "Do I keep control of my device?",
-        "Can someone force me to install SIRI?",
-        "Can I leave the SIRI network?"
+        "Can someone force me to install Sifris?",
+        "Can I leave the Sifris network?"
       ]
     },
     {
       "id": "welcome",
-      "title": "Getting started with SIRI",
+      "title": "Getting started with Sifris",
       "source": "CHARTER.md",
       "section": "Purpose",
-      "answer": "SIRI is the Sovereign Intelligence Research Initiative. You can ask questions privately, learn from a file or a measurement, and decide whether to share resources. Start with a task you want to do independently. For example, try the pump replay and learn to check a pressure change against its source.",
+      "answer": "Sifris is your personal AI assistant. You can ask questions privately, learn from a file or a measurement, and decide whether to share resources. Start with a task you want to do independently. For example, try the pump replay and learn to check a pressure change against its source.",
       "questions": [
         "What are you, how do you work, and how can you improve my life?",
-        "How can SIRI help me in daily life?",
+        "How can Sifris help me in daily life?",
         "Who are you and what can you do for me?",
-        "I am new to SIRI. Where do I begin?",
-        "What can SIRI do?"
+        "I am new to Sifris. Where do I begin?",
+        "What can Sifris do?"
       ]
     },
     {
@@ -46,12 +46,12 @@
       "title": "Human sovereignty",
       "source": "CHARTER.md",
       "section": "Foundational Directives",
-      "answer": "Human sovereignty means having the knowledge, resources and control to make and carry out your own decisions. In SIRI, that includes being able to operate AI independently and choose when to share resources.",
+      "answer": "Human sovereignty means having the knowledge, resources and control to make and carry out your own decisions. In Sifris, that includes being able to operate AI independently and choose when to share resources.",
       "questions": [
-        "What does human sovereignty mean in SIRI?",
+        "What does human sovereignty mean in Sifris?",
         "Define sovereignty",
-        "Why is independence important to SIRI?",
-        "How does SIRI reduce dependency?"
+        "Why is independence important to Sifris?",
+        "How does Sifris reduce dependency?"
       ]
     },
     {
@@ -59,12 +59,12 @@
       "title": "Foundational directives",
       "source": "CHARTER.md",
       "section": "Foundational Directives",
-      "answer": "The ten directives are sovereignty, continuous improvement, truth, trust, communication, economic autonomy, cooperation, security, accessibility and decentralization. They guide how SIRI evaluates the effects of a change on people.",
+      "answer": "The ten directives are sovereignty, continuous improvement, truth, trust, communication, economic autonomy, cooperation, security, accessibility and decentralization. They guide how Sifris evaluates the effects of a change on people.",
       "questions": [
         "What are the ten foundational directives?",
-        "List SIRI principles",
-        "What values guide SIRI?",
-        "What does the SIRI charter call for?"
+        "List Sifris principles",
+        "What values guide Sifris?",
+        "What does the Sifris charter call for?"
       ]
     },
     {
@@ -76,7 +76,7 @@
       "questions": [
         "How do truth and trust differ?",
         "Can a trusted member make a false claim?",
-        "What is SIRI trust based on?",
+        "What is Sifris trust based on?",
         "Does a good reputation prove something is true?"
       ]
     },
@@ -85,10 +85,10 @@
       "title": "Decentralization",
       "source": "CHARTER.md",
       "section": "Foundational Directives",
-      "answer": "SIRI aims to avoid concentrating intelligence and decision-making power. Owners operate their own devices and receiving nodes evaluate evidence locally. A relay carrying a message has no authority to approve its contents.",
+      "answer": "Sifris aims to avoid concentrating intelligence and decision-making power. Owners operate their own devices and receiving nodes evaluate evidence locally. A relay carrying a message has no authority to approve its contents.",
       "questions": [
-        "Why decentralize SIRI?",
-        "Who controls the SIRI network?",
+        "Why decentralize Sifris?",
+        "Who controls the Sifris network?",
         "Does a relay make decisions?",
         "What does decentralized AI mean here?"
       ]
@@ -102,8 +102,8 @@
       "questions": [
         "What are the seven research pillars?",
         "List the foundational attributes",
-        "What qualities does SIRI evaluate?",
-        "What are the SIRI research priorities?"
+        "What qualities does Sifris evaluate?",
+        "What are the Sifris research priorities?"
       ]
     },
     {
@@ -111,10 +111,10 @@
       "title": "When evidence is missing",
       "source": "CHARTER.md",
       "section": "P0 · Mandatory Truth and Trustworthiness",
-      "answer": "Hold consequential actions when evidence is missing or disputed. Preserve uncertainty, record dissent and add corrections without erasing the original history. This applies to SIRI itself as well as other participants.",
+      "answer": "Hold consequential actions when evidence is missing or disputed. Preserve uncertainty, record dissent and add corrections without erasing the original history. This applies to Sifris itself as well as other participants.",
       "questions": [
         "What if evidence is disputed?",
-        "Can SIRI ignore a disagreement?",
+        "Can Sifris ignore a disagreement?",
         "What is P0?",
         "Can the platform erase a mistake?"
       ]
@@ -153,7 +153,7 @@
       "answer": "A trained candidate still needs independent evaluation and approval under the current release policy. A local benchmark, a signed file or a successful build alone cannot authorize the network to adopt a model. Keep the last accepted baseline available for rollback.",
       "questions": [
         "When is a candidate promoted?",
-        "How does SIRI approve a model release?",
+        "How does Sifris approve a model release?",
         "Is a successful build proof of release approval?",
         "Does training replace the baseline?"
       ]
@@ -165,21 +165,21 @@
       "section": "Start with the AI on your computer",
       "answer": "On a configured Mac double-click scripts/Open_SIRI.command. From the project directory you can also run .venv/bin/siri workspace and open http://127.0.0.1:8421/ on that computer. Keep the terminal open. Control-C stops the local workspace.",
       "questions": [
-        "How do I open SIRI on my Mac?",
-        "How do I start local SIRI?",
-        "Local SIRI will not connect",
+        "How do I open Sifris on my Mac?",
+        "How do I start local Sifris?",
+        "Local Sifris will not connect",
         "What is the workspace URL?"
       ]
     },
     {
       "id": "selection",
-      "title": "How SIRI chooses a model",
+      "title": "How Sifris chooses a model",
       "source": "docs/workspace/README.md",
       "section": "Start with the AI on your computer",
-      "answer": "SIRI checks installed models against available memory and your limits. Compare models tests accuracy, SIRI knowledge, reliability, speed, memory, energy and storage. Auto chooses by task. Without results it prefers Qwen 1.5B when available, then the smallest memory estimate. You can select a model yourself.",
+      "answer": "Sifris checks installed models against available memory and your limits. Compare models tests accuracy, Sifris knowledge, reliability, speed, memory, energy and storage. Auto chooses by task. Without results it prefers Qwen 1.5B when available, then the smallest memory estimate. You can select a model yourself.",
       "questions": [
-        "How does SIRI choose a model?",
-        "Does SIRI check existing installations?",
+        "How does Sifris choose a model?",
+        "Does Sifris check existing installations?",
         "Why was this AI selected?",
         "Is the largest model always the best?"
       ]
@@ -189,11 +189,11 @@
       "title": "Install a larger engine",
       "source": "docs/workspace/README.md",
       "section": "Start with the AI on your computer",
-      "answer": "Open the model picker and select Review installation. Check the estimated disk and RAM, then choose Download and install only if you want the suggested Ollama model. SIRI checks again before downloading. You can keep using the installed model instead.",
+      "answer": "Open the model picker and select Review installation. Check the estimated disk and RAM, then choose Download and install only if you want the suggested Ollama model. Sifris checks again before downloading. You can keep using the installed model instead.",
       "questions": [
         "How do I install a larger AI?",
         "How can I upgrade my model?",
-        "Will SIRI download a new model automatically?",
+        "Will Sifris download a new model automatically?",
         "Where do I review a model installation?"
       ]
     },
@@ -206,7 +206,7 @@
       "questions": [
         "How do I limit model memory?",
         "How can I prevent new downloads?",
-        "How much disk headroom does SIRI need?",
+        "How much disk headroom does Sifris need?",
         "What are the RAM and storage caps?"
       ]
     },
@@ -220,7 +220,7 @@
         "Why is my MLX model unavailable?",
         "My Qwen model is incomplete",
         "Why is Ollama missing my model?",
-        "I already downloaded AI but SIRI cannot see it"
+        "I already downloaded AI but Sifris cannot see it"
       ]
     },
     {
@@ -243,7 +243,7 @@
       "section": "Start with the AI on your computer",
       "answer": "After the workspace files and a compatible model are installed, local chat can run offline. A cached browser workspace can also open offline. Downloads, remote peers and ledger operations need their respective services. Test offline access before disconnecting.",
       "questions": [
-        "Does SIRI work offline?",
+        "Does Sifris work offline?",
         "Can I run without internet?",
         "Do I need a cloud AI account?",
         "Can I chat while disconnected?"
@@ -254,9 +254,9 @@
       "title": "Browser and computer",
       "source": "docs/workspace/README.md",
       "section": "Start with the AI on your computer",
-      "answer": "A public tab cannot inspect your model folders. Select Use AI installed on this computer and open local SIRI. Start the local workspace first. Your original draft stays in the first tab. The compact browser model is optional.",
+      "answer": "A public tab cannot inspect your model folders. Select Use AI installed on this computer and open local Sifris. Start the local workspace first. Your original draft stays in the first tab. The compact browser model is optional.",
       "questions": [
-        "Why is SIRI offering SmolLM2?",
+        "Why is Sifris offering SmolLM2?",
         "Can the website see my Mac models?",
         "How do I use existing AI from the hosted page?",
         "Why did my question stay in the browser?"
@@ -270,7 +270,7 @@
       "answer": "Type your question and press Send. The guide, file checks and stream analysis work locally. General conversation needs an available AI engine. Use Follow up to keep working toward a result, then open My work to check progress. Remember lets you review a specific lesson before reuse.",
       "questions": [
         "Do I have to attach a document?",
-        "Why does SIRI expect a file?",
+        "Why does Sifris expect a file?",
         "How do I ask a general question?",
         "How do I start a new chat?"
       ]
@@ -338,7 +338,7 @@
         "How do I attach a file?",
         "How can I save a report?",
         "Where do I find outputs?",
-        "Can SIRI read a document?"
+        "Can Sifris read a document?"
       ]
     },
     {
@@ -346,10 +346,10 @@
       "title": "Guest and encrypted profiles",
       "source": "docs/workspace/README.md",
       "section": "Try the workspace",
-      "answer": "Guest chats are stored unencrypted in this browser. Open My SIRI ID to create or unlock a separate encrypted profile. Export both a recovery kit and a separate history archive before relying on browser storage.",
+      "answer": "Guest chats are stored unencrypted in this browser. Open My Sifris ID to create or unlock a separate encrypted profile. Export both a recovery kit and a separate history archive before relying on browser storage.",
       "questions": [
         "Are guest chats encrypted?",
-        "How do I create a SIRI ID?",
+        "How do I create a Sifris ID?",
         "What happens to my guest history?",
         "How do I back up my history?"
       ]
@@ -361,7 +361,7 @@
       "section": "Try the workspace",
       "answer": "Check the scope below your message. Desktop AI may use selected file excerpts, readings and recent turns on this computer. Node chat can journal a question. Private routing sends selected context to another approved device. Research sends the query you approve to a selected service. These actions have separate controls.",
       "questions": [
-        "Does SIRI send my questions to the cloud?",
+        "Does Sifris send my questions to the cloud?",
         "Where does my chat go?",
         "Is personal chat private?",
         "Can the node see my files?"
@@ -382,12 +382,12 @@
     },
     {
       "id": "architecture",
-      "title": "Parts of SIRI",
+      "title": "Parts of Sifris",
       "source": "docs/workspace/README.md",
       "section": "Backend integration",
       "answer": "The browser workspace provides chat and local tools. The optional desktop process runs compatible AI. An enrolled node handles authorized ledger operations. A relay carries messages. Using personal chat does not enroll a computer as a worker.",
       "questions": [
-        "How does SIRI work?",
+        "How does Sifris work?",
         "Explain the platform architecture",
         "What is a node compared to a relay?",
         "Does opening chat enroll my computer?"
@@ -411,9 +411,9 @@
       "title": "Recover an identity",
       "source": "docs/workspace/README.md",
       "section": "Backend integration",
-      "answer": "Keep your encrypted recovery kit separate from its passphrase. Restore through My SIRI ID. Reconcile pending changes with the current ledger before spending. A history archive is separate from the identity recovery kit.",
+      "answer": "Keep your encrypted recovery kit separate from its passphrase. Restore through My Sifris ID. Reconcile pending changes with the current ledger before spending. A history archive is separate from the identity recovery kit.",
       "questions": [
-        "How do I recover my SIRI ID?",
+        "How do I recover my Sifris ID?",
         "I lost my device. How do I restore access?",
         "Does the recovery kit contain chat history?",
         "What does reconciliation mean?"
@@ -426,7 +426,7 @@
       "section": "Backend integration",
       "answer": "An enrolled computer can offer capacity for useful work. Open Devices & compute on your local node with an authorized identity. Review the allowed workloads, memory and concurrency before volunteering. Verified work may qualify for credits. Idle time alone earns nothing.",
       "questions": [
-        "Why should I share my computer’s resources with SIRI?",
+        "Why should I share my computer’s resources with Sifris?",
         "How can I contribute compute?",
         "How do I volunteer my computer?",
         "Where do I set contribution limits?"
@@ -479,7 +479,7 @@
       "answer": "Local software tests demonstrate the specific paths exercised. Physical sensor accuracy, independently controlled field trials and first-time usability each need separate evidence. A passing replay cannot certify a physical rig or an independent owner.",
       "questions": [
         "What is still unverified?",
-        "Is SIRI ready for production?",
+        "Is Sifris ready for production?",
         "What is the project status?",
         "Have physical trials passed?"
       ]
@@ -489,9 +489,9 @@
       "title": "Earn by serving others",
       "source": "docs/guides/COMMUNITY_CREDITS.md",
       "section": "Choose what counts as success",
-      "answer": "SIRI recognizes both verified resource contributions and useful work that helps others. Agree on a need, a measurable improvement and independent review in advance. Show the deliverable and the beneficiary’s confirmed gain. Activity, entertainment and engagement alone do not qualify.",
+      "answer": "Sifris recognizes both verified resource contributions and useful work that helps others. Agree on a need, a measurable improvement and independent review in advance. Show the deliverable and the beneficiary’s confirmed gain. Activity, entertainment and engagement alone do not qualify.",
       "questions": [
-        "How can I earn SIRI credits?",
+        "How can I earn Sifris credits?",
         "Does helping someone count as work?",
         "Can I be paid for solving community problems with AI?",
         "Is entertainment rewarded?"
@@ -567,12 +567,12 @@
       "title": "The credit reference basket",
       "source": "docs/guides/COMMUNITY_CREDITS.md",
       "section": "Understand a price",
-      "answer": "At pilot base rates one SIRI credit represents 250 Wh of electricity, 250 reference computation blocks, 250 GB-hours of storage and 250 MB of useful transfer together. Each component contributes one quarter of a credit. This is a reference valuation, not a cash exchange rate.",
+      "answer": "At pilot base rates one Sifris credit represents 250 Wh of electricity, 250 reference computation blocks, 250 GB-hours of storage and 250 MB of useful transfer together. Each component contributes one quarter of a credit. This is a reference valuation, not a cash exchange rate.",
       "questions": [
-        "What is a SIRI credit worth?",
+        "What is a Sifris credit worth?",
         "How is the reference credit defined?",
         "What is the backing basket?",
-        "How does SIRI value resources?"
+        "How does Sifris value resources?"
       ]
     },
     {
@@ -582,7 +582,7 @@
       "section": "Understand a price",
       "answer": "The pilot multiplier divides one plus funded unfinished orders by one plus unexpired signed offers in the service class. It is limited to 0.5 through 2 and frozen at funding. Provider earnings use the base rate, accepted quantity and multiplier.",
       "questions": [
-        "How does SIRI calculate a price?",
+        "How does Sifris calculate a price?",
         "What is the supply and demand multiplier?",
         "Can prices change after funding?",
         "How are provider rewards calculated?"
@@ -689,7 +689,7 @@
         "How does sensor calibration work?",
         "How can I correct clock drift?",
         "Why keep raw readings?",
-        "Can SIRI normalize away a sensor fault?"
+        "Can Sifris normalize away a sensor fault?"
       ]
     },
     {
@@ -707,14 +707,14 @@
     },
     {
       "id": "research",
-      "title": "How SIRI improves",
+      "title": "How Sifris improves",
       "source": "docs/specs/SIRI_SELF_IMPROVEMENT_PROTOCOL_001.md",
       "section": "How SIRI produces and tests its own successors",
-      "answer": "SIRI can prioritize a problem, propose a change, compare a candidate against a baseline and test its effects. Keep failed attempts in the cost accounting. An improvement must survive independent checks before broader deployment.",
+      "answer": "Sifris can prioritize a problem, propose a change, compare a candidate against a baseline and test its effects. Keep failed attempts in the cost accounting. An improvement must survive independent checks before broader deployment.",
       "questions": [
-        "How does SIRI improve itself?",
+        "How does Sifris improve itself?",
         "What is Protocol 001?",
-        "Does SIRI recursively train successors?",
+        "Does Sifris recursively train successors?",
         "How does research work?"
       ]
     },
@@ -727,7 +727,7 @@
       "questions": [
         "What is validation leakage?",
         "Why use a held-out test?",
-        "How do I compare two SIRI models?",
+        "How do I compare two Sifris models?",
         "How can I tell whether training worked?"
       ]
     },

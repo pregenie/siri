@@ -139,7 +139,7 @@ const SiriCapabilities = (() => {
       localStorage.setItem(key + ":changed", crypto.randomUUID());
     });
   }
-  // The starter files travel with SIRI. Only the same origin can serve these
+  // The starter files travel with Sifris. Only the same origin can serve these
   // immutable chunks. The existing capacity, user limits and digest checks apply.
   async function starterFile(file, signal, progress) {
     const chunk = 8 * 1024 * 1024;

@@ -150,7 +150,7 @@ async function run() {
         console.log("Manual stop preserved the AI chat draft and appended local dictation");
       }
       await click("messages");
-      await p.getByText(/Sign in with your SIRI ID/).waitFor();
+      await p.getByText(/Sign in with your Sifris ID/).waitFor();
       await p.click("dialog [data-do=owner]");
       await click("create");
       await p.fill("#secret", pass);

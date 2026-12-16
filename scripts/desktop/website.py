@@ -65,13 +65,13 @@ def build(target: Path, service: str, cache: Path, fetch: bool, installers: Path
         access = target / "public.html"
         access.write_text(
             '<!doctype html><html lang="en"><meta charset="utf-8">'
-            + '<meta name="referrer" content="no-referrer"><title>SIRI Public · AI We Own</title>'
+            + '<meta name="referrer" content="no-referrer"><title>Sifris Public · AI We Own</title>'
             + '<meta http-equiv="refresh" content="0;url='
             + service
             + '/public.html">'
             + '<a href="'
             + service
-            + '/public.html">Open SIRI Public</a></html>'
+            + '/public.html">Open Sifris Public</a></html>'
         )
     home.write_text(page, encoding="utf8")
 

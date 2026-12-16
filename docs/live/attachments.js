@@ -8,7 +8,7 @@ const ChatMedia = (() => {
   function check() {
     assert(
       desktop || node || hosted?.files(),
-      "Open SIRI on this computer with siri workspace or your local node for media and Office files.",
+      "Open Sifris on this computer with siri workspace or your local node for media and Office files.",
     );
   }
   async function decode(bytes, ext, signal) {

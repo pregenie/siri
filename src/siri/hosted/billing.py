@@ -69,7 +69,7 @@ def checkout(store: Store, owner: str) -> Data:
                 "payment_method_types[0]": "card",
                 "line_items[0][price_data][currency]": "usd",
                 "line_items[0][price_data][unit_amount]": str(cfg.checkout_cents),
-                "line_items[0][price_data][product_data][name]": "SIRI Public prepaid usage",
+                "line_items[0][price_data][product_data][name]": "Sifris Public prepaid usage",
                 "line_items[0][quantity]": "1",
                 "client_reference_id": payment,
                 "success_url": cfg.origin + "/public.html",

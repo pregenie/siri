@@ -1,8 +1,8 @@
-# SIRI Local and SIRI Public
+# Sifris Local and Sifris Public
 
 [Download and install](INSTALLATION.md) · [Local setup](README.md) · [Principles](../../CHARTER.md#permanent-commitments-to-participants) · [Private devices](QUESTIONS_AND_DEVICES.md) · [Member credits](../guides/COMMUNITY_CREDITS.md)
 
-SIRI Local runs free on equipment you control. SIRI Public lets someone with a phone or a small computer use models running elsewhere. Contributing equipment, evidence or money to the community is voluntary. A paid answer buys processing. It gives the provider no right to train on the conversation.
+Sifris Local runs free on equipment you control. Sifris Public lets someone with a phone or a small computer use models running elsewhere. Contributing equipment, evidence or money to the community is voluntary. A paid answer buys processing. It gives the provider no right to train on the conversation.
 
 ## Try it on this computer
 
@@ -13,8 +13,8 @@ if [ -d artifacts/distribution/core ]; then export SIRI_PUBLIC_DOWNLOADS="$PWD/a
 .venv/bin/python -m siri.hosted configs/public-trial.json serve
 ```
 
-1. Open [the front page](http://127.0.0.1:18724/). **Open SIRI Local** opens the free browser workspace. Under **Download SIRI Free**, choose **Already have SIRI Desktop?** to reach the separately running [desktop workspace](http://127.0.0.1:8421/).
-2. Choose [SIRI Public](http://127.0.0.1:18724/public.html) and **Create an account**. Use a unique passphrase of at least 12 characters and keep it somewhere safe. This account has no passphrase recovery.
+1. Open [the front page](http://127.0.0.1:18724/). **Open Sifris Local** opens the free browser workspace. Under **Download Sifris Free**, choose **Already have Sifris Desktop?** to reach the separately running [desktop workspace](http://127.0.0.1:8421/).
+2. Choose [Sifris Public](http://127.0.0.1:18724/public.html) and **Create an account**. Use a unique passphrase of at least 12 characters and keep it somewhere safe. This account has no passphrase recovery.
 3. Set **Maximum per answer** to **3** and **Save choices**. Try “What is 7 times 8?” Review the destination and price and press **Send**. Open the model picker for the receipt, to change models, or to set the limit back to zero.
 4. Try **Follow up** to track an objective and a later measurement. **Correct** and **Remember** affect personal work. **Contribute** opens a separate, blank form. Submit only the evidence you want others to review.
 5. Under **History and portability**, back up an encrypted copy if wanted. Sign in in another browser and restore it. To move just one chat, use **Library → Move a conversation**, export with a new transfer passphrase and import into the other workspace.
@@ -73,7 +73,7 @@ The following is an illustrative configuration for an operator-run inference ser
 - Set `files` and `research` individually after testing the decoding environment and research credentials. Keep optional services off until needed. Use a distinct sandbox for untrusted media. Provide inference capacity and monitor it independently.
 - The [settings schema](../../src/siri/hosted/store.py) rejects unknown fields. `installed` uses an existing model and exact snapshot or digest. `compatible` uses the [chat completions interface](https://platform.openai.com/docs/api-reference/chat/create). `ollama` uses the [Ollama chat interface](https://docs.ollama.com/api/chat). Pin the remote model at the endpoint. A matching response model ID alone cannot attest to the weights behind an external API.
 - Use `hosted` only for trusted operator infrastructure. Automatic choice ranks eligible hosted models by task score, then lower price, within the balance and cap. Optional `scores` are integers from 0 to 100 by task. Record how they were measured. `commercial`, `community`, `personal` and `experimental` all require explicit selection. Use `experimenters` to authorize specific account keys for isolated experiments. No experimental variant is enabled by default.
-- For each separately provisioned personal or community endpoint set `owner` to the owner's public key. Owners can offer for one hour or withdraw from **Earn with SIRI → Devices and permissions**. Personal resources are visible only to their owner. Withdrawal blocks new assignments, including outstanding quotes. The host neither installs software on devices nor silently spreads private work across them.
+- For each separately provisioned personal or community endpoint set `owner` to the owner's public key. Owners can offer for one hour or withdraw from **Earn with Sifris → Devices and permissions**. Personal resources are visible only to their owner. Withdrawal blocks new assignments, including outstanding quotes. The host neither installs software on devices nor silently spreads private work across them.
 
 ## Spending and contributor rewards
 
@@ -81,9 +81,9 @@ Production prices use integer thousandths of a US dollar. A price of 2 means $0.
 
 **Card funding.** Leave `checkout_cents` at zero to disable checkout. To test, use a separate environment, an approved Stripe origin, the fixed package amount in cents, `SIRI_STRIPE_KEY` and `SIRI_STRIPE_WEBHOOK`. Register `/api/public/stripe` for `checkout.session.completed`. The service checks signature, recency, payment mode, currency, amount, session ID and internal reference and credits the account once. Returning from checkout never increases the balance. See [Stripe fulfillment guidance](https://docs.stripe.com/checkout/fulfillment). Before live activation, verify the hosted flow, reconcile provider records, establish dispute and refund handling and review actual costs. Automated handling of card refunds and chargebacks is outside this implementation.
 
-**Community credits.** Keep prepaid usage and SIRI savings separate. Configure `treasury` and `units_per_credit` only after agreeing a conversion policy. The user makes an independently authorized savings transfer with the exact note shown under **Balance and receipts** and submits its settled entry ID. The service checks the recipient, account, origin, evidence, exact conversion and one-time use.
+**Community credits.** Keep prepaid usage and Sifris savings separate. Configure `treasury` and `units_per_credit` only after agreeing a conversion policy. The user makes an independently authorized savings transfer with the exact note shown under **Balance and receipts** and submits its settled entry ID. The service checks the recipient, account, origin, evidence, exact conversion and one-time use.
 
-**Enrollment.** Under **Earn with SIRI** a member can request computing work, review work or both. The service stores the account key and choice for 30 days. The operator can see requests with `review`. Members can withdraw at any time. Requests grant no device authority or right to funds. Confirm ownership and terms independently, enroll each endpoint and link the verified member before offering paid work.
+**Enrollment.** Under **Earn with Sifris** a member can request computing work, review work or both. The service stores the account key and choice for 30 days. The operator can see requests with `review`. Members can withdraw at any time. Requests grant no device authority or right to funds. Confirm ownership and terms independently, enroll each endpoint and link the verified member before offering paid work.
 
 **Payment for verified work.** Map the contributor's Public key to the verified ledger member in `members`. Use a funded order with acceptance criteria agreed in advance. Successful delivery on a community model to someone else, or an accepted proposal, creates a work record. An inference record binds the SHA-256 of canonical JSON containing `order` and `answer`. A knowledge record binds the release bundle hash. Use `review` to identify the work, then `recognize WORK_ID ORDER_ID ACCEPTANCE.json` with the signed delivery and independent acceptance. The service checks the named contributor, delivery digest, ledger evidence and prior settlement. A work record alone pays nothing. No automatic cash conversion is offered.
 
@@ -102,7 +102,7 @@ A correction can establish that a claim was false. It can also remain unresolved
 All operator commands below use `.venv/bin/python -m siri.hosted CONFIG COMMAND`. Run them on the host concerned. **review** displays submitted evidence in plaintext. Restrict access to the terminal and its logs.
 
 1. Use `review` to inspect proposals and priorities. Check sources and permission, remove personal details and record evidence for and against the claim. Require independent reproduction. Do not interpret repeated statements as corroboration.
-2. Build the candidate using [SIRI's release process](../guides/FIELD_QUALIFICATION.md). Include a signed-tree member `release.json` with `track`, `version`, `license`, `redistributable`, optional `scores`, and `lessons`. Each lesson has `match`, `finding`, `source` and a boolean `refuted`. For contributed findings include the service's exact `proposal_origin` and opaque `proposals` IDs. The originating service checks they are still eligible at publication. Never put accounts, raw proposals, private chats or secrets in the package.
+2. Build the candidate using [Sifris's release process](../guides/FIELD_QUALIFICATION.md). Include a signed-tree member `release.json` with `track`, `version`, `license`, `redistributable`, optional `scores`, and `lessons`. Each lesson has `match`, `finding`, `source` and a boolean `refuted`. For contributed findings include the service's exact `proposal_origin` and opaque `proposals` IDs. The originating service checks they are still eligible at publication. Never put accounts, raw proposals, private chats or secrets in the package.
 3. For MLX weights, put `adapter_config.json`, `adapter_manifest.json` and `adapters.safetensors` under `adapter/` in the candidate. Pin `base` to the installed snapshot revision, and `deployment` to the model ID. The catalog entry must select that track, base and model, and use the release version for `revision`. Other providers must load the matching deployment separately.
 4. Pin the five distinct signers and the independent local decision maker by ID and public key in `reviewers`. The verifier and reproducer must both show improved accuracy, no worse calibration, no protected regression, zero fabrications and no failed mandatory tests. Signed identities alone cannot establish real-world independence. Retain the governing trust checks.
 5. Use `publish BUNDLE.json CANDIDATE_DIR --approval DECISION.json` at the source. On another installation, download the ZIP through **Learning and releases**, run `receive PACKAGE.zip` to verify and import the evidence, then `receive PACKAGE.zip --approval LOCAL_DECISION.json` once that installation approves it. A reproduced candidate can await review without serving answers. A release already promoted by that installation's governing controller can reuse that approval.
@@ -124,7 +124,7 @@ For a decision file, an independent reviewer signs the following payload using `
 
 ### Authorize candidate experiments separately
 
-Use `training-data NEW_FILE.jsonl` to inspect the examples derived from active lessons. This export excludes pending proposals, accounts and conversations. Provision a separate authorized MLX worker with the model already installed and the parent registered in the SIRI repository. Invoke `experiment PLAN.json` periodically with the host scheduler. The web server itself schedules the audit only. An illustrative plan with expired permission follows.
+Use `training-data NEW_FILE.jsonl` to inspect the examples derived from active lessons. This export excludes pending proposals, accounts and conversations. Provision a separate authorized MLX worker with the model already installed and the parent registered in the Sifris repository. Invoke `experiment PLAN.json` periodically with the host scheduler. The web server itself schedules the audit only. An illustrative plan with expired permission follows.
 
 ```json
 {

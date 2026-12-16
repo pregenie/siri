@@ -1,4 +1,6 @@
-# SIRI — Sovereign Intelligence Research Initiative
+# Sifris — Sovereign Intelligence for Real-World Inquiry and Solutions
+
+Sifris is the public name of the project originally called SIRI. The governing principles below retain their original wording so that signed policies and earlier evidence records can still be verified.
 
 ## P0 · Mandatory Truth and Trustworthiness
 
@@ -22,13 +24,13 @@ Apply the same limits to SIRI, its operators and its governing bodies. Require f
 
 ## Purpose
 
-SIRI uses AI-assisted self-improvement to create an intelligent network that maximizes humanity's capacity to communicate, cooperate, transact, protect information, share resources and build independently.
+Sifris uses AI-assisted self-improvement to create an intelligent network that maximizes humanity's capacity to communicate, cooperate, transact, protect information, share resources and build independently.
 
 The intelligence and infrastructure must remain accessible to ordinary individuals, respect voluntary participation and preserve individual ownership and control.
 
 ## Permanent commitments to participants
 
-1. SIRI Local remains free to operate on participants' own equipment.
+1. Sifris Local remains free to operate on participants' own equipment.
 2. Access never requires contributing resources.
 3. Each owner controls whether, when and how their equipment participates. Permission can be withdrawn.
 4. Private information is never routed automatically to community computers. Sharing, processing and training require separate decisions.
@@ -56,11 +58,11 @@ Public service revenue can support contributors, infrastructure and continued de
 
 ## Ultimate Measure of Success
 
-**The ultimate measure of SIRI's success is the degree to which its evolving intelligence increases humanity's capacity to live, communicate, transact, cooperate and create as sovereign individuals.**
+**The ultimate measure of Sifris's success is the degree to which its evolving intelligence increases humanity's capacity to live, communicate, transact, cooperate and create as sovereign individuals.**
 
 ## Operational Research Pillars (Seven Foundational Attributes)
 
-To translate the governing principle and foundational directives into measurable research, SIRI organizes model specialization and evaluation across seven foundational attributes:
+To translate the governing principle and foundational directives into measurable research, Sifris organizes model specialization and evaluation across seven foundational attributes:
 
 | Attribute | Primary responsibility | Aligned directives |
 |---|---|---|
@@ -77,7 +79,7 @@ To translate the governing principle and foundational directives into measurable
 - Truth is determined by evidence, not consensus.
 - Unknown information must be identified as unknown.
 - Belief, inference, hypothesis and verified fact must remain distinguishable.
-- **Proof-gated autonomous self-evolution:** Open models do not merely propose passive suggestions; once independent proof of Truth and Trustworthiness is established (verified evidence, formal invariants, zero fabrication, and independent reproduction), SIRI's models and protective mechanisms self-evolve automatically to protect the sovereignty of individuals, communities, and their transactions—while preserving complete replayable provenance and each member's local control and rollback.
+- **Proof-gated autonomous self-evolution:** Open models do not merely propose passive suggestions; once independent proof of Truth and Trustworthiness is established (verified evidence, formal invariants, zero fabrication, and independent reproduction), Sifris's models and protective mechanisms self-evolve automatically to protect the sovereignty of individuals, communities, and their transactions—while preserving complete replayable provenance and each member's local control and rollback.
 - Demonstrated evolutions must be strictly separated from unverified hypotheses.
 - Cooperation, communication and resource sharing must remain strictly voluntary.
 - **No fractional lending, no interest over time, and no usury mechanisms:** Every reciprocal advance must be 100% backed by real verified resources or committed capacity, and its cost is established solely by verified truth and actual commitments of time and resources—never compounding or accruing interest over elapsed time.

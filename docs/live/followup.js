@@ -44,7 +44,7 @@ const FollowUp = (() => {
       notified.set(p, key);
       if (p.notify && window.Notification?.permission === "granted") {
         try {
-          new Notification("SIRI · A saved question needs review");
+          new Notification("Sifris · A saved question needs review");
         } catch {
           /* in-app indicator remains */
         }
@@ -179,9 +179,9 @@ const FollowUp = (() => {
             (/^help me improve\b/i.test(log.question) ? "Improve an outcome" : "Investigate a question"),
         ) +
         text("What would you like to accomplish?", "goal", p?.goal || log.question.slice(0, 900)) +
-        when("Review in SIRI on", "next", p?.next || defaultDue) +
+        when("Review in Sifris on", "next", p?.next || defaultDue) +
         msg(
-          "SIRI will flag this question here when you return. A reminder never starts an external search.",
+          "Sifris will flag this question here when you return. A reminder never starts an external search.",
         ) +
         '<details class="planDetails"' +
         (p ? " open" : "") +
@@ -214,7 +214,7 @@ const FollowUp = (() => {
               .join("") +
             "</select></label>"
           : "") +
-        check("Also allow a generic browser notification while SIRI is running", "notify", p?.notify) +
+        check("Also allow a generic browser notification while Sifris is running", "notify", p?.notify) +
         "</div></details>",
       p ? "Save changes" : "Add to My work",
       p ? "home" : "all",
@@ -280,7 +280,7 @@ const FollowUp = (() => {
         line(
           p.state,
           running
-            ? "Next review " + stamp(p.next) + " · in SIRI" + (p.notify ? " and browser" : "")
+            ? "Next review " + stamp(p.next) + " · in Sifris" + (p.notify ? " and browser" : "")
             : p.reason,
         ) +
         (running && !p.success
@@ -436,7 +436,7 @@ const FollowUp = (() => {
           hosted ? "This public service has not enabled external research." : !node
             ? "Web research is available on your local node. You can work with saved sources here."
             : !session || sessionUntil <= now() || !me
-              ? "Unlock your SIRI ID on this node to approve a search."
+              ? "Unlock your Sifris ID on this node to approve a search."
               : "Allow input and research access under Devices & permissions to search.",
         ) +
           row(
@@ -444,7 +444,7 @@ const FollowUp = (() => {
               ? action("add", "Link local evidence", "paperclip", true)
               : go("attach", "Attach a local source", "paperclip")) +
               (node
-                ? btn("owner", "My SIRI ID", "shield-check")
+                ? btn("owner", "My Sifris ID", "shield-check")
                 : btn("workspaceHelp", "Open local workspace", "hard-drive")) +
               (inPlan ? action("home", "Back to plan") : btn("focus", "Ask locally")),
           ),
@@ -502,7 +502,7 @@ const FollowUp = (() => {
       field("Index", "idx", id, "hidden") +
         line("Prediction", o.expected + " " + p.unit + " · " + o.name) +
         msg(
-          "Use a separate test record. SIRI recalculates the column and compares the result to the prediction. A matching trial checks that trial only.",
+          "Use a separate test record. Sifris recalculates the column and compares the result to the prediction. A matching trial checks that trial only.",
         ) +
         files("Separate test record", "file", false) +
         text("Column or quantity to total", "column", p.metric) +
@@ -718,7 +718,7 @@ const FollowUp = (() => {
   }
   function library() {
     panel(
-      "What SIRI learned",
+      "What Sifris learned",
       msg(
         "Review the evidence before reuse. Forget removes the saved lesson and its recall links. Original conversations, sources and any previously generated answers remain in their chats.",
       ) +
@@ -924,7 +924,7 @@ const FollowUp = (() => {
     a.href = URL.createObjectURL(
       new Blob([sections.filter(Boolean).join("\n\n")], { type: "text/markdown" }),
     );
-    a.download = "SIRI-question-" + p.id + ".md";
+    a.download = "Sifris-question-" + p.id + ".md";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }

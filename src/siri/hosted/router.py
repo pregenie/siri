@@ -117,7 +117,7 @@ class Router:
                     "output_tokens",
                 }
             ),
-            "destination": m.origin or "SIRI host",
+            "destination": m.origin or "Sifris host",
         }
 
     def stamp(

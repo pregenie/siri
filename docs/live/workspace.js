@@ -310,13 +310,13 @@ function sidebar() {
           `<div class="thread ${R.id === r.id ? "sel" : ""}">${btn("chat:" + r.id, `<span class="clip">${esc(r.name)}</span>`, pin ? "pin" : "", "", R === r ? 'aria-current="page"' : "")}${ib("opts:" + r.id, "ellipsis", "Options for " + r.name, 16)}</div>`,
       )
       .join("");
-  return `<aside class="left col" aria-label="Chats and tools"><div class="bar between"><div class="row brand">${brand(31)}SIRI</div>${ib("left", "panel-left", "Close sidebar", 19)}</div><div class="scroll"><div class="col">
+  return `<aside class="left col" aria-label="Chats and tools"><div class="bar between"><div class="row brand">${brand(31)}Sifris</div>${ib("left", "panel-left", "Close sidebar", 19)}</div><div class="scroll"><div class="col">
  ${btn("new", "New chat", "square-pen", "nav create")}${nav("search", "search", "Conversations", '<span class="shortcut">⌘ K</span>')}${nav("follow:all","layers",'My work<span class="workDue"></span>')}${nav("files", "folder", "Library")}${hosted ? nav("public-propose", "book-open", "Contribute evidence") : nav("messages", "messages-square", "Messages")}
  <div id="nextWork">${FollowUp.upcoming()}</div>
  ${list(true) ? '<div class="group">Pinned</div>' + list(true) : ""}
  <div class="group">Recent chats</div>${list(false)}
  </div></div>
- <div class="utilities">${hosted ? nav("public-earn","award","Earn with SIRI") : nav("myDevices","network","My devices")}${hosted ? nav("public-panel","settings-2","Account and spending") : nav("admin","settings-2","Settings")}</div>
+ <div class="utilities">${hosted ? nav("public-earn","award","Earn with Sifris") : nav("myDevices","network","My devices")}${hosted ? nav("public-panel","settings-2","Account and spending") : nav("admin","settings-2","Settings")}</div>
  <div class="row account">${btn("owner", `<span class="avatar">${esc(displayName().slice(0, 2).toUpperCase())}</span><span class="col min"><span class="clip sub medium">${esc(displayName())}</span><small>${hosted ? "Public · Account and spending" : session && sessionUntil>now() ? (me ? "Signed in · checked on use" : "Signed in · network locked") : "Local only · network locked"}</small></span>`, "", "who")}${profile ? ib("lock", "lock", "Lock now") : ""}${ib("theme", document.body.classList.contains("light") ? "moon" : "sun", "Switch appearance")}</div></aside>`;
 }
 const tabs = () =>
@@ -348,7 +348,7 @@ const listing = (a, t) =>
     )
     .join("");
 const assistant = (scope = "This browser") =>
-  `<div class="row assist">${brand(25)}<strong>SIRI</strong>${btn("scope", esc(scope), "lock", "muted small")}</div>`;
+  `<div class="row assist">${brand(25)}<strong>Sifris</strong>${btn("scope", esc(scope), "lock", "muted small")}</div>`;
 function message(t) {
   return `<div class="ask">${esc(t)}</div>`;
 }
@@ -388,7 +388,7 @@ function modelLabel() {
     return '<span class="modeFull">Evidence</span><span class="modeShort">Data</span>';
   const selected = computerModel();
   if (selected) {
-    const name = selected.label.replace(/^SIRI · /, "");
+    const name = selected.label.replace(/^(?:Sifris|SIRI) · /, "");
     if (R.mode === "Auto" && enginePlan?.decisions && !enginePlan.pinned)
       return `<span class="modeFull">Auto · ${esc(name)}</span><span class="modeShort">Auto</span>`;
     const short = name.match(/^[a-z]+/i)?.[0] || "Local";
@@ -414,7 +414,7 @@ function setReady(ready) {
 }
 function dock() {
   return `<div class="reading dock"><form id="composer" class="composer"><div class="files">${S() && view !== "monitor" ? btn("view:monitor",S()+" live","activity","chip") + btn("stopall", "Stop all", "square", "chip stopCapture") : ""}${R.pending.map((f, j) => `<span class="chip">${i("file", 16)}<span class="clip">${esc(f.name)}</span>${ib("remove:" + j, "x", "Remove attachment", 15)}</span>`).join("")}</div>
- <textarea rows="1" id="prompt" aria-label="Message SIRI" placeholder="${view === "monitor" ? "Ask about these readings…" : "Ask anything or describe a goal…"}">${esc(R.draft)}</textarea>
+ <textarea rows="1" id="prompt" aria-label="Message Sifris" placeholder="${view === "monitor" ? "Ask about these readings…" : "Ask anything or describe a goal…"}">${esc(R.draft)}</textarea>
  ${workspaceVoice.status("prompt")}
  <div class="row composeBottom">${ib("plus", "plus", "More tools and input options", 21)}${ib("attach","paperclip","Attach files")}${desktop || node ? ib("media:photo","camera","Take a photo") : ""}
  ${btn("sensors", '<span>' + (S() ? S()+" live" : "Sensors") + '</span>', "activity", "selector live",'aria-label="Connect sensors and streams"')}
@@ -769,14 +769,14 @@ const info = (t, x) => line(esc(t), esc(x));
 function identityPanel() {
   if (!profile)
     return show(
-      "My SIRI ID",
+      "My Sifris ID",
       intro(
         "Try the workspace as a guest. Use sensors, files and local AI without signing in. Guest history is unencrypted. Network access requires sign-in and a verified system. Your ID opens a separate encrypted workspace.",
       ) +
         menu(
           vault
             ? item("unlock", "lock", "Unlock this device", "Passphrase required")
-            : item("create", "shield-check", "Create a SIRI ID", "Offline · no email or phone") +
+            : item("create", "shield-check", "Create a Sifris ID", "Offline · no email or phone") +
                 item("restore", "key-round", "Restore from a kit", "Verify the original fingerprint") +
                 item("respond", "smartphone", "Pair with an owner", "Import an invitation") +
                 item("finish", "badge-check", "Finish pairing", "Use approval file"),
@@ -787,7 +787,7 @@ function identityPanel() {
       "shield-check",
     );
   show(
-    "My SIRI ID",
+    "My Sifris ID",
     box(
       "<strong>" +
         esc(profile.label) +
@@ -902,7 +902,7 @@ function identityAction(op, id) {
 
     case "create":
       return show(
-        "Create a SIRI ID",
+        "Create a Sifris ID",
         form(
           "create",
           field("Private device label", "label", "My device", "text", 'required maxlength="80"') +
@@ -1545,7 +1545,7 @@ function systemEditor(sys) {
         : textField("System name", "system")) +
         select("Interpretation", "kind", ["General", "Vehicle"], sys?.kind) +
         field(
-          "What should SIRI look for?",
+          "What should Sifris look for?",
           "goal",
           sys?.goal || "",
           "text",
@@ -2327,7 +2327,7 @@ async function reviewAnalysis(group, prompt = "") {
           (history.length
             ? "<details><summary>Previous turns</summary>" + dump(history) + "</details>"
             : ""),
-        publicReview ? "Review for SIRI Public" : engine ? "Analyze locally" : "Show evidence",
+        publicReview ? "Review for Sifris Public" : engine ? "Analyze locally" : "Show evidence",
       ) +
       "</div>",
     "activity",
@@ -2438,7 +2438,7 @@ function evidenceState(l) {
   const labels = new Set();
   for (const part of l.parts) {
     if (["Calculated", "Recalculated"].includes(part.kind)) labels.add("Calculated");
-    if (["Reported", "Measured", "SIRI guide", "Local status", "Device clock"].includes(part.kind))
+    if (["Reported", "Measured", "Sifris guide", "SIRI guide", "Local status", "Device clock"].includes(part.kind))
       labels.add("Reported");
     if (["Interpretation", "Estimate", "Simulation"].includes(part.kind)) labels.add("Proposed");
     if (["Refuted", "Unresolved", "Disputed"].includes(part.kind)) labels.add(part.kind);
@@ -2591,7 +2591,7 @@ const shortcuts = [
   "/lock",
 ];
 function terminal() {
-  return `<div class="cli"><h2 class="mint">SIRI / ${esc(R.name)}</h2><p class="muted">Local workspace commands · type a question or choose a command</p><div class="row wrap">${shortcuts.map((c) => btn("shortcut:" + c, c, "", "kbd")).join("")}</div><div class="rule"></div>${R.logs.map((l) => '<b class="mint">› ' + esc(l.question) + "</b><pre>" + l.parts.map((x) => esc(x.text)).join("\n") + "</pre>").join("")}</div>`;
+  return `<div class="cli"><h2 class="mint">Sifris / ${esc(R.name)}</h2><p class="muted">Local workspace commands · type a question or choose a command</p><div class="row wrap">${shortcuts.map((c) => btn("shortcut:" + c, c, "", "kbd")).join("")}</div><div class="rule"></div>${R.logs.map((l) => '<b class="mint">› ' + esc(l.question) + "</b><pre>" + l.parts.map((x) => esc(x.text)).join("\n") + "</pre>").join("")}</div>`;
 }
 function hideContext() {
   return (
@@ -2656,7 +2656,7 @@ const privateReply = (l) =>
 function guideSource(topic) {
   return {
     name: topic.title,
-    origin: "SIRI guide",
+    origin: "Sifris guide",
     quote: topic.answer,
     guide: guide.version(),
     source: topic.source,
@@ -2674,7 +2674,7 @@ function sourcePanel(ref) {
     ref.name,
     intro(esc(ref.quote)) +
       kv(info("Guide", ref.guide) + info("Source", ref.source) + info("Section", ref.section)) +
-      btn("guide", "Browse SIRI guide", "book-open"),
+      btn("guide", "Browse Sifris guide", "book-open"),
     "book-open",
   );
 }
@@ -2682,12 +2682,12 @@ async function openGuide() {
   const book = await guide.load();
   if (!book)
     return show(
-      "SIRI guide",
+      "Sifris guide",
       note("The guide could not load. Reopen this workspace to refresh the offline copy."),
     );
   const status = desktop ? await desktopRequest("guide").catch(() => null) : null;
   show(
-    "SIRI guide",
+    "Sifris guide",
     intro(
       esc(`Version ${book.version} · ${book.topics.length} topics · Available on this device`),
     ) +
@@ -2743,7 +2743,7 @@ function corrections() {
       "Saved in this chat only. Exporting creates a readable file for independent review. No automatic sharing or training.",
     ) +
       (items || note("Choose Correct under a response to propose a correction.")) +
-      btn("guide", "Browse SIRI guide", "book-open"),
+      btn("guide", "Browse Sifris guide", "book-open"),
     "book-open",
   );
 }
@@ -2782,7 +2782,7 @@ async function operational(view, question) {
       const ref = computerModel()?.model;
       if (status && ref) {
         return `Guide ${status.version} · ${status.topics} topics. ${status.models.includes(ref)
-          ? "Your selected model has a locally tested SIRI adapter for platform questions."
+          ? "Your selected model has a locally tested Sifris adapter for platform questions."
           : "Your selected model uses the built-in guide without a platform adapter."} ${help}`;
       }
     }
@@ -2801,7 +2801,7 @@ async function operational(view, question) {
       S() +
       ". " +
       (profile ? "Unlocked profile." : "Guest history is unencrypted.") +
-      " This is a description of SIRI’s current settings. I cannot verify all network traffic on this device."
+      " This is a description of Sifris’s current settings. I cannot verify all network traffic on this device."
     );
   }
   if (view === "engine") {
@@ -2831,7 +2831,7 @@ async function operational(view, question) {
         : deviceReady
           ? "The compact browser model is installed. "
           : "No browser model is ready. ") +
-      "Open local SIRI to check the computer’s installed models and capacity."
+      "Open local Sifris to check the computer’s installed models and capacity."
     );
   }
   if (!node || !profile || !session || sessionUntil <= now())
@@ -2881,8 +2881,8 @@ async function answerGuide(prompt, room) {
   if (room !== R || draft !== room.draft || profile !== who || currentTask || modal.open)
     return true;
   const view = guide.intent(prompt);
-  if (!book && /\b(my|mine|me|siri|this (?:platform|device|computer)|i (?:earn|share))\b/i.test(prompt)) {
-    tell("The local guide is unavailable. Reopen SIRI before asking about this platform or your records.");
+  if (!book && /\b(my|mine|me|sifris|siri|this (?:platform|device|computer)|i (?:earn|share))\b/i.test(prompt)) {
+    tell("The local guide is unavailable. Reopen Sifris before asking about this platform or your records.");
     return true;
   }
   const topic = guide.find(prompt);
@@ -2899,7 +2899,7 @@ async function answerGuide(prompt, room) {
       ? personal
         ? "Account check"
         : "This device"
-      : "SIRI guide · " + (book?.version || "Unavailable"),
+      : "Sifris guide · " + (book?.version || "Unavailable"),
     pending: true,
   };
   if (room.name === "New chat") room.name = prompt.slice(0, 44);
@@ -2916,15 +2916,15 @@ async function answerGuide(prompt, room) {
             kind: "Private status",
             text: "Check again to refresh private status. The values were not saved in this chat.",
           });
-        } else l.parts.push({ kind: guide.help(view) ? "SIRI guide" : "Local status", text });
+        } else l.parts.push({ kind: guide.help(view) ? "Sifris guide" : "Local status", text });
       }
     } else if (!topic) {
       l.parts.push({
         kind: "Unverified",
-        text: "I cannot verify that from this version of the SIRI guide. Check the relevant local records or flag this question for review.",
+        text: "I cannot verify that from this version of the Sifris guide. Check the relevant local records or flag this question for review.",
       });
     } else {
-      let kind = "SIRI guide";
+      let kind = "Sifris guide";
       const computer = computerModel();
       if (computer) {
         try {
@@ -3151,7 +3151,7 @@ async function attach(files) {
     const binary = f.name.match(ChatMedia.formats);
     if (binary) {
       assert(binary[1].toLowerCase()!=="pdf" || new TextDecoder().decode(bytes.slice(0,1024)).includes("%PDF-"), f.name+" · Invalid PDF header.");
-      tell(hosted ? "Review upload to SIRI Public" : "Processing " + f.name + " locally…");
+      tell(hosted ? "Review upload to Sifris Public" : "Processing " + f.name + " locally…");
       const result = await ChatMedia.decode(bytes, binary[1].toLowerCase());
       assert(room === R, "Chat changed");
       added.push({name:f.name, ...result, digest, at:Date.now()});
@@ -3300,7 +3300,7 @@ async function transferChat(f) {
     };
     const sealed=await signer.seal(work,await signer.derive(secret),"siri-transfer");
     assert(JSON.stringify(sealed).length<32000000,"This chat is too large for transfer.");
-    download("SIRI-conversation.json",sealed);
+    download("Sifris-conversation.json",sealed);
     dismiss();
     return;
   }
@@ -3496,7 +3496,7 @@ async function act(action) {
     case "workspaceHelp":
       return show("Use the local workspace",
         intro("This browser can read text, Markdown, CSV, TSV, JSON and logs. For documents, photos, video or audio, run siri workspace on your computer.") +
-        intro("For approved research or private devices, run siri start and open your local node. Unlock your SIRI ID and choose permissions there. Files and drafts stay here.") +
+        intro("For approved research or private devices, run siri start and open your local node. Unlock your Sifris ID and choose permissions there. Files and drafts stay here.") +
         '<a class="action primary" href="http://127.0.0.1:8421/" target="_blank" rel="noopener noreferrer">Open local workspace</a>' +
         '<a class="action" href="http://127.0.0.1:8420/" target="_blank" rel="noopener noreferrer">Open local node</a>' +
         btn("attach","Choose a supported file","paperclip"), "hard-drive");
@@ -3907,7 +3907,7 @@ async function act(action) {
               info("Checkout", "Disabled") +
               info("Node", node ? ledger : "Standalone"),
           ) +
-          btn("memory","Chat memory","message-square")+btn("guide","Browse SIRI guide","book-open") +
+          btn("memory","Chat memory","message-square")+btn("guide","Browse Sifris guide","book-open") +
           dump(shortcuts.join(" ")) +
           liveLink() +
           '<a href="./classic.html">Classic tools</a>',
@@ -3928,12 +3928,12 @@ async function act(action) {
     case "starter":
       return startLocalAI();
     case "quitDesktop":
-      assert(bundled && !currentTask && !S(), "Stop active work before quitting SIRI.");
-      if (!confirm("Save your work and close SIRI Local for all tabs on this computer?")) return;
+      assert(bundled && !currentTask && !S(), "Stop active work before quitting Sifris.");
+      if (!confirm("Save your work and close Sifris Local for all tabs on this computer?")) return;
       await save();
       await desktopRequest("quit", {});
       dismiss();
-      $("app").innerHTML = '<main class="empty stack"><h1>SIRI Local has closed</h1><p>You can close this tab. Open SIRI from your applications to return.</p></main>';
+      $("app").innerHTML = '<main class="empty stack"><h1>Sifris Local has closed</h1><p>You can close this tab. Open Sifris from your applications to return.</p></main>';
       return;
     case "installed":
       if (starterAvailable && !localEngine() && !browserLimit) return startLocalAI();
@@ -4094,7 +4094,7 @@ async function act(action) {
           info("Saved lessons", R.memory === false ? "Recall off" : "Only lessons you approved for reuse") + info("Automatic model training", "Off")) +
           menu(item("memory","message-square","Chat memory","Control recent context") +
           item("follow:library","layers","Review saved lessons","Check, revise or forget a finding")) +
-          menu(item("guide","book-open","SIRI guide","Search local platform documentation")+
+          menu(item("guide","book-open","Sifris guide","Search local platform documentation")+
             item("reviews","message-square","My corrections","Review or export proposals from this chat"))+
           (baseline
             ? kv(
@@ -4111,17 +4111,17 @@ async function act(action) {
       return show(
         "Settings",
         menu(
-          item("guide","book-open","SIRI guide") +
+          item("guide","book-open","Sifris guide") +
           item("improve","brain-circuit","Memory and learning") +
           item("view:cli","terminal","Command line") +
           item("pump","activity","Try the pump example","Open a new example chat") +
           item("credits","wallet","My credits") +
           item("market","boxes","Marketplace") +
-          item("owner", "shield-check", "My SIRI ID") +
+          item("owner", "shield-check", "My Sifris ID") +
             item("devices", "network", "Devices & compute") +
             item("theme", "sun", "Switch appearance") +
             item("about", "info", "Storage, privacy & keyboard shortcuts") +
-            (bundled ? item("quitDesktop","square","Quit SIRI Local") : ""),
+            (bundled ? item("quitDesktop","square","Quit Sifris Local") : ""),
         ),
         "settings-2",
       );
@@ -4539,7 +4539,7 @@ const lockedAccount = () =>
       ? "Create or unlock your ID to see private records."
       : "A separately verified membership on this ledger is required. Prove control of an existing member key to link it.",
   ) +
-  btn("owner", "My SIRI ID", "shield-check") +
+  btn("owner", "My Sifris ID", "shield-check") +
   (profile?.root && session && !me?.linked
     ? btn("linkMember", "Link existing membership", "key-round")
     : "");
@@ -4600,7 +4600,7 @@ async function trade(op, id) {
       return show(
         "My credits",
         box(
-          "<small>SIRI credits available · " +
+          "<small>Sifris credits available · " +
             esc(x.member) +
             "</small><h1>" +
             esc(x.available) +
@@ -4709,7 +4709,7 @@ async function trade(op, id) {
         }
       return show(
         "Marketplace",
-        intro(esc(status) + " · No currency conversion. Real checkout is disabled.") + (!session?btn("owner","Sign in with SIRI ID","shield-check"):"")+
+        intro(esc(status) + " · No currency conversion. Real checkout is disabled.") + (!session?btn("owner","Sign in with Sifris ID","shield-check"):"")+
           actions(
             (own() ? btn("syncFeed", "Import signed listings", "upload") : "") +
               btn("orders", "Orders", "history") +
@@ -4971,7 +4971,7 @@ async function trade(op, id) {
               pw() +
               "<strong>" +
               esc(t.total) +
-              " SIRI credits to " +
+              " Sifris credits to " +
               esc(t.listing.seller) +
               "</strong>",
             "Sign fixture debit",
@@ -5266,7 +5266,7 @@ async function syncInput(s) {
 
 // The public site never probes the computer. Only a local workspace serves these APIs.
 async function desktopRequest(path, payload, signal) {
-  assert(desktop, "Open SIRI on this computer");
+  assert(desktop, "Open Sifris on this computer");
   const r = await fetch("/api/desktop/" + path, {
     method: payload ? "POST" : "GET",
     body: payload && JSON.stringify(payload),
@@ -5328,7 +5328,7 @@ async function checkEngines() {
 let comparing = null;
 const comparisonNames = {
   general: "General chat",
-  platform: "SIRI guide",
+  platform: "Sifris guide",
   reasoning: "Reasoning",
   research: "Research",
   distributed: "Community work",
@@ -5408,7 +5408,7 @@ function comparisonPanel(task = enginePlan.task) {
     })
     .join("");
   show(
-    "How SIRI chooses",
+    "How Sifris chooses",
     intro(
       "Auto uses the task, available memory and local comparisons. Manual choices and launch limits take priority. Research and community jobs use these recommendations only when started in Auto.",
     ) +
@@ -5542,9 +5542,9 @@ function computerChoices() {
     return box(
       "<strong>Use AI already on this computer</strong>" +
         intro(
-          "The local workspace checks installed MLX and Ollama models, memory and disk space. Start it with <code>siri workspace</code> or <code>scripts/Open_SIRI.command</code> from the SIRI project. This tab keeps your drafts.",
+          "The local workspace checks installed MLX and Ollama models, memory and disk space. Start it with <code>siri workspace</code> or <code>scripts/Open_SIRI.command</code> from the Sifris project. This tab keeps your drafts.",
         ) +
-        '<a class="action primary" href="http://127.0.0.1:8421/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open local SIRI ↗</a>',
+        '<a class="action primary" href="http://127.0.0.1:8421/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open local Sifris ↗</a>',
     );
   }
   if (!enginePlan)
@@ -5599,7 +5599,7 @@ function computerChoices() {
               "mint",
               tick(R.mode === "Auto"),
             ) + choices) +
-            actions(btn("comparison", "How SIRI chooses", "book-open") +
+            actions(btn("comparison", "How Sifris chooses", "book-open") +
               btn("compare", "Compare models", "activity")) +
             intro("Compares 40 fixed prompts per model locally. Uses processing time and battery.")
           : menu(choices))
@@ -5684,7 +5684,7 @@ async function setupAI(message = "") {
           tick(R.mode === "Node"),
         )
       : intro(
-          "A node model is available. To use it, unlock your SIRI ID and approve sending inputs.",
+          "A node model is available. To use it, unlock your Sifris ID and approve sending inputs.",
         )
     : "";
   const builtIn = nativeReady
@@ -5721,14 +5721,14 @@ async function setupAI(message = "") {
             ) +
             (node && session && me ? btn("pack", "Import local files", "file-text", "sub action quiet"):"")
           : note(
-              "This browser cannot run local AI here. Open SIRI over HTTPS in a browser with offline storage enabled.",
+              "This browser cannot run local AI here. Open Sifris over HTTPS in a browser with offline storage enabled.",
             );
   return show(
     hasEngine ? "Choose how to answer" : "Choose an AI engine",
     (message ? '<div role="alert" class="infoStrip">' + esc(message) + "</div>" : "") +
       (pending
-        ? intro("Your question is saved. For a general answer, choose a local AI engine. You can already check files, live readings or the SIRI guide.") +
-          actions(btn("attach","Attach a file","paperclip")+btn("sensors","Connect sensor","activity")+btn("guide","SIRI guide","book-open"))
+        ? intro("Your question is saved. For a general answer, choose a local AI engine. You can already check files, live readings or the Sifris guide.") +
+          actions(btn("attach","Attach a file","paperclip")+btn("sensors","Connect sensor","activity")+btn("guide","Sifris guide","book-open"))
         : "") +
       (starterAvailable && !hasEngine ? setup : "") +
       computerChoices() +
@@ -5771,7 +5771,7 @@ async function startLocalAI() {
       if (browserLimit) throw Error(browserLimit);
       await Promise.race([navigator.serviceWorker.ready, new Promise((_, reject) =>
         setTimeout(() => reject(Error("Offline storage is unavailable. Check your browser settings.")),12000))]);
-      if (!navigator.serviceWorker.controller) throw Error("Reload SIRI once to finish enabling offline storage.");
+      if (!navigator.serviceWorker.controller) throw Error("Reload Sifris once to finish enabling offline storage.");
       let downloaded = 0;
       await SiriCapabilities.importFiles("language", [], {
         signal: controller.signal,

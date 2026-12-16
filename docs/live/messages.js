@@ -57,7 +57,7 @@ const privateMessages = (() => {
     if (!node)
       return page(
         "Messages",
-        note("Private messaging runs on your SIRI node. Local AI chat is available here.") +
+        note("Private messaging runs on your Sifris node. Local AI chat is available here.") +
           intro(
             "Start your verified node on this device. No message or identity is sent from this page.",
           ) +
@@ -67,8 +67,8 @@ const privateMessages = (() => {
       return page(
         "Messages",
         note(
-          "Sign in with your SIRI ID on an independently verified device to exchange private messages.",
-        ) + go("owner", profile ? "Check my SIRI ID" : "Open My SIRI ID", "shield-check"),
+          "Sign in with your Sifris ID on an independently verified device to exchange private messages.",
+        ) + go("owner", profile ? "Check my Sifris ID" : "Open My Sifris ID", "shield-check"),
       );
     if (!allowed(scope))
       return page(

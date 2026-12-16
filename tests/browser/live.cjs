@@ -78,7 +78,7 @@ async function run(engine) {
     assert.match(await page.title(), /^AI We Own/);
     assert.equal(await page.locator("header .brand").innerText(), "AI We Own");
     assert.equal(await page.locator("footer .brand").innerText(), "AI We Own");
-    assert.match(await page.locator(".hero").innerText(), /Powered by SIRI/i);
+    assert.match(await page.locator(".hero").innerText(), /Powered by Sifris/i);
     // Fetch decodes gzip before exposing the body, but retains the wire length.
     // Correctly sized synthetic bytes must reach the digest check and fail there.
     const checks = await page.evaluate(async () => {
@@ -117,7 +117,7 @@ async function run(engine) {
     await page.waitForURL(/#earn$/);
     assert.equal(await page.locator(".actions a[href='./public.html']").count(), 1);
     await page.locator(".actions a[href='#install']").click();
-    await page.getByRole("dialog", { name: "Install SIRI" }).waitFor();
+    await page.getByRole("dialog", { name: "Install Sifris" }).waitFor();
     assert.equal(await page.locator("dialog code").count(),0);
     for (const [os, expected] of Object.entries({ios:"Home Screen",mac:"Dock",windows:"Chrome",android:"home screen",linux:"Chrome",chromeos:"Chrome"})) {
       await page.selectOption("#device",os);

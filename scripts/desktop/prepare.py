@@ -20,7 +20,7 @@ def prepare(output: Path, cache: Path, fetch: bool) -> None:
     cache.mkdir(parents=True, exist_ok=True)
     total = 0
     notices = [
-        "SIRI Local starter model. Unmodified distribution files.",
+        "Sifris Local starter model. Unmodified distribution files.",
         "SmolLM2 135M Instruct by Hugging Face and ONNX Community. Apache-2.0.",
         "Transformers.js by Hugging Face. Apache-2.0. ONNX Runtime by Microsoft. MIT.",
     ]

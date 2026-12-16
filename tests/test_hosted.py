@@ -115,8 +115,8 @@ def test_hosted_access_archive_and_approval(tmp_path: Path) -> None:
     app = create_app(cfg)
     with TestClient(app, base_url=ORIGIN) as c:
         homepage = c.get("/").text
-        assert "AI We Own" in homepage and "SIRI Local" in homepage
-        assert c.get("/manifest.json").json()["name"] == "SIRI Local"
+        assert "AI We Own" in homepage and "Sifris Local" in homepage
+        assert c.get("/manifest.json").json()["name"] == "Sifris Local"
         assert "data-hosted" in c.get("/public.html").text
         assert "data-hosted" not in c.get("/app.html").text
         assert c.post("/api/public/quote", headers=HEAD, json={}).status_code == 401

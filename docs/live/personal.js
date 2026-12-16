@@ -359,12 +359,12 @@ const Personal = (() => {
         (!ready
           ? note(
               !profile
-                ? "Unlock a SIRI ID to use your other devices."
+                ? "Unlock a Sifris ID to use your other devices."
                 : !session || !me || now() >= sessionUntil
                   ? "Verify the device session or refresh the signed list."
                   : "Enable private tasks for this device in Devices & permissions.",
             ) +
-            btn("owner", "My SIRI ID") +
+            btn("owner", "My Sifris ID") +
             (profile?.root ? btn("permissions", "Device permissions") : "")
           : "") +
         (ready
@@ -454,8 +454,8 @@ const Personal = (() => {
             )
           : vault
             ? intro(
-                "Create the invitation from the device with your owner key. This browser already has a SIRI ID.",
-              ) + btn("owner", "My SIRI ID")
+                "Create the invitation from the device with your owner key. This browser already has a Sifris ID.",
+              ) + btn("owner", "My Sifris ID")
             : menu(
                 item(
                   "respond",

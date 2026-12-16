@@ -1,22 +1,22 @@
-# SIRI platform intent and implementation plan
+# Sifris platform intent and implementation plan
 
-*Sovereign Intelligence Research Initiative · 16 December 2026*
+*Sovereign Intelligence for Real-World Inquiry and Solutions · 16 December 2026*
 
 We are building a community where people can ask a question, create something useful, put it to work and learn from what happens. Each person chooses what to share and keeps control of their work.
 
-SIRI’s purpose is to make open artificial intelligence useful on equipment people already own. Members should be able to operate it independently and pool resources voluntarily when a question, design or experiment exceeds what one person can do alone.
+Sifris’s purpose is to make open artificial intelligence useful on equipment people already own. Members should be able to operate it independently and pool resources voluntarily when a question, design or experiment exceeds what one person can do alone.
 
 ## What a member should be able to do
 
 A member can work privately on a phone or computer, bring in records and observations, or invite others to help. The result might be a letter ready for review, an explanation of a scientific finding, an editable design or a better way to run a workshop.
 
-The member’s objective determines when the work is done. A documented calculation can settle a question about a file. If a workshop wants to reduce late orders, SIRI must help compare options, produce the materials to try one and return to measure whether orders arrived on time.
+The member’s objective determines when the work is done. A documented calculation can settle a question about a file. If a workshop wants to reduce late orders, Sifris must help compare options, produce the materials to try one and return to measure whether orders arrived on time.
 
 ## What makes the system capable of learning
 
-**Members learn from outcomes.** SIRI should connect each recommendation to the evidence and assumptions behind it. When an observation disproves a claim, the correction stays linked to the work it affects. Other members can benefit from a verified finding when its owner permits reuse.
+**Members learn from outcomes.** Sifris should connect each recommendation to the evidence and assumptions behind it. When an observation disproves a claim, the correction stays linked to the work it affects. Other members can benefit from a verified finding when its owner permits reuse.
 
-**SIRI learns from its own performance.** Its open models should find weaknesses, propose competing repairs and run experiments. Independent evaluators must show that a change improves results on unfamiliar tasks without weakening anyone’s protections. An accepted model then helps develop its successor.
+**Sifris learns from its own performance.** Its open models should find weaknesses, propose competing repairs and run experiments. Independent evaluators must show that a change improves results on unfamiliar tasks without weakening anyone’s protections. An accepted model then helps develop its successor.
 
 ## The first proof we should seek
 
@@ -26,11 +26,11 @@ Follow one community project from the first question to a usable output and a sc
 
 - [What membership should mean](#what-membership-should-mean)
 - [The life of a question](#the-life-of-a-question)
-- [How SIRI should establish a claim](#how-siri-should-establish-a-claim)
+- [How Sifris should establish a claim](#how-sifris-should-establish-a-claim)
 - [What members should be able to create](#what-members-should-be-able-to-create)
 - [A community project from start to review](#a-community-project-from-start-to-review)
-- [How SIRI should learn](#how-siri-should-learn)
-- [How SIRI should choose and schedule work](#how-siri-should-choose-and-schedule-work)
+- [How Sifris should learn](#how-sifris-should-learn)
+- [How Sifris should choose and schedule work](#how-sifris-should-choose-and-schedule-work)
 - [Where the platform stands today](#where-the-platform-stands-today)
 - [What we need to complete](#what-we-need-to-complete)
 - [How the community can judge progress](#how-the-community-can-judge-progress)
@@ -69,7 +69,7 @@ Members can combine demand, skills, tools and computing capacity for projects be
 
 Keep one record of the original question, what the member wants to accomplish and what happened next. It should survive a closed session, a change of device under the member’s control or a wait for evidence.
 
-| Step | What SIRI should record or return |
+| Step | What Sifris should record or return |
 | --- | --- |
 | **1 Question** | Keep the member’s words, attachments and intended audience. |
 | **2 Objective** | Ask only questions that could change the work. Agree on the deliverable, starting point, success measure, constraints and date. |
@@ -89,13 +89,13 @@ Keep one record of the original question, what the member wants to accomplish an
 
 An unanswered check-in leaves the outcome unknown. A member can inspect the history, change the review schedule or end follow-up at any time.
 
-## How SIRI should establish a claim
+## How Sifris should establish a claim
 
 *Evidence and research*
 
-A member should be able to open the evidence behind a conclusion and see what SIRI observed, what it calculated, what it inferred and what remains uncertain.
+A member should be able to open the evidence behind a conclusion and see what Sifris observed, what it calculated, what it inferred and what remains uncertain.
 
-| Permitted input | What SIRI needs to extract and preserve |
+| Permitted input | What Sifris needs to extract and preserve |
 | --- | --- |
 | **Conversations and records** | Questions, corrections and goals. Keep the original lines in text, Markdown, CSV, TSV, JSON and log files behind each calculation. |
 | **Documents** | Read PDF, Word (DOC and DOCX), Excel (XLS and XLSX), PowerPoint (PPTX) and HTML directly. Cite pages, sections, cells or slides. |
@@ -112,7 +112,7 @@ Check each factual claim against a reproducible calculation, independent observa
 
 **Supported.** Two protein entries of 6 g and 9 g total 15 g. Show both rows and the sum. The file supplies one source, even though the interface can display three supporting entries.
 
-**Refuted.** A claim that these two entries total 20 g fails the arithmetic check. Keep the failed claim linked to the original rows so SIRI can explain the correction when the claim reappears.
+**Refuted.** A claim that these two entries total 20 g fails the arithmetic check. Keep the failed claim linked to the original rows so Sifris can explain the correction when the claim reappears.
 
 **Unresolved.** The person’s full daily intake is unknown until the record covers the day. Ask about missing entries before drawing a broader conclusion.
 
@@ -150,13 +150,13 @@ A member can accept a creative choice by preference. Any factual assertions in t
 
 Three workshops volunteer order records. In the last 20 orders, 14 were ready on time. The group agrees to count every order due in the next 20, including late and incomplete work. They will compare staff hours over each group of 20 and review results when the twentieth order falls due.
 
-One workshop reports that a machine is always busy. Two summaries repeat that report. SIRI traces both to the same booking sheet. Booking a machine tells us when it was reserved. Actual use remains unknown until members provide start and finish times.
+One workshop reports that a machine is always busy. Two summaries repeat that report. Sifris traces both to the same booking sheet. Booking a machine tells us when it was reserved. Actual use remains unknown until members provide start and finish times.
 
 ### Give the members something they can try
 
-SIRI compares an extra machine, a shared booking calendar and a revised handoff between shops. Members choose a calendar trial because it is reversible and uses existing equipment. They also agree to log actual use so they can revisit the purchase decision.
+Sifris compares an extra machine, a shared booking calendar and a revised handoff between shops. Members choose a calendar trial because it is reversible and uses existing equipment. They also agree to log actual use so they can revisit the purchase decision.
 
-SIRI prepares an editable schedule, a handoff checklist, a draft letter to each workshop and a report showing the comparison. Each shop approves what it will share. A coordinator agrees to check the figures at the review.
+Sifris prepares an editable schedule, a handoff checklist, a draft letter to each workshop and a report showing the comparison. Each shop approves what it will share. A coordinator agrees to check the figures at the review.
 
 ### Return with results and a decision
 
@@ -167,13 +167,13 @@ SIRI prepares an editable schedule, a handoff checklist, a draft letter to each 
 
 **The question stays active.** On-time readiness rose from 70% to 85%. The group still missed its 90% target by one order. Staff hours held steady. The order mix changed, so the comparison alone cannot establish that the calendar caused the improvement.
 
-The coordinator confirms two idle periods during booked hours. That refutes the claim of continuous use during the trial. Members ask SIRI to compare handoff delays next. SIRI updates the report, preserves the original prediction and schedules another review after 20 orders. A second group can test the method using its own records.
+The coordinator confirms two idle periods during booked hours. That refutes the claim of continuous use during the trial. Members ask Sifris to compare handoff delays next. Sifris updates the report, preserves the original prediction and schedules another review after 20 orders. A second group can test the method using its own records.
 
-## How SIRI should learn
+## How Sifris should learn
 
 *Knowledge and model improvement*
 
-A conversation can reveal a preference, a testable claim or a failure in SIRI itself. Each calls for a different decision about what to retain and how far it can be applied.
+A conversation can reveal a preference, a testable claim or a failure in Sifris itself. Each calls for a different decision about what to retain and how far it can be applied.
 
 ### What can carry forward
 
@@ -189,7 +189,7 @@ A conversation can reveal a preference, a testable claim or a failure in SIRI it
 
 **Test competing corrections.** Separate changes to retrieval, software and instructions from changes to model weights. Freeze the baseline, success rule, resource budget and protected outcomes. Keep related records together and reserve fresh cases for independent evaluation.
 
-**Adopt only a verified gain.** Separate the proposer, evaluator and independent reproducer. Under the existing policy, SIRI should automatically introduce a verified improvement in stages and reverse it if performance deteriorates. Keep the accepted version when evidence is inconclusive. Reject a change that harms a protected group or weakens truth, trust or member control.
+**Adopt only a verified gain.** Separate the proposer, evaluator and independent reproducer. Under the existing policy, Sifris should automatically introduce a verified improvement in stages and reverse it if performance deteriorates. Keep the accepted version when evidence is inconclusive. Reject a change that harms a protected group or weakens truth, trust or member control.
 
 **Test the evaluator too.** Check whether it catches known errors. Judge a proposed change in scoring under the previous rules. A model cannot award itself a better score by changing the test.
 
@@ -197,11 +197,11 @@ A conversation can reveal a preference, a testable claim or a failure in SIRI it
 
 Give the original and successor AI researchers separate copies of the same starting model and equal access to evidence, tools, time and computing capacity. Each directs a new experiment. Independent reviewers compare what they produce on unseen work. Score the quality of each researcher’s successor separately from its own answers. Repeat the comparison before claiming sustained progress.
 
-## How SIRI should choose and schedule work
+## How Sifris should choose and schedule work
 
 *Operations and priorities*
 
-A member waiting for an answer and a team testing a new model may need the same computer. SIRI must decide how to use it within the owner’s limits.
+A member waiting for an answer and a team testing a new model may need the same computer. Sifris must decide how to use it within the owner’s limits.
 
 ### Three schedules serve different purposes
 
@@ -269,7 +269,7 @@ Build one complete member experience first. Expand the range of inputs and outpu
 
 ### 3 Expand evidence and creation tools
 
-**Media, research and design teams.** Complete the [inputs and research](#how-siri-should-establish-a-claim) and the [creation and export tools](#what-members-should-be-able-to-create). Test each format with real files, unreadable inputs and conflicting records. Members must reopen and edit the result in an appropriate independent tool.
+**Media, research and design teams.** Complete the [inputs and research](#how-sifris-should-establish-a-claim) and the [creation and export tools](#what-members-should-be-able-to-create). Test each format with real files, unreadable inputs and conflicting records. Members must reopen and edit the result in an appropriate independent tool.
 
 ### 4 Prove cooperation across independent owners
 
@@ -281,7 +281,7 @@ Build one complete member experience first. Expand the range of inputs and outpu
 
 ### 6 Demonstrate independent improvement
 
-**Model researchers and independent evaluators.** Reproduce a candidate on separately controlled equipment. Show a rejected change, a qualifying gain, a staged release and a rollback. Then run the [matched successor experiment](#how-siri-should-learn). Check predictions against physical measurements in the planned irrigation pump trial.
+**Model researchers and independent evaluators.** Reproduce a candidate on separately controlled equipment. Show a rejected change, a qualifying gain, a staged release and a rollback. Then run the [matched successor experiment](#how-sifris-should-learn). Check predictions against physical measurements in the planned irrigation pump trial.
 
 ## How the community can judge progress
 
@@ -293,7 +293,7 @@ Our test is whether members can solve more of their own problems, create work ot
 | --- | --- |
 | **Did members succeed?** | Count objectives met, partial gains, suspended work, retirements and missing outcomes. Show time to result and how often reviews occurred when due. |
 | **Was the work usable?** | Report files opened, edited and accepted, independent reproductions, failed builds and the cost of revisions. Separate a proposal from a working result. |
-| **Was SIRI truthful?** | Track unsupported claims accepted, valid claims lost, unresolved claims handled correctly and time taken to correct affected outputs. |
+| **Was Sifris truthful?** | Track unsupported claims accepted, valid claims lost, unresolved claims handled correctly and time taken to correct affected outputs. |
 | **Did members retain control?** | Test refusal of unauthorized actions, cancellation, export, recovery and withdrawal. Report failures by device and activity. |
 | **Did cooperation help?** | Compare time, cost, energy, quality and member control with the best available alternative. Include waits, rejected work and donated resources. |
 | **Did learning transfer?** | Compare accepted and candidate versions on fresh tasks. Report regressions and missing groups. Separately measure which researcher produced the better successor at equal cost. |
@@ -306,8 +306,8 @@ For exchanges, verify what each person offered, reserved and delivered. The char
 
 ### Project records behind this plan
 
-**Purpose and scope** [SIRI Charter](CHARTER.md), [Implementation Backlog](BACKLOG.md), [Sovereign Intelligence Research Initiative](docs/specs/SOVEREIGN_INTELLIGENCE_RESEARCH_INITIATIVE.md) and [Community Invention Program](docs/specs/SIRI_COMMUNITY_INVENTION_PROGRAM.md).
+**Purpose and scope** [Sifris Charter](CHARTER.md), [Implementation Backlog](BACKLOG.md), [Sovereign Intelligence for Real-World Inquiry and Solutions](docs/specs/SOVEREIGN_INTELLIGENCE_RESEARCH_INITIATIVE.md) and [Community Invention Program](docs/specs/SIRI_COMMUNITY_INVENTION_PROGRAM.md).
 
 **Learning and evidence** [Self-Improvement Protocol 001 v0.5](docs/specs/SIRI_SELF_IMPROVEMENT_PROTOCOL_001.md), [Research Decision Policy](docs/specs/SIRI_RESEARCH_DECISION_POLICY.md), [Learning from Outcomes v1.1](docs/specs/SIRI_LEARNING_FROM_OUTCOMES_V1_1.md), [Automatic Evidence Trials](docs/specs/SIRI_AUTOMATIC_EVIDENCE_TRIALS.md) and the 14 December 2026 trial record.
 
-**Implementation snapshot** SIRI revision b750065 with local workspace changes, [Local Workspace and Network](docs/workspace/LOCAL_WORKSPACE_AND_NETWORK.md), [Private Messages](docs/workspace/MESSAGES.md) and the [Alpha 1 field milestones](README.md).
+**Implementation snapshot** Sifris revision b750065 with local workspace changes, [Local Workspace and Network](docs/workspace/LOCAL_WORKSPACE_AND_NETWORK.md), [Private Messages](docs/workspace/MESSAGES.md) and the [Alpha 1 field milestones](README.md).

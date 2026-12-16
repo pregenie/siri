@@ -1,4 +1,4 @@
-// Run with Playwright and a SIRI Python environment. Only loopback test data and trial units.
+// Run with Playwright and a Sifris Python environment. Only loopback test data and trial units.
 const assert = require("node:assert/strict");
 const { chromium, firefox, webkit } = require("playwright");
 const { spawn } = require("node:child_process");
@@ -37,8 +37,8 @@ async function test(engine, origin) {
     await click(page, '.actions a[href="./public.html"]');
     await page.locator(".publicBrand").waitFor();
     assert.equal(await page.locator(".publicBrand").innerText(), "AI We Own");
-    assert.equal(await page.title(), "SIRI Public · AI We Own");
-    assert.match(await page.locator(".publicLogin h1").innerText(), /SIRI Public/);
+    assert.equal(await page.title(), "Sifris Public · AI We Own");
+    assert.match(await page.locator(".publicLogin h1").innerText(), /Sifris Public/);
     if (join) await click(page, "#changeLogin");
     await page.fill("#public-login input[name=name]", user);
     await page.fill("#public-login input[name=secret]", "never send this passphrase");

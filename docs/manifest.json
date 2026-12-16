@@ -1,6 +1,6 @@
 {
-  "name": "SIRI Local",
-  "short_name": "SIRI",
+  "name": "Sifris Local",
+  "short_name": "Sifris",
   "start_url": "./app.html",
   "display": "standalone",
   "background_color": "#ffffff",
