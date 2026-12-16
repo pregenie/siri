@@ -170,9 +170,10 @@ def test_https_origin_limits(tmp_path: Path) -> None:
         sid = client.post(path, headers=headers, json=packet).json()["session"]
 
         def query(op: str) -> int:
-            return client.post(
+            response = client.post(
                 path, headers=headers, json=signed_request(a, c.ledger, op, {}, sid=sid)
-            ).status_code
+            )
+            return int(response.status_code)
 
         assert query("personal-list") == 200
         assert query("investigate") == 403
