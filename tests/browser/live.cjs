@@ -79,6 +79,34 @@ async function run(engine) {
     assert.equal(await page.locator("header .brand").innerText(), "AI We Own");
     assert.equal(await page.locator("footer .brand").innerText(), "AI We Own");
     assert.match(await page.locator(".hero").innerText(), /Powered by SIRI/i);
+    // Fetch decodes gzip before exposing the body, but retains the wire length.
+    // Correctly sized synthetic bytes must reach the digest check and fail there.
+    const checks = await page.evaluate(async () => {
+      const realFetch = window.fetch;
+      const assets = await (await realFetch("./live/assets.json")).json();
+      const first = Object.values(assets).find(f => ["language", "runtime"].includes(f.group));
+      const messages = [];
+      try {
+        for (const delta of [-1, 1, 0]) {
+          window.fetch = (url, options) => String(url).endsWith(".bin")
+            ? Promise.resolve(new Response(new Uint8Array(first.size + delta), {
+                headers: {"Content-Encoding": "gzip", "Content-Length": "39"},
+              }))
+            : realFetch(url, options);
+          try {
+            await SiriCapabilities.importFiles("language", [], {progress() {}});
+          } catch (error) {
+            messages.push(error.message);
+          }
+        }
+      } finally {
+        window.fetch = realFetch;
+      }
+      return messages;
+    });
+    assert.match(checks[0], /incomplete/);
+    assert.match(checks[1], /exceeds/);
+    assert.match(checks[2], /Incorrect file digest/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.locator("#menu").click();
     await page.locator("nav a[href='#learn']").click();

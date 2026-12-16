@@ -150,11 +150,27 @@ const SiriCapabilities = (() => {
         mode:"same-origin", credentials:"omit", redirect:"error", cache:"no-store", signal
       });
       const size = Math.min(chunk, data.length - offset);
-      require(response.ok && Number(response.headers.get("Content-Length")) === size,
-        "The starter download is unavailable or incomplete. Try again or use the guide.");
-      const part = new Uint8Array(await response.arrayBuffer());
-      require(part.length === size, "The starter file is incomplete.");
-      data.set(part, offset);
+      require(response.status === 200 && response.body,
+        "The starter download is unavailable. Try again or use the guide.");
+      // Pages may gzip a chunk. Content-Length then counts compressed bytes.
+      // Bound the decoded stream before checking the whole file's SHA-256.
+      const reader = response.body.getReader();
+      let received = 0;
+      try {
+        while (true) {
+          const {done, value} = await reader.read();
+          if (done) break;
+          if (received + value.length > size) {
+            await reader.cancel();
+            throw Error("The starter file exceeds the expected size.");
+          }
+          data.set(value, offset + received);
+          received += value.length;
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      require(received === size, "The starter file is incomplete.");
       progress(size);
     }
     return data.buffer;
