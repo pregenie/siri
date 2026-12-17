@@ -1,5 +1,7 @@
 # Sifris — Sovereign Intelligence for Real-World Inquiry and Solutions
 
+Created by [Philip Regenie](https://crossformdev.com/about.html#philip-regenie), founder of [Crossform Systems](https://crossformdev.com/work.html).
+
 **Continuously self-improving, open (Apache-2.0), and independently operable AI built for ordinary consumer hardware — securing sovereign transactions, communication, cooperation, information, and shared resources without centralized or globalist control.**
 
 - **Public GitHub Release:** [`v0.1.0-alpha1-replay`](https://github.com/pregenie/siri/releases/tag/v0.1.0-alpha1-replay) (5 SHA-256-verified downloadable artifacts)

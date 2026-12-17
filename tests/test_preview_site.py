@@ -44,3 +44,8 @@ def test_preview_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert 'href="./public.html' not in page and 'href="#community"' in page
     assert origin + "/public.html" in page
     assert origin + "/public.html" in (target / "public.html").read_text(encoding="utf8")
+    assert "https://crossformdev.com/about.html#philip-regenie" in page
+    assert "Sifris was created by" in page
+    assert "<loc>https://pregenie.github.io/siri/</loc>" in (target / "sitemap.xml").read_text()
+    key, = target.glob("?" * 32 + ".txt")
+    assert key.read_text().strip() == key.stem

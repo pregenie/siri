@@ -11,7 +11,7 @@
     <meta property="og:type" content="website" />
     <meta property="og:title" content="AI We Own · Your AI. Your devices. Your intelligence." />
     <meta property="og:description" content="Run Sifris free on your devices or use it online. Choose what to share and earn credits for verified work." />
-    <meta name="description" content="AI We Own is the home of Sifris. Download Sifris for free, use it online or earn credits for verified contributions. You choose what to share." />
+    <meta name="description" content="Sifris is open-source AI by Philip Regenie. Download it for your own devices or use it online through AI We Own. You choose what to share." />
     <link rel="manifest" href="./manifest.json" />
     <link rel="apple-touch-icon" href="./site/siri-192.png" />
     <link rel="canonical" href="https://pregenie.github.io/siri/" />
@@ -20,7 +20,37 @@
     <link rel="stylesheet" href="./site/home.css" />
     <script defer src="./live/capabilities.js"></script>
     <script defer src="./site/home.js"></script>
-  </head>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": "https://pregenie.github.io/siri/#page",
+      "url": "https://pregenie.github.io/siri/",
+      "name": "Sifris — Sovereign Intelligence for Real-World Inquiry and Solutions",
+      "about": {
+        "@id": "https://github.com/pregenie/siri#source"
+      },
+      "mainEntity": {
+        "@id": "https://github.com/pregenie/siri#source"
+      }
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "@id": "https://github.com/pregenie/siri#source",
+      "name": "Sifris",
+      "url": "https://pregenie.github.io/siri/",
+      "codeRepository": "https://github.com/pregenie/siri",
+      "creator": {
+        "@id": "https://crossformdev.com/about.html#philip-regenie"
+      },
+      "description": "Open-source AI for personal devices. Run a model locally, collect observations and share work you choose to make public."
+    }
+  ]
+}
+</script>
+</head>
   <body id="overview">
     <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
       <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
@@ -265,7 +295,7 @@
     <footer>
       <div class="wrap">
         <a class="brand" href="#overview"><img src="./site/mark.svg" width="34" height="34" alt="" /><span>AI We <strong>Own</strong></span></a>
-        <span>Powered by Sifris · Sovereign Intelligence for Real-World Inquiry and Solutions</span>
+        <span>Sifris was created by <a href="https://crossformdev.com/about.html#philip-regenie">Philip Regenie</a> · <a href="https://sovereignforlife.com/research/siri/">Research and design</a></span>
         <a href="https://github.com/pregenie/siri/blob/main/CHARTER.md">Charter</a>
         <a href="https://github.com/pregenie/siri">GitHub</a>
         <a href="#privacy">Privacy</a>
