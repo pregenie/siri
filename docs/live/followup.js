@@ -31,9 +31,11 @@ const FollowUp = (() => {
   let context = null;
   function refresh() {
     if (!$("nextWork")) return;
+    ResearchUI.refresh();
     const queue = pending();
+    const total = queue.length + ResearchUI.dueCount();
     document.querySelectorAll(".workDue").forEach((el) => {
-      el.textContent = queue.length ? queue.length + " due" : "";
+      el.textContent = total ? total + " due" : "";
     });
     const upcomingWork = $("nextWork");
     if (!upcomingWork.contains(document.activeElement)) upcomingWork.innerHTML = upcoming();
@@ -129,6 +131,7 @@ const FollowUp = (() => {
       msg("Choose Follow up under an answer to keep working on it. Due reviews appear first.") +
         row(
           action("research", "Research a question", "book-open") +
+            btn("study:all", "Investigations" + (ResearchUI.dueCount() ? " · review due" : ""), "layers", "action primary") +
             action("library", "Review learning", "layers"),
         ) +
         (entries
@@ -254,7 +257,11 @@ const FollowUp = (() => {
       ?.samples.at(-1);
     panel(
       "Question and plan",
-      row(action("all", "All questions") + action("export", "Save Markdown", "file-down")) +
+      row(action("all", "All questions") + action("export", "Save Markdown", "file-down") +
+        btn("study:from:" + p.id, "Investigate", "book-open")) +
+        (R.studies || []).filter(s => s.planId === p.id).map(s =>
+          item("study:open:" + s.id, "book-open", s.goal, s.state + " · " + Investigation.assess(s).finding)
+        ).join("") +
         line("Question", log.question) +
         line("Objective", p.goal) +
         "<details><summary>Original answer and sources</summary>" +

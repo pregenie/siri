@@ -1,5 +1,7 @@
 # Sifris personal workspace
 
+Open **My work → Investigations** to compare explanations, check a theory, weigh priorities or learn from new outcomes. The [investigations guide](INVESTIGATIONS.md) covers the seven methods, examples, scheduling and exchanging forecasts across devices.
+
 See [Sifris Local and Sifris Public](PUBLIC_SERVICE.md) to try hosted models on this computer, set spending limits, transfer work, review contributions and exchange approved releases.
 
 See [Questions, evidence and personal devices](QUESTIONS_AND_DEVICES.md) for attachments, research permissions, follow-ups and working across several machines. The [implementation review](IMPLEMENTATION_REVIEW_2026-12-16.md) maps all 49 requirements to the checks and remaining limits.

@@ -1,5 +1,7 @@
 # Questions, evidence and personal devices
 
+To carry a question into a series of tests, open its plan and choose **Investigate**. See [Investigations in Sifris](INVESTIGATIONS.md) for testing rival explanations, reviewing evidence and scheduling further checks.
+
 ## Use the local workspace
 
 Run `.venv/bin/siri workspace` from the checkout after installing the locked dependencies. Open the loopback address it prints. Choose **Evidence only** to see calculations and excerpts without a language model. Choose an installed local model for suggestions. The personal workspace works without an account. Guest history is unencrypted and visible to others who use that browser profile.

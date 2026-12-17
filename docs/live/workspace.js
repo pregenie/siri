@@ -668,6 +668,7 @@ async function enter(account = null, unlockKeys = null, data = null, version = 0
   revision = version;
   Personal.clear();
   FollowUp.clear();
+  ResearchUI.clear();
   rooms = data?.rooms?.length ? data.rooms : [seedRoom()];
   R = rooms.find((x) => x.id === data?.current) || rooms[0];
   for (const r of rooms) {
@@ -3230,6 +3231,7 @@ function confirmLeaving(action) {
 }
 function switchRoom(room) {
   FollowUp.clear();
+  ResearchUI.clear();
   clearTimeout(timer);
   $("notice").textContent = "";
   stopAll();
@@ -3493,6 +3495,7 @@ async function act(action) {
     case "personal": return Personal.act(id);
     case "media": return ChatMedia.act(id);
     case "follow": return FollowUp.act(id,k);
+    case "study": return ResearchUI.act(id,k);
     case "workspaceHelp":
       return show("Use the local workspace",
         intro("This browser can read text, Markdown, CSV, TSV, JSON and logs. For documents, photos, video or audio, run siri workspace on your computer.") +
@@ -4181,6 +4184,7 @@ async function submit(f) {
     return tell("Finish dictation and review your draft before sending.");
   if (f.id.startsWith("personal-")) return Personal.submit(f);
   if (f.id.startsWith("follow-")) return FollowUp.submit(f);
+  if (f.id.startsWith("study-")) return ResearchUI.submit(f);
   if (f.id.startsWith("dm-")) return privateMessages.submit(f);
   const id = f.id,
     d = Object.fromEntries(new FormData(f)),

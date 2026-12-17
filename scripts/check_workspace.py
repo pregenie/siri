@@ -140,6 +140,7 @@ if __name__ == "__main__":
             "messages",
             "capabilities",
             "followup",
+            "investigations",
             "journeys",
         ],
         default="browser",

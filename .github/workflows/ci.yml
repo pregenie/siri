@@ -59,9 +59,11 @@ jobs:
           node-version: "22"
       - run: npm install --no-save --ignore-scripts playwright@1.64.0
       - run: npx playwright install --with-deps chromium firefox webkit
+      - run: node --test tests/workspace/investigation.test.cjs
       - run: node tests/browser/live.cjs
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
       - run: uv sync --locked --no-dev
       - run: PYTHON=.venv/bin/python node tests/browser/public.cjs
+      - run: .venv/bin/python scripts/check_workspace.py --script investigations
