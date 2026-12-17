@@ -1,0 +1,8 @@
+.guide { max-width: 44rem; padding-block: clamp(2.5rem, 6vw, 6rem); }
+.guide h1 { margin: .3em 0 .5em; font-size: clamp(2.35rem, 6vw, 4rem); line-height: 1.05; letter-spacing: -.05em; }
+.guide h2 { margin: 1.5em 0 .5em; font-size: clamp(1.5rem, 4vw, 2rem); }
+.guide p:not(.eyebrow), .guide li { margin-block: .9rem; color: var(--muted); font-size: 1.1rem; }
+.guide ol { padding-left: 1.5rem; }
+.guide a:not(.button) { color: var(--blue); text-decoration: underline; text-underline-offset: .18em; }
+.guide pre { padding: 1rem 1.5rem; border-left: 3px solid var(--blue); background: var(--light); overflow-x: auto; }
+.guide .button { display: inline-flex; margin-top: 1rem; }

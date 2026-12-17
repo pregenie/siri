@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Local AI for CSV Files and Sensor Readings | Sifris</title>
+  <meta name="description" content="Check a spreadsheet calculation against the original rows, explore available sensors and learn when Sifris needs a model or an online account.">
+  <link rel="canonical" href="https://pregenie.github.io/siri/local-ai.html">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Local AI for CSV Files and Sensor Readings | Sifris">
+  <meta property="og:description" content="Check a spreadsheet calculation against the original rows, explore available sensors and learn when Sifris needs a model or an online account.">
+  <meta property="og:url" content="https://pregenie.github.io/siri/local-ai.html">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebPage",
+  "name": "Local AI for CSV Files and Sensor Readings | Sifris",
+  "url": "https://pregenie.github.io/siri/local-ai.html",
+  "about": {
+    "@type": "SoftwareApplication",
+    "name": "Sifris",
+    "creator": {
+      "@id": "https://crossformdev.com/about.html#philip-regenie"
+    }
+  }
+}
+  </script>
+  <link rel="icon" href="./site/mark.svg">
+  <link rel="stylesheet" href="./site/home.css">
+  <link rel="stylesheet" href="./site/guide.css">
+</head>
+<body>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="./"><img src="./site/mark.svg" width="36" height="36" alt=""><span>AI We <strong>Own</strong></span></a>
+      <a href="./#faq">Sifris help</a>
+    </div>
+  </header>
+  <main class="wrap guide">
+    <p class="eyebrow">Sifris Local · Getting started</p>
+    <h1>Check a file with Sifris Local</h1>
+    <p>Use a small example first. You can check a calculation in your browser without signing in or setting up a chat model.</p>
+    <h2>Compare two batches</h2>
+    <p>Copy these three lines into a plain text file named <code>batches.csv</code>.</p>
+    <pre><code>batch,checked,passed
+A,20,16
+B,20,19</code></pre>
+    <p>Open the <a href="./app.html#try=files">local spreadsheet example</a>, attach the CSV and use Evidence only to inspect the rows. Check the totals against the source. You should count 40 checks and 35 passes.</p>
+    <p>Batch A passed 16 of 20 checks (80%). Batch B passed 19 of 20 (95%). The difference is 15 percentage points. A model can help you describe the change, but those rows alone cannot explain what caused it.</p>
+    <h2>Try a sensor reading</h2>
+    <p>Open <a href="./app.html#try=monitor">live readings</a>. Select a sensor your device offers and grant permission only if you want to use it. Record a starting value, change one condition, then compare the next reading. If access is unavailable, continue with the CSV example.</p>
+    <h2>Keep control of the inputs</h2>
+    <p>Use the local workspace for this exercise. If you later choose an online service, review the destination, selected evidence and any cost before approving a request.</p>
+    <a class="button" href="./install.html">Set up Sifris Local</a>
+  </main>
+  <footer>
+    <div class="wrap">
+      <span>Sifris was created by <a href="https://crossformdev.com/about.html#philip-regenie">Philip Regenie</a></span>
+      <a href="./">Sifris overview</a>
+      <a href="./#privacy">Privacy</a>
+    </div>
+  </footer>
+</body>
+</html>

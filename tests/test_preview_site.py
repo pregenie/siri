@@ -46,7 +46,16 @@ def test_preview_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert origin + "/public.html" in (target / "public.html").read_text(encoding="utf8")
     assert "https://crossformdev.com/about.html#philip-regenie" in page
     assert "Sifris was created by" in page
-    assert "<loc>https://pregenie.github.io/siri/</loc>" in (target / "sitemap.xml").read_text()
+    sitemap = (target / "sitemap.xml").read_text()
+    assert "<loc>https://pregenie.github.io/siri/</loc>" in sitemap
+    assert sitemap.count("<loc>") == 3
+    assert (target / "site" / "guide.css").is_file()
+    for name in ("install.html", "local-ai.html"):
+        url = f"https://pregenie.github.io/siri/{name}"
+        assert f'href="./{name}"' in page and f"<loc>{url}</loc>" in sitemap
+        guide = (target / name).read_text(encoding="utf8")
+        assert f'<link rel="canonical" href="{url}">' in guide
+        assert guide.count("<h1>") == 1 and 'href="./app.html' in guide
     verification = target / 'google29d0e65aef341acd.html'
     assert verification.read_text().strip() == 'google-site-verification: ' + verification.name
     key, = target.glob("?" * 32 + ".txt")
