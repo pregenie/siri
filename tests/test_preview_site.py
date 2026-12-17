@@ -47,5 +47,7 @@ def test_preview_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert "https://crossformdev.com/about.html#philip-regenie" in page
     assert "Sifris was created by" in page
     assert "<loc>https://pregenie.github.io/siri/</loc>" in (target / "sitemap.xml").read_text()
+    verification = target / 'google29d0e65aef341acd.html'
+    assert verification.read_text().strip() == 'google-site-verification: ' + verification.name
     key, = target.glob("?" * 32 + ".txt")
     assert key.read_text().strip() == key.stem

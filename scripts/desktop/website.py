@@ -52,6 +52,7 @@ def build(
         "classic.html",
         "index.html",
         "sitemap.xml",
+        "google29d0e65aef341acd.html",
         "399c31c15ad880f53e12cf027f2d6595.txt",  # IndexNow verification for /siri/
         "public.html",
         "favicon.png",
