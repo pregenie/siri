@@ -194,6 +194,15 @@ if (statusMode === "trial") {
   message.textContent = "Online preview on this computer · No real charges or payouts";
   message.hidden = false;
   availability.textContent = "Private trial · 1,000 trial units per new account. Spending starts at zero. No real payments or rewards.";
+} else if (statusMode === "preview") {
+  const plan = document.querySelector("#public-plan");
+  plan.querySelector("h3").textContent = "Free preview";
+  plan.querySelector("h3 + p").textContent = "Create an account and ask a question. No download or payment details needed.";
+  plan.querySelector("ul").innerHTML = "<li>Use Qwen2.5 on the Sifris server</li><li>Ask up to 20 questions per day while capacity lasts</li><li>Move work between Public and Local</li>";
+  availability.textContent = "The preview resets at midnight UTC. Paid models and contribution rewards are unavailable in the preview.";
+  document.querySelector("#public-access p + p").textContent = "Public runs on the Sifris server. Sign in for free to ask short questions. Your browser encrypts saved chats. You can back them up to your account or move a chat to Local.";
+  document.querySelector("#privacy div + div p").textContent = "Local work stays on your device unless you share it. The Sifris server processes each question you send in Public and the context you approve. Account backup is optional.";
+  document.querySelector("#earn .fine").textContent = "Contribution rewards require separate approval and funded work. Enrollment is closed in the free preview.";
 } else if (statusMode === "public") {
   availability.textContent = "After account approval, compare model prices before sending. A zero spending limit allows free models only.";
 } else {

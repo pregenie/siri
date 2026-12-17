@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 from starlette.concurrency import run_in_threadpool
@@ -30,10 +30,15 @@ from siri.workspace import imports, research
 
 from . import billing, identity, library, scheduler
 from .router import Confirm, Question, Router
-from .store import Data, Settings, Store, Strict, account, check, now, uid
+from .store import PREVIEW_DAILY, Data, Settings, Store, Strict, account, allowance, check, now, uid
 
 User = Annotated[str, Depends(identity.signed)]
 Member = Annotated[str, Depends(identity.authorized)]
+ChatUser = Annotated[str, Depends(identity.chat_user)]
+PREVIEW_PATHS = {
+    "/api/public/" + path
+    for path in ("challenge", "login", "status", "quote", "confirm", "logout", "archive", "history")
+}
 
 
 class Archive(Strict):
@@ -92,6 +97,8 @@ def create_app(cfg: Settings) -> FastAPI:
     )
     if cfg.trial:
         app_html = app_html.replace('data-hosted="1"', 'data-hosted="1" data-trial="1"')
+    if cfg.preview:
+        app_html = app_html.replace('data-hosted="1"', 'data-hosted="1" data-preview="1"')
     lock = asyncio.Lock()
 
     @asynccontextmanager
@@ -117,6 +124,10 @@ def create_app(cfg: Settings) -> FastAPI:
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         h = request.headers
+        if cfg.preview and request.method == "GET" and request.url.path == "/health":
+            if h.get("host") in {urlsplit(cfg.origin).netloc, "healthcheck.railway.app"}:
+                return await call_next(request)
+            return Response(status_code=403)
         if h.get("host") != urlsplit(cfg.origin).netloc or (
             cfg.trial
             and (
@@ -128,11 +139,15 @@ def create_app(cfg: Settings) -> FastAPI:
         ):
             return Response(status_code=403)
         if request.method == "POST":
+            if cfg.preview and request.url.path not in PREVIEW_PATHS:
+                return JSONResponse({"detail": "Unavailable in the free preview."}, 403)
             stripe = request.url.path == "/api/public/stripe"
             if not stripe and (h.get("origin") != cfg.origin or h.get("x-siri-workspace") != "1"):
                 return Response(status_code=403)
             size = h.get("content-length", "")
             max_size = 9000000 if request.url.path.endswith("/archive") else 2200000
+            if cfg.preview:
+                max_size = 1000000 if request.url.path.endswith("/archive") else 32000
             if (
                 len(size) > 8
                 or not size.isdigit()
@@ -167,8 +182,27 @@ def create_app(cfg: Settings) -> FastAPI:
     async def unavailable(request: Request, exc: httpx.HTTPError) -> Response:
         return JSONResponse({"detail": "External service unavailable or unapproved."}, 503)
 
+    if cfg.preview:
+
+        @app.get("/health")
+        def ready() -> Response:
+            model = cfg.models[0]
+            try:
+                with httpx.Client(timeout=3, trust_env=False) as client:
+                    response = client.get(model.origin + "/v1/models")
+                    response.raise_for_status()
+                    if not any(m["id"] == model.model for m in response.json()["data"]):
+                        return Response(status_code=503)
+            except (httpx.HTTPError, ValueError, TypeError, KeyError):
+                return Response(status_code=503)
+            if not router.available("", {}):
+                return Response(status_code=503)
+            return JSONResponse({"service": "sifris-public", "mode": "preview", "ready": True})
+
     @app.get("/")
-    def home() -> HTMLResponse:
+    def home() -> Response:
+        if cfg.preview:
+            return RedirectResponse("/public.html")
         html = (WEB.parent / "index.html").read_text(encoding="utf8")
         html = html.replace(
             '<body id="overview">',
@@ -203,7 +237,11 @@ def create_app(cfg: Settings) -> FastAPI:
     def status(owner: User) -> Data:
         approved = identity.admitted(store, owner)
         items = library.active(store) if approved else {}
-        models = [router.card(m) for m in router.available(owner, items)] if approved else []
+        models = (
+            [router.card(m) for m in router.available(owner, items)]
+            if approved or cfg.preview
+            else []
+        )
         with store.db() as db:
 
             def rows(sql: str) -> list[Data]:
@@ -220,6 +258,9 @@ def create_app(cfg: Settings) -> FastAPI:
                 interests=rows("SELECT kind,expires FROM interests WHERE owner=?"),
                 owner=owner,
                 trial=cfg.trial,
+                preview=cfg.preview,
+                daily=PREVIEW_DAILY if cfg.preview else None,
+                remaining=allowance(db, owner) if cfg.preview else None,
                 approved=approved,
                 models=models,
                 research=cfg.research,
@@ -279,11 +320,11 @@ def create_app(cfg: Settings) -> FastAPI:
         return {"cap": data.units}
 
     @app.post("/api/public/quote")
-    def quote(owner: Member, q: Question) -> Data:
+    def quote(owner: ChatUser, q: Question) -> Data:
         return router.quote(owner, q)
 
     @app.post("/api/public/confirm")
-    def confirm(owner: Member, q: Confirm) -> Data:
+    def confirm(owner: ChatUser, q: Confirm) -> Data:
         return router.confirm(owner, q)
 
     @app.post("/api/public/interest")

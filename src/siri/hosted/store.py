@@ -21,6 +21,10 @@ from siri.node.network import secure_origin
 
 Data = dict[str, Any]
 HEX = r"^[0-9a-f]{64}$"
+PREVIEW_DAILY = 20
+PREVIEW_SHARED = 500
+PREVIEW_ACCOUNTS = 500
+PREVIEW_ENGINE = "http://127.0.0.1:18771"
 
 
 def check(condition: object, reason: str, status: int = 400) -> None:
@@ -89,6 +93,7 @@ class Settings(Strict):
     directory: str
     models: list[Model]
     trial: bool = False
+    preview: bool = False
     treasury: str = ""
     members: dict[str, str] = Field(default_factory=dict)
     units_per_credit: int = Field(default=0, ge=0, le=1_000_000)
@@ -106,6 +111,33 @@ class Settings(Strict):
             raise ValueError("Set the exact public origin and private state directory")
         if len({m.name for m in self.models}) != len(self.models):
             raise ValueError("Duplicate model ID")
+        if self.preview:
+            if (
+                self.trial
+                or self.checkout_cents
+                or self.treasury
+                or self.units_per_credit
+                or self.members
+                or self.reviewers
+                or self.experimenters
+                or self.research
+                or self.files
+                or self.max_parallel != 1
+                or len(self.models) != 1
+            ):
+                raise ValueError("Preview only permits single-model free chat")
+            model = self.models[0]
+            if (
+                model.kind != "hosted"
+                or model.engine != "compatible"
+                or model.price
+                or model.key_env
+                or model.track
+                or model.owner
+                or model.origin != PREVIEW_ENGINE
+                or model.output_tokens > 256
+            ):
+                raise ValueError("Preview requires a free, private loopback model")
         if self.trial and any(m.key_env for m in self.models):
             raise ValueError("Trial cannot use provider credentials")
         if self.trial and (
@@ -140,6 +172,7 @@ CREATE TABLE IF NOT EXISTS orders(
  id TEXT PRIMARY KEY, owner TEXT, model TEXT, price INTEGER, task TEXT, stamp TEXT,
  state TEXT, created INTEGER, updated INTEGER, latency INTEGER DEFAULT 0);
 CREATE INDEX IF NOT EXISTS by_owner ON orders(owner,created);
+CREATE INDEX IF NOT EXISTS by_updated ON orders(updated);
 CREATE TABLE IF NOT EXISTS entries(
  receipt TEXT PRIMARY KEY,owner TEXT, units INTEGER, reason TEXT, created INTEGER);
 CREATE TABLE IF NOT EXISTS work(id TEXT PRIMARY KEY,owner TEXT,output TEXT,
@@ -162,7 +195,7 @@ class Store:
     def __init__(self, cfg: Settings) -> None:
         self.cfg = cfg
         cfg.root.mkdir(parents=True, mode=0o700, exist_ok=True)
-        self.path = cfg.root / "public.sqlite3"
+        self.path = cfg.root / ("preview.sqlite3" if cfg.preview else "public.sqlite3")
         self.path.touch(mode=0o600, exist_ok=True)
         with self.db() as db:
             db.executescript(SCHEMA)
@@ -206,6 +239,17 @@ class Store:
                 "UPDATE orders SET state=?,updated=?,latency=? WHERE id=?",
                 ("paid" if ok else "failed", now(), latency, order),
             )
+
+
+def allowance(db: sqlite3.Connection, owner: str) -> int:
+    """Count reservations and successes together, under the order transaction."""
+    at = now()
+    total, personal = db.execute(
+        """SELECT count(*),count(CASE WHEN owner=? THEN 1 END) FROM orders
+        WHERE updated>=? AND state IN ('running','paid')""",
+        (owner, at - at % 86400),
+    ).fetchone()
+    return max(0, min(PREVIEW_DAILY - int(personal), PREVIEW_SHARED - int(total)))
 
 
 def post(db: sqlite3.Connection, owner: str, amount: int, reason: str, receipt: str) -> None:

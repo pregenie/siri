@@ -516,3 +516,97 @@ def test_experiment_queue_requires_permission(tmp_path: Path) -> None:
         worker.run_once(store, plan.model_copy(update={"until": 0}))
     assert "sufficient" in worker.run_once(store, plan)
     assert "scheduled" in worker.run_once(store, plan)
+
+
+def test_preview_access_and_limits(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from siri.hosted import preview
+
+    cfg = preview.settings(ORIGIN, tmp_path)
+    app = create_app(cfg)
+    monkeypatch.setattr(Router, "invoke", lambda *args: "A free answer")
+    monkeypatch.setattr("siri.hosted.store.PREVIEW_DAILY", 1)
+    monkeypatch.setattr("siri.hosted.store.PREVIEW_SHARED", 2)
+    with TestClient(app, base_url=ORIGIN) as c:
+        assert 'data-preview="1"' in c.get("/").text
+        assert c.post("/api/public/quote", json={}, headers=HEAD).status_code == 401
+        user, second = Browser(c), Browser(c, "friend")
+        status = user.send("status")
+        assert not status["approved"] and status["preview"] and not status["trial"]
+        assert status["remaining"] == 1 and status["cap"] == status["balance"] == 0
+        assert not status["files"] and not status["research"] and not status["card"]
+        assert status["models"][0]["destination"] == "Sifris host"
+        for route in (
+            "checkout",
+            "stripe",
+            "interest",
+            "offer",
+            "limit",
+            "redeem",
+            "search",
+            "extract",
+            "propose",
+            "withdraw",
+            "download",
+        ):
+            user.send(route, expected=403)
+        q: Data = {"question": "a unique private message", "maximum": 0}
+        user.send("quote", dict(q, context="🙂" * 800), expected=413)
+        user.send("quote", dict(q, model="commercial"), expected=409)
+        order, other = user.send("quote", q), user.send("quote", q)
+        payload = dict(q, price=0, destination=order["name"], order=order["order"])
+        second.send("confirm", payload, expected=409)
+        user.send("confirm", dict(payload, question="changed"), expected=409)
+        user.send("confirm", dict(payload, price=3), expected=403)
+        answer = user.send("confirm", payload)
+        assert answer["price"] == answer["remaining"] == 0
+        assert answer["answer"] == "A free answer"
+        user.send("confirm", dict(payload, order=other["order"]), expected=429)
+        user.send("quote", q, expected=429)
+        assert second.send("status")["remaining"] == 1
+        order2 = second.send("quote", q)
+        second.send("confirm", dict(payload, order=order2["order"]))
+        third = Browser(c, "third")
+        third.send("quote", q, expected=429)
+        assert third.send("status")["remaining"] == 0
+        box = {"kind": "public-history", "ciphertext": uid()}
+        user.send("archive", {"version": 0, "box": box})
+        assert second.send("history")["box"] is None
+        assert user.send("history")["box"] == box
+        assert q["question"].encode() not in Store(cfg).path.read_bytes()
+        assert Store(cfg).path != Store(settings(tmp_path)).path
+        with Store(cfg).db() as db:
+            db.execute("UPDATE orders SET updated=updated-86400")
+        assert user.send("status")["remaining"] == 1
+
+
+def test_preview_config_isolation(tmp_path: Path) -> None:
+    from siri.hosted.preview import settings as preview_settings
+
+    cfg = preview_settings("https://preview.example.org", tmp_path)
+    change: Data
+    for change in (
+        {"trial": True},
+        {"research": True},
+        {"files": True},
+        {"treasury": "test"},
+        {"checkout_cents": 1},
+        {"max_parallel": 2},
+        {"models": []},
+    ):
+        with pytest.raises(ValueError):
+            Settings.model_validate({**cfg.model_dump(), **change})
+    for change in (
+        {"price": 1},
+        {"kind": "commercial"},
+        {"origin": "https://provider.example.org"},
+        {"key_env": "SIRI_PROVIDER_TEST"},
+        {"owner": "test"},
+        {"output_tokens": 1000},
+    ):
+        with pytest.raises(ValueError):
+            Settings.model_validate(
+                {
+                    **cfg.model_dump(),
+                    "models": [{**cfg.models[0].model_dump(), **change}],
+                }
+            )

@@ -7,7 +7,9 @@ window.SiriPublic = (() => {
     status,
     request,
     locked = false;
-  let showingEarnings = location.hash === "#earn";
+  const preview = document.body.dataset.preview === "1";
+  const home = preview ? "https://pregenie.github.io/siri/" : "./";
+  let showingEarnings = !preview && location.hash === "#earn";
   const bytes = (s) => new TextEncoder().encode(s);
   async function api(op, data = {}, anon = false, binary = false, signal) {
     const url = new URL("/api/public/" + op, location.origin);
@@ -46,9 +48,11 @@ window.SiriPublic = (() => {
     return result;
   }
   const slot = () => "public:" + status.owner;
-  const money = (units) =>
+  const money = (units) => preview && units === 0 ? "Free" :
     status.trial ? units + (units === 1 ? " trial unit" : " trial units") : "$" + (units / 1000).toFixed(3);
-  const current = () => status.models.find((m) => m.name === R.provider);
+  const current = () => status.models.find((m) =>
+    m.name === R.provider || (preview && (!R.provider || R.provider === "auto"))
+  );
   const label = () =>
     R.mode === "Evidence"
       ? "Evidence"
@@ -57,12 +61,14 @@ window.SiriPublic = (() => {
     document.body.classList.add("light");
     $("app").removeAttribute("aria-busy");
     $("app").innerHTML =
-      '<main class="publicLogin"><section><a href="./" class="publicBrand" aria-label="AI We Own home"><img src="./site/mark.svg" width="40" alt=""><span>AI We <strong>Own</strong></span></a>' +
+      '<main class="publicLogin"><section><a href="' + home + '" class="publicBrand" aria-label="AI We Own home"><img src="./site/mark.svg" width="40" alt=""><span>AI We <strong>Own</strong></span></a>' +
       (document.body.dataset.trial ? "<p><b>Local trial · No real charges</b></p>" : "") +
       "<h1>" +
       (join ? "Join Sifris Public" : showingEarnings ? "Earn with Sifris" : "Sign in to Sifris Public") +
       "</h1>" +
-      (showingEarnings ?
+      (preview ?
+        "<p>Free preview · Ask up to 20 questions a day while capacity lasts. Sifris processes your questions on its server. No payment or model download needed.</p>" :
+        showingEarnings ?
         "<p>Sign in to review contributions and credit receipts. You choose when to share. No purchase or device access is required.</p>" :
         "<p>Use hosted AI without installing a model or offering your device. Review every charge before sending.</p>") +
       '<form id="public-login"><label>Username<input required autocomplete="username" name="name" pattern="[a-zA-Z0-9][a-zA-Z0-9._\\-]{2,47}" maxlength="48" minlength="3" /></label>' +
@@ -70,7 +76,7 @@ window.SiriPublic = (() => {
       (join ? "new-password" : "current-password") +
       '" required minlength="12" maxlength="1024" placeholder="At least 12 characters"></label>' +
       (join
-        ? '<input type="hidden" name="join" value="1"><p>Keep this passphrase safe. It protects your encrypted history and cannot be recovered. A new account starts with spending turned off.</p>'
+        ? '<input type="hidden" name="join" value="1"><p>Keep this passphrase safe. It protects your encrypted history and cannot be recovered.</p>'
         : "") +
       '<p id="loginError" role="alert"></p><button type="submit">' +
       (join ? "Create account" : "Sign in") +
@@ -78,7 +84,7 @@ window.SiriPublic = (() => {
       '<button id="changeLogin">' +
       (join ? "I already have an account" : "Create an account") +
       "</button>" +
-      '<a href="./app.html">Use Sifris Local for free ↗</a></section></main>';
+      '<a href="' + home + 'app.html">Use Sifris Local for free ↗</a></section></main>';
     $("changeLogin").onclick = () => login(!join);
   }
   async function signIn(f, d) {
@@ -123,7 +129,7 @@ window.SiriPublic = (() => {
       await enter(null, null, data, old?.revision);
       discovery.refresh();
       if (showingEarnings) await earnings();
-      else if (!status.approved || d.join || (!old && status.version)) await panel();
+      else if ((!preview && (!status.approved || d.join)) || (!old && status.version)) await panel();
     } catch (e) {
       if ($("loginError")) $("loginError").textContent = e.message;
       else throw e;
@@ -203,7 +209,10 @@ window.SiriPublic = (() => {
         )
         .join("") +
       "</select></label>";
-    const manage = s.approved
+    const manage = preview
+      ? intro(s.remaining + " of " + s.daily + " free answers available today. Shared capacity is limited. Resets at 00:00 UTC. Keep questions and context short. Check important answers independently.") +
+        form("public-settings", picker, "Save choices")
+      : s.approved
       ? form(
           "public-settings",
           picker +
@@ -233,7 +242,7 @@ window.SiriPublic = (() => {
         manage +
         (s.card && s.approved ? action("checkout", "Add " + money(s.card * 10) + " via Stripe") : "") +
         section(
-          "Balance and receipts",
+          preview ? "Recent answers" : "Balance and receipts",
           (s.treasury && s.rate
             ? intro(
                 "One Sifris credit buys " +
@@ -279,7 +288,7 @@ window.SiriPublic = (() => {
             btn("transfer", "Move one chat to or from Local", "download") +
             action("export", "Export my work"),
         ) +
-        section(
+        (preview ? "" : section(
           "Learning and releases",
           intro(
             "Corrections stay private until you choose to submit evidence for review. No chat or file is included automatically.",
@@ -300,7 +309,7 @@ window.SiriPublic = (() => {
               .map((r) => action("download:" + r.id, "Download " + r.track + " · " + r.version))
               .join(""),
         ) +
-        action("earn","Contributions and earnings") +
+        action("earn","Contributions and earnings")) +
         section(
           "Account and privacy",
           intro(
@@ -310,14 +319,14 @@ window.SiriPublic = (() => {
             esc(s.owner) +
             "</code>",
         ) +
-        '<div class="row between"><a href="./app.html">Go to Sifris Local</a>' +
+        '<div class="row between"><a href="' + home + 'app.html">Go to Sifris Local</a>' +
         action("logout", "Sign out") +
         "</div>",
       "lock",
     );
   }
   async function ask(prompt, selected = null, onAnswer = null) {
-    if (!status.approved) return panel();
+    if (!preview && !status.approved) return panel();
     if (
       !status.models.some(
         (m) =>
@@ -345,7 +354,15 @@ window.SiriPublic = (() => {
                 "\n" +
                 l.parts.find((x) => x.kind === "Interpretation")?.text.slice(0, 600),
             );
-    const context = [...history, SiriAnalysis.contextFor(refs)].filter(Boolean).join("\n").slice(0, 9000);
+    const evidence = SiriAnalysis.contextFor(refs);
+    let context = [...history, evidence].filter(Boolean).join("\n").slice(0, 9000);
+    if (preview) {
+      assert(bytes(question).length <= 3200, "Shorten the question to fit 3,200 UTF-8 bytes.");
+      while (history.length && bytes(question + context).length > 3200) {
+        history.shift();
+        context = [...history, evidence].filter(Boolean).join("\n").slice(0, 9000);
+      }
+    }
     request = {
       room,
       refs,
@@ -359,6 +376,7 @@ window.SiriPublic = (() => {
       return show(
         "Review evidence",
         intro(
+          preview ? "Sifris will receive your question and the text below. Edit or remove any private details. Both must fit within 3,200 UTF-8 bytes." :
           "Only the question and the text below will go to Sifris Public for pricing and processing. Remove anything you wish to keep private.",
         ) +
           form(
@@ -366,7 +384,7 @@ window.SiriPublic = (() => {
             '<label>Evidence and recent context<textarea rows="7" name="context" maxlength="9000">' +
               esc(context) +
               "</textarea></label>",
-            "Get price",
+            preview ? "Send to Sifris · Free" : "Get price",
           ),
       );
     await quote();
@@ -376,9 +394,16 @@ window.SiriPublic = (() => {
   }
   async function quote() {
     const p = request;
+    if (preview) assert(bytes(p.data.question + p.data.context).length <= 3200,
+      "Shorten the context to fit the preview limit.");
     const quote = await api("quote", p.data);
     if (p !== request || p.room !== R || p.draft !== R.draft) return;
     p.quote = quote;
+    if (preview) {
+      assert(quote.kind === "hosted" && quote.price === 0 && quote.name === current()?.name &&
+        quote.destination === "Sifris host", "The preview model changed. Review your settings.");
+      return send({});
+    }
     const external = quote.kind !== "hosted";
     show(
       "Review answer cost",
@@ -429,6 +454,7 @@ window.SiriPublic = (() => {
         controller.signal,
       );
       status.balance -= result.price;
+      if (preview) status.remaining = result.remaining;
       const room = p.room;
       const log = {
         question: p.data.question,
@@ -476,7 +502,7 @@ window.SiriPublic = (() => {
       case "public-login":
         return signIn(f, d);
       case "public-settings":
-        status.cap = (
+        if (!preview) status.cap = (
           await api("limit", { units: Math.round(Number(d.cap) * (status.trial ? 1 : 1000)) })
         ).cap;
         R.mode = d.provider === "evidence" ? "Evidence" : "Auto";
@@ -613,6 +639,7 @@ window.SiriPublic = (() => {
     if (e.persisted || locked) location.reload();
   });
   return {
+    preview,
     login,
     ask,
     submit,
@@ -624,6 +651,7 @@ window.SiriPublic = (() => {
     panel,
     name: () => status?.name,
     hint: () =>
+      preview ? "Free preview · " + status.remaining + " answers left today · Account" :
       status.approved
         ? money(status.balance) + " available · Manage public AI"
         : "Public access pending · View account",

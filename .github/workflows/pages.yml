@@ -26,8 +26,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Build the static site with the verified starter model
+        env:
+          SIFRIS_PUBLIC_ORIGIN: ${{ vars.SIFRIS_PUBLIC_ORIGIN }}
         run: |
-          python3 scripts/desktop/website.py _site --fetch
+          python3 scripts/desktop/website.py _site --fetch --preview-service "$SIFRIS_PUBLIC_ORIGIN"
           cp -R docs/{guides,specs,workspace,methodology.md} _site/
           grep -q 'data-starter="1"' _site/index.html
           grep -q 'data-starter="1"' _site/app.html

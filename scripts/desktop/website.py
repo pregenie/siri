@@ -8,13 +8,41 @@ import json
 import re
 import shutil
 from pathlib import Path
+from urllib.request import urlopen
 
 from prepare import prepare, root
 
 
-def build(target: Path, service: str, cache: Path, fetch: bool, installers: Path | None) -> None:
+def verify_preview(origin: str) -> None:
+    """Only promote a ready preview serving the expected sign-in page on this exact origin."""
+    for path in ("/health", "/public.html"):
+        url = origin + path
+        with urlopen(url, timeout=15) as response:
+            if response.status != 200 or response.url != url:
+                raise ValueError("Unexpected public service redirect or status")
+            body = response.read(256_000)
+        if path == "/health":
+            if json.loads(body) != {"service": "sifris-public", "mode": "preview", "ready": True}:
+                raise ValueError("The public preview is unavailable")
+        elif b'data-hosted="1" data-preview="1"' not in body or b"./site/public.js" not in body:
+            raise ValueError("Expected the Sifris preview sign-in page")
+
+
+def build(
+    target: Path,
+    service: str,
+    cache: Path,
+    fetch: bool,
+    installers: Path | None,
+    *,
+    preview: bool = False,
+) -> None:
     if service and not re.fullmatch(r"https://[a-z0-9][a-z0-9.-]*[a-z0-9](:[0-9]{1,5})?", service):
         raise ValueError("Specify the qualified HTTPS origin without a path")
+    if preview:
+        if not service:
+            raise ValueError("Missing preview origin")
+        verify_preview(service)
     docs = root / "docs"
     target.mkdir(parents=True, exist_ok=False)
     for name in ("live", "site"):
@@ -60,7 +88,13 @@ def build(target: Path, service: str, cache: Path, fetch: bool, installers: Path
         '<body id="overview">', '<body id="overview" data-starter="1" data-downloads>'
     )
     if service:
-        page = page.replace("data-downloads>", 'data-downloads data-service="public">')
+        mode = "preview" if preview else "public"
+        page = page.replace("data-downloads>", f'data-downloads data-service="{mode}">')
+        if preview:
+            page = page.replace(
+                'href="./public.html#earn">View contributions and earnings',
+                'href="#community">How community participation works',
+            )
         page = page.replace('href="./public.html', 'href="' + service + "/public.html")
         access = target / "public.html"
         access.write_text(
@@ -79,9 +113,18 @@ def build(target: Path, service: str, cache: Path, fetch: bool, installers: Path
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("target", type=Path)
-    parser.add_argument("--service", default="")
+    service = parser.add_mutually_exclusive_group()
+    service.add_argument("--service", default="")
+    service.add_argument("--preview-service", default="")
     parser.add_argument("--cache", type=Path, default=root / "artifacts/download-cache")
     parser.add_argument("--fetch", action="store_true")
     parser.add_argument("--installers", type=Path)
     args = parser.parse_args()
-    build(args.target, args.service, args.cache, args.fetch, args.installers)
+    build(
+        args.target,
+        args.preview_service or args.service,
+        args.cache,
+        args.fetch,
+        args.installers,
+        preview=bool(args.preview_service),
+    )

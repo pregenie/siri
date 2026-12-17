@@ -4,7 +4,17 @@
 
 Sifris Local runs free on equipment you control. Sifris Public lets someone with a phone or a small computer use models running elsewhere. Contributing equipment, evidence or money to the community is voluntary. A paid answer buys processing. It gives the provider no right to train on the conversation.
 
-## Try it on this computer
+## Use the free online preview
+
+When [AI We Own](https://pregenie.github.io/siri/) shows **Free preview**, choose **Use Sifris Online** and **Create an account**. Save your passphrase somewhere safe. It cannot be recovered. Type a short question and send it. Sifris runs Qwen2.5 1.5B Instruct on the host. You can edit any suggested conversation context before sending it. Check important answers independently.
+
+The preview allows up to 20 answers per account each UTC day, subject to 500 answers across the service. It accepts up to 500 accounts and processes one request at a time. Failed answers restore capacity. The question and approved context together can use 3,200 UTF-8 bytes. Responses are limited to 256 tokens. These are initial operating limits.
+
+Saved chats are encrypted in this browser. Under **Account and history**, open **History and portability** to make an optional encrypted backup, restore it on another device or transfer a chat to Local. The server processes submitted text in memory. It records account keys, usage, task category and receipts. Keep an independent export of important work.
+
+Preview accounts have no spending, research, contribution, training or device-sharing privileges. The trial and operator-managed plans described below are separate. See the [deployment and recovery instructions](../../deploy/public/README.md).
+
+## Try the metered service on this computer
 
 From a configured checkout with the [installed models](MODEL_SELECTION.md), run the following commands. Set the distribution directory only when the staged first-party downloads have been prepared as described in [installation](INSTALLATION.md).
 

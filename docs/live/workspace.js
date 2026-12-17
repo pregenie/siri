@@ -316,8 +316,8 @@ function sidebar() {
  ${list(true) ? '<div class="group">Pinned</div>' + list(true) : ""}
  <div class="group">Recent chats</div>${list(false)}
  </div></div>
- <div class="utilities">${hosted ? nav("public-earn","award","Earn with Sifris") : nav("myDevices","network","My devices")}${hosted ? nav("public-panel","settings-2","Account and spending") : nav("admin","settings-2","Settings")}</div>
- <div class="row account">${btn("owner", `<span class="avatar">${esc(displayName().slice(0, 2).toUpperCase())}</span><span class="col min"><span class="clip sub medium">${esc(displayName())}</span><small>${hosted ? "Public · Account and spending" : session && sessionUntil>now() ? (me ? "Signed in · checked on use" : "Signed in · network locked") : "Local only · network locked"}</small></span>`, "", "who")}${profile ? ib("lock", "lock", "Lock now") : ""}${ib("theme", document.body.classList.contains("light") ? "moon" : "sun", "Switch appearance")}</div></aside>`;
+ <div class="utilities">${hosted?.preview ? "" : hosted ? nav("public-earn","award","Earn with Sifris") : nav("myDevices","network","My devices")}${hosted ? nav("public-panel","settings-2",hosted.preview ? "Account and history" : "Account and spending") : nav("admin","settings-2","Settings")}</div>
+ <div class="row account">${btn("owner", `<span class="avatar">${esc(displayName().slice(0, 2).toUpperCase())}</span><span class="col min"><span class="clip sub medium">${esc(displayName())}</span><small>${hosted?.preview ? "Free preview · Account" : hosted ? "Public · Account and spending" : session && sessionUntil>now() ? (me ? "Signed in · checked on use" : "Signed in · network locked") : "Local only · network locked"}</small></span>`, "", "who")}${profile ? ib("lock", "lock", "Lock now") : ""}${ib("theme", document.body.classList.contains("light") ? "moon" : "sun", "Switch appearance")}</div></aside>`;
 }
 const tabs = () =>
   `<div class="tabs" role="group" aria-label="Interface layout">${[

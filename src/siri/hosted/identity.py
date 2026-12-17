@@ -13,7 +13,19 @@ from starlette.concurrency import run_in_threadpool
 
 from siri.node.network import trusted
 
-from .store import HEX, Data, Store, Strict, canonical, check, digest, now, post, uid
+from .store import (
+    HEX,
+    PREVIEW_ACCOUNTS,
+    Data,
+    Store,
+    Strict,
+    canonical,
+    check,
+    digest,
+    now,
+    post,
+    uid,
+)
 
 
 class Name(Strict):
@@ -75,6 +87,12 @@ def login(store: Store, proof: Login) -> Data:
     with store.db() as db:
         row = db.execute("SELECT owner FROM accounts WHERE name=?", (proof.name,)).fetchone()
         if proof.box is not None:
+            if store.cfg.preview:
+                check(
+                    db.execute("SELECT count(*) FROM accounts").fetchone()[0] < PREVIEW_ACCOUNTS,
+                    "The preview is full. Existing accounts can still sign in.",
+                    429,
+                )
             check(
                 not row
                 and not db.execute(
@@ -105,6 +123,8 @@ def login(store: Store, proof: Login) -> Data:
 
 
 def admitted(store: Store, owner: str) -> bool:
+    if store.cfg.preview:
+        return False
     return store.cfg.trial or trusted("workspace", store.cfg.origin, owner)
 
 
@@ -154,3 +174,9 @@ async def authorized(request: Request) -> str:
         403,
     )
     return owner
+
+
+async def chat_user(request: Request) -> str:
+    if request.app.state.store.cfg.preview:
+        return await signed(request)
+    return await authorized(request)

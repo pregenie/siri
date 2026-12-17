@@ -25,6 +25,7 @@ from .store import (
     Store,
     Strict,
     account,
+    allowance,
     canonical,
     check,
     digest,
@@ -102,8 +103,7 @@ class Router:
             result.append(m)
         return result
 
-    @staticmethod
-    def card(m: Model) -> Data:
+    def card(self, m: Model) -> Data:
         return {
             **m.model_dump(
                 include={
@@ -117,7 +117,7 @@ class Router:
                     "output_tokens",
                 }
             ),
-            "destination": m.origin or "Sifris host",
+            "destination": "Sifris host" if self.store.cfg.preview else m.origin or "Sifris host",
         }
 
     def stamp(
@@ -141,7 +141,13 @@ class Router:
 
     def quote(self, owner: str, q: Question) -> Data:
         check(q.question.strip(), "Enter a question")
-        items = active(self.store)
+        items = {} if self.store.cfg.preview else active(self.store)
+        if self.store.cfg.preview:
+            check(
+                len((q.question + q.context).encode()) <= 3200,
+                "Shorten the question or context to fit the preview limit of 3,200 UTF-8 bytes.",
+                413,
+            )
         task = task_for(q.question)
         choices = [
             m
@@ -150,6 +156,20 @@ class Router:
         ]
         check(choices, "No eligible model. Choose an available model.", 409)
         with self.store.db() as db:
+            if self.store.cfg.preview:
+                check(
+                    allowance(db, owner), "Daily preview limit reached. Resets at 00:00 UTC.", 429
+                )
+                check(
+                    db.execute(
+                        "SELECT count(*) FROM orders WHERE owner=? "
+                        "AND state='quoted' AND created>?",
+                        (owner, now() - 120),
+                    ).fetchone()[0]
+                    < 10,
+                    "Too many open requests. Try again in two minutes.",
+                    429,
+                )
             acct = account(db, owner)
             budget = min(q.maximum, acct["cap"], acct["balance"])
             choices = [m for m in choices if m.price <= budget]
@@ -172,7 +192,7 @@ class Router:
         return dict(self.card(model), order=order, task=task, lessons=retrieve(items, q.question))
 
     def confirm(self, owner: str, q: Confirm) -> Data:
-        items = active(self.store)
+        items = {} if self.store.cfg.preview else active(self.store)
         model = next((m for m in self.available(owner, items) if m.name == q.destination), None)
         if not model:
             raise HTTPException(409, "Model withdrawn. Request a new price.")
@@ -186,6 +206,12 @@ class Router:
         check(self.parallel.acquire(False), "Service busy. No charge.", 429)
         try:
             with self.store.db() as db:
+                if self.store.cfg.preview:
+                    check(
+                        allowance(db, owner),
+                        "Daily preview limit reached. Resets at 00:00 UTC.",
+                        429,
+                    )
                 check(
                     db.execute(
                         """UPDATE orders SET state='running',updated=?
@@ -228,6 +254,8 @@ class Router:
                     raise ValueError("Unusable output")
             except Exception as exc:
                 self.store.finish(q.order, False)
+                if self.store.cfg.preview:
+                    raise HTTPException(502, "Model unavailable. No preview answer used.") from exc
                 raise HTTPException(
                     502, "Model unavailable. Charge reversed. No fallback."
                 ) from exc
@@ -238,7 +266,7 @@ class Router:
                 model.owner if model.kind == "community" and model.owner != owner else "",
                 digest(canonical({"order": q.order, "answer": answer})),
             )
-            return {
+            result: Data = {
                 "answer": answer,
                 "order": q.order,
                 "model": model.label,
@@ -246,6 +274,10 @@ class Router:
                 "price": model.price,
                 "sources": lessons,
             }
+            if self.store.cfg.preview:
+                with self.store.db() as db:
+                    result["remaining"] = allowance(db, owner)
+            return result
         finally:
             self.parallel.release()
 
@@ -281,6 +313,9 @@ class Router:
         else:
             path = "/v1/chat/completions"
             data["max_tokens"] = m.output_tokens
+            if self.store.cfg.preview:
+                data["temperature"] = 0.2
+                data["cache_prompt"] = False
         with httpx.stream(
             "POST",
             m.origin + path,
